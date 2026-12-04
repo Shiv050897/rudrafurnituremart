@@ -4,6 +4,8 @@ const SUPABASE_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $ = (selector) => document.querySelector(selector);
+const HI_STATUS={new:'नई',contacted:'बात हुई',quoted:'दाम बताया',in_progress:'काम चल रहा',completed:'पूरा',closed:'बंद',received:'ऑर्डर मिला',confirmed:'पक्का',design_approved:'डिज़ाइन तय',manufacturing:'बन रहा है',finishing:'फ़िनिशिंग',ready_for_delivery:'डिलीवरी को तैयार',out_for_delivery:'रास्ते में',delivered:'पहुँच गया',cancelled:'रद्द',pending:'बाक़ी',paid:'पैसे मिले',partial:'आधे पैसे',refunded:'पैसे लौटाए',approved:'पास',rejected:'नामंज़ूर',verified:'जाँच हो गई',fulfilled:'पूरा'};const hiStatus=v=>(HI_STATUS[v]?HI_STATUS[v]+' / ':'')+String(v).replaceAll('_',' ');
+
 let categories = [], products = [];
 
 $('#year').textContent = new Date().getFullYear();
@@ -105,7 +107,7 @@ async function loadInquiries(){
   const date=document.createElement('small');date.textContent=new Date(item.created_at).toLocaleString('en-IN');
   info.append(title,phone,detail,date);
   const controls=document.createElement('div');controls.className='inquiry-controls';
-  const status=document.createElement('select');['new','contacted','quoted','closed'].forEach(v=>status.add(new Option(v[0].toUpperCase()+v.slice(1),v)));status.value=item.status||'new';
+  const status=document.createElement('select');['new','contacted','quoted','closed'].forEach(v=>status.add(new Option(hiStatus(v),v)));status.value=item.status||'new';
   status.addEventListener('change',async()=>{const {error}=await supabase.from('custom_inquiries').update({status:status.value}).eq('id',item.id);if(error){alert('Could not update enquiry: '+error.message);status.value=item.status||'new';}else item.status=status.value;});
   const call=document.createElement('a');call.href='tel:'+item.phone.replace(/[^+0-9]/g,'');call.textContent='Call';call.className='secondary-btn';
   const wa=document.createElement('a');wa.href='https://wa.me/'+item.phone.replace(/[^0-9]/g,'');wa.target='_blank';wa.rel='noopener';wa.textContent='WhatsApp';wa.className='secondary-btn';
@@ -151,10 +153,10 @@ async function loadOrders(){
   const date=document.createElement('small');date.textContent=new Date(order.created_at).toLocaleString('en-IN');
   info.append(title,items,address,total,date);
   const controls=document.createElement('div');controls.className='inquiry-controls';
-  const status=document.createElement('select');statuses.forEach(v=>status.add(new Option(v.replaceAll('_',' '),v)));status.value=order.status;
+  const status=document.createElement('select');statuses.forEach(v=>status.add(new Option(hiStatus(v),v)));status.value=order.status;
   status.addEventListener('change',async()=>{const {error}=await supabase.from('orders').update({status:status.value}).eq('id',order.id);if(error){alert('Could not update order: '+error.message);status.value=order.status;}else order.status=status.value;});
   const call=document.createElement('a');call.href='tel:'+order.phone;call.textContent='Call';call.className='secondary-btn';
-  const payment=document.createElement('select');[['pending','Payment pending'],['paid','Payment received'],['failed','Payment failed'],['refunded','Refunded']].forEach(([v,label])=>payment.add(new Option(label,v)));payment.value=order.payment_status||'pending';payment.addEventListener('change',async()=>{const {error}=await supabase.from('orders').update({payment_status:payment.value}).eq('id',order.id);if(error){alert('Could not update payment status: '+error.message);payment.value=order.payment_status||'pending';}else order.payment_status=payment.value;});
+  const payment=document.createElement('select');[['pending','पैसे बाक़ी / Payment pending'],['paid','पैसे मिले / Payment received'],['failed','भुगतान फ़ेल / Payment failed'],['refunded','पैसे लौटाए / Refunded']].forEach(([v,label])=>payment.add(new Option(label,v)));payment.value=order.payment_status||'pending';payment.addEventListener('change',async()=>{const {error}=await supabase.from('orders').update({payment_status:payment.value}).eq('id',order.id);if(error){alert('Could not update payment status: '+error.message);payment.value=order.payment_status||'pending';}else order.payment_status=payment.value;});
   const wa=document.createElement('a');wa.href='https://wa.me/91'+order.phone+'?text='+encodeURIComponent('Hello '+order.customer_name+', regarding your Rudra Furniture Mart order '+order.order_number+'.');wa.target='_blank';wa.rel='noopener';wa.textContent='WhatsApp';wa.className='secondary-btn';
   const bill=document.createElement('button');bill.type='button';bill.className='secondary-btn';bill.textContent='Generate bill';bill.addEventListener('click',()=>printInvoice(order));
   controls.append(status,payment,call,wa,bill);row.append(info,controls);root.append(row);
@@ -193,13 +195,13 @@ function renderProducts(){
  });
 }
 function resetForm(){
- $('#product-form').reset();$('#product-form [name="id"]').value='';$('#editor-title').textContent='Add a product';$('#save-product').textContent='Save product';message('#form-message','');
+ $('#product-form').reset();$('#product-form [name="id"]').value='';$('#editor-title').textContent='➕ नया सामान जोड़ें / Add a product';$('#save-product').textContent='✔ सामान सेव करें / Save product';message('#form-message','');
 }
 function editProduct(p){
  const form=$('#product-form');
  for(const key of ['id','name','category_id','sales_mode','short_description','description','material','dimensions','colors','size_options','customization','delivery_estimate','price_type','price','price_tier','space_type'])form.elements[key].value=p[key]??'';
  for(const key of ['is_featured','is_bestseller','is_active'])form.elements[key].checked=!!p[key];
- form.elements.photo.value='';if(form.elements.size_options)form.elements.size_options.value=(p.size_options||[]).join('\n');$('#editor-title').textContent='Edit product';$('#save-product').textContent='Update product';message('#form-message','Editing '+p.name,true);
+ form.elements.photo.value='';if(form.elements.size_options)form.elements.size_options.value=(p.size_options||[]).join('\n');$('#editor-title').textContent='✏️ सामान बदलें / Edit product';$('#save-product').textContent='Update product';message('#form-message','Editing '+p.name,true);
  form.scrollIntoView({behavior:'smooth',block:'start'});
 }
 $('#product-form').addEventListener('submit',async event=>{
@@ -227,7 +229,7 @@ $('#product-form').addEventListener('submit',async event=>{
   }
   message('#form-message',id?'Product updated successfully.':'Product added successfully.',true);resetForm();await loadDashboard();
  }catch(error){message('#form-message',error.message||'Could not save product.');}
- finally{button.disabled=false;button.textContent=$('#product-form [name="id"]').value?'Update product':'Save product';}
+ finally{button.disabled=false;button.textContent=$('#product-form [name="id"]').value?'Update product':'✔ सामान सेव करें / Save product';}
 });
 async function deleteProduct(p){
  if(!confirm('Delete “'+p.name+'”? This will remove the product from your catalogue.'))return;
@@ -273,7 +275,7 @@ async function loadBillRequests(){
    const {error}=await supabase.from('bill_requests').update({bill_data:bill,updated_at:new Date().toISOString()}).eq('id',req.id);
    if(error){alert('Could not save bill: '+error.message);return;}req.bill_data=bill;alert('Bill details saved.');loadBillRequests();
   });
-  const payment=document.createElement('select');[['pending','Payment pending'],['paid','Payment received'],['failed','Payment failed'],['refunded','Refunded']].forEach(([v,l])=>payment.add(new Option(l,v)));payment.value=order.payment_status||'pending';
+  const payment=document.createElement('select');[['pending','पैसे बाक़ी / Payment pending'],['paid','पैसे मिले / Payment received'],['failed','भुगतान फ़ेल / Payment failed'],['refunded','पैसे लौटाए / Refunded']].forEach(([v,l])=>payment.add(new Option(l,v)));payment.value=order.payment_status||'pending';
   payment.addEventListener('change',async()=>{const {error}=await supabase.from('orders').update({payment_status:payment.value}).eq('id',req.order_id);if(error){alert(error.message);payment.value=order.payment_status||'pending';}else{order.payment_status=payment.value;loadBillRequests();}});
   const approve=document.createElement('button');approve.className='primary-btn';approve.textContent=req.request_status==='approved'?'Reprint approved bill':'Approve & release bill';approve.disabled=!paid;
   approve.title=paid?'Approve downloadable bill':'Mark payment received only after checking bank/UPI statement';
@@ -311,7 +313,7 @@ async function loadReviews(){
   const date=document.createElement('small');date.textContent=new Date(review.created_at).toLocaleString('en-IN')+' · '+(review.email||'No email')+' · '+(review.consent_to_publish?'Publication consent given':'No publication consent');
   info.append(title,ratings,comment,date);
   const controls=document.createElement('div');controls.className='inquiry-controls';
-  const approval=document.createElement('select');[['false','Pending / hidden'],['true','Approved / public']].forEach(([v,l])=>approval.add(new Option(l,v)));approval.value=String(review.is_approved);approval.disabled=!review.consent_to_publish;
+  const approval=document.createElement('select');[['false','बाक़ी, छुपा / Pending, hidden'],['true','पास, सबको दिखे / Approved, public']].forEach(([v,l])=>approval.add(new Option(l,v)));approval.value=String(review.is_approved);approval.disabled=!review.consent_to_publish;
   approval.addEventListener('change',async()=>{const {error}=await supabase.from('customer_reviews').update({is_approved:approval.value==='true'}).eq('id',review.id);if(error){alert('Could not update review: '+error.message);approval.value=String(review.is_approved);}else{review.is_approved=approval.value==='true';}});
   const edit=document.createElement('button');edit.type='button';edit.className='secondary-btn';edit.textContent='Edit';
   edit.addEventListener('click',async()=>{
