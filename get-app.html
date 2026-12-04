@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ऐप डाउनलोड करें · रुद्र फ़र्नीचर मार्ट</title>
+<meta name="description" content="रुद्र फ़र्नीचर मार्ट का ऐप — फ़र्नीचर देखें, दाम पूछें, ऑर्डर पर बनवाएँ, भुगतान करें और बिल पाएँ। मुफ़्त, सिर्फ़ एक बटन।">
+<meta property="og:title" content="📲 रुद्र फ़र्नीचर मार्ट का ऐप डाउनलोड करें">
+<meta property="og:description" content="जौनपुर की भरोसेमंद फ़र्नीचर दुकान, 1999 से। मुफ़्त ऐप — एक बटन में फ़ोन पर।">
+<meta property="og:image" content="https://rudrafurnituremart.com/icons/rudra-512.png">
+<meta property="og:url" content="https://rudrafurnituremart.com/get-app">
+<meta name="theme-color" content="#3B2618">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://rudrafurnituremart.com/get-app">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--walnut:#3B2618;--gold:#C79A52;--gold-l:#EBCB8C;--cream:#FFF4DF;--bg:#F7F0E5;--ink:#2B1D13;--muted:#6E5D4B;--line:#E2D0B3;--green:#15803D}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 'Mukta','Noto Sans Devanagari',system-ui,sans-serif}
+.top{background:var(--walnut);color:var(--gold-l);padding:max(14px,env(safe-area-inset-top)) 18px 14px;font-weight:800;letter-spacing:.5px}
+.top a{color:var(--gold-l);text-decoration:none}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+.hero{text-align:center}
+.hero img{width:112px;height:112px;border-radius:26px;box-shadow:0 10px 26px rgba(59,38,24,.25)}
+h1{font-size:28px;line-height:1.25;margin:14px 0 4px}
+.en{display:block;font-size:14px;font-weight:500;color:var(--muted)}
+.free{display:inline-block;background:#DCFCE7;color:var(--green);font-weight:800;border-radius:999px;padding:4px 14px;margin:8px 0 0}
+.btn{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:64px;border-radius:999px;border:3px solid var(--gold);background:var(--walnut);color:#FFF4DF;font-family:inherit;font-weight:800;font-size:21px;line-height:1.2;cursor:pointer;text-decoration:none;margin:18px 0 8px;box-shadow:0 8px 20px rgba(59,38,24,.25)}
+.btn small{font-size:13px;font-weight:600;opacity:.85}
+.btn.soft{background:#fff;color:var(--walnut);box-shadow:none;min-height:54px;font-size:18px}
+.done{display:none;background:#DCFCE7;border:2px solid #86EFAC;border-radius:16px;padding:14px;text-align:center;font-weight:700;margin-top:16px}
+.card{background:#FFFBF4;border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:16px}
+.card h2{margin:0 0 8px;font-size:20px}
+ol{margin:0;padding-left:24px}li{margin:8px 0}
+.perks{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.perks li{display:flex;gap:12px;align-items:center;margin:0;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.perks span{font-size:28px}
+.perks b{display:block}.perks small{color:var(--muted)}
+.kbd{display:inline-block;border:1px solid var(--line);background:#fff;border-radius:6px;padding:0 6px;font-weight:800}
+footer{text-align:center;color:var(--muted);font-size:14px;margin-top:22px}
+footer a{color:var(--walnut);font-weight:700}
+</style>
+</head>
+<body>
+<div class="top"><a href="/">RUDRA FURNITURE MART</a></div>
+<main>
+  <section class="hero">
+    <img src="/icons/rudra-512.png" alt="रुद्र फ़र्नीचर ऐप का आइकन" width="112" height="112">
+    <h1>रुद्र फ़र्नीचर मार्ट का ऐप<span class="en">Rudra Furniture Mart app</span></h1>
+    <span class="free">✅ बिल्कुल मुफ़्त · Free</span>
+
+    <button type="button" class="btn" id="install" hidden>📲 ऐप डाउनलोड करें<small>Download the app</small></button>
+    <div class="done" id="done">✅ ऐप आपके फ़ोन में आ गया! होम स्क्रीन पर <b>रुद्र फ़र्नीचर</b> का आइकन देखें।<span class="en">Installed. Look for the Rudra Furniture icon on your home screen.</span></div>
+    <a class="btn soft" href="/?app=1" id="open">🛋️ दुकान खोलें<small>Open the shop</small></a>
+  </section>
+
+  <section class="card" id="steps">
+    <h2>📲 फ़ोन में ऐप कैसे डालें <span class="en">How to add the app</span></h2>
+    <ol id="android-steps">
+      <li>यह पेज <b>Chrome</b> में खोलें <span class="en">Open this page in Chrome</span></li>
+      <li>ऊपर दाएँ कोने में <span class="kbd">⋮</span> दबाएँ <span class="en">Tap ⋮ at the top right</span></li>
+      <li><b>“ऐप इंस्टॉल करें”</b> या <b>“होम स्क्रीन में जोड़ें”</b> दबाएँ <span class="en">Tap Install app / Add to Home screen</span></li>
+      <li>होम स्क्रीन पर <b>रुद्र फ़र्नीचर</b> का आइकन आ जाएगा ✓ <span class="en">The icon appears on your home screen</span></li>
+    </ol>
+    <p id="ios-steps" hidden><b>iPhone:</b> Safari में खोलें → नीचे शेयर बटन <span class="kbd">⬆️</span> → <b>“Add to Home Screen”</b></p>
+  </section>
+
+  <section class="card">
+    <h2>ऐप में क्या मिलेगा <span class="en">What you get</span></h2>
+    <ul class="perks">
+      <li><span>🛋️</span><div><b>सारा फ़र्नीचर फ़ोटो के साथ</b><small>पलंग, सोफ़ा, अलमारी, डाइनिंग, दरवाज़े</small></div></li>
+      <li><span>📞</span><div><b>एक बटन से कॉल या WhatsApp</b><small>दाम पूछें, फ़ोटो भेजें</small></div></li>
+      <li><span>📐</span><div><b>अपने नाप से बनवाएँ</b><small>लकड़ी, रंग, डिज़ाइन आप चुनें</small></div></li>
+      <li><span>💳</span><div><b>UPI से भुगतान</b><small>PhonePe, Google Pay, Paytm</small></div></li>
+      <li><span>🧾</span><div><b>अपना ऑर्डर और बिल देखें</b><small>सिर्फ़ मोबाइल नंबर से</small></div></li>
+      <li><span>📶</span><div><b>कम नेटवर्क में भी चलता है</b><small>फ़ोन में जगह बहुत कम लेता है</small></div></li>
+    </ul>
+  </section>
+
+  <footer>
+    विश्वकर्मा नगर, बटाऊबीर, शाहपुर बदलापुर, जौनपुर · 1999 से<br>
+    📞 <a href="tel:+919451713626">94517 13626</a>
+  </footer>
+</main>
+<script>
+(function () {
+  var installEvt = null;
+  var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  var $ = function (id) { return document.getElementById(id); };
+  if (ios) { $('ios-steps').hidden = false; $('android-steps').hidden = true; }
+  if (standalone) { $('done').style.display = 'block'; $('steps').hidden = true; }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; $('install').hidden = false; });
+  $('install').addEventListener('click', function () {
+    if (!installEvt) return;
+    installEvt.prompt();
+    installEvt.userChoice.then(function (c) { if (c.outcome === 'accepted') { $('install').hidden = true; } installEvt = null; });
+  });
+  window.addEventListener('appinstalled', function () { $('install').hidden = true; $('done').style.display = 'block'; $('steps').hidden = true; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>

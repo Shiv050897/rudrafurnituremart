@@ -1,0 +1,24 @@
+{
+  "name": "रुद्र फ़र्नीचर मार्ट · Rudra Furniture Mart",
+  "short_name": "रुद्र फ़र्नीचर",
+  "description": "जौनपुर की भरोसेमंद फ़र्नीचर दुकान, 1999 से — फ़र्नीचर देखें, दाम पूछें, ऑर्डर पर बनवाएँ, भुगतान करें और बिल पाएँ।",
+  "lang": "hi",
+  "id": "/",
+  "start_url": "/?app=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF4DF",
+  "theme_color": "#3B2618",
+  "categories": ["shopping", "lifestyle"],
+  "icons": [
+    { "src": "/icons/rudra-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/rudra-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/rudra-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "फ़र्नीचर देखें", "short_name": "फ़र्नीचर", "url": "/?app=1#products", "icons": [{ "src": "/icons/rudra-192.png", "sizes": "192x192" }] },
+    { "name": "भुगतान करें", "short_name": "भुगतान", "url": "/?app=1#pay", "icons": [{ "src": "/icons/rudra-192.png", "sizes": "192x192" }] },
+    { "name": "मेरा ऑर्डर / बिल", "short_name": "मेरा ऑर्डर", "url": "/order-bill.html#phone-search", "icons": [{ "src": "/icons/rudra-192.png", "sizes": "192x192" }] }
+  ]
+}

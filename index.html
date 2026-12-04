@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=hindi1">
-</head>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर"></head>
 <body>
 
   <!-- Top strip -->
@@ -49,6 +49,8 @@
         <a href="#how">ऑर्डर कैसे करें <small lang="en">How to order</small></a>
         <a href="#visit">दुकान का पता <small lang="en">Visit us</small></a>
         <a href="#pay" class="nav-pay" data-quick-pay>💳 भुगतान करें <small lang="en">Quick pay</small></a>
+        <a href="/order-bill.html#phone-search">🧾 मेरा ऑर्डर / बिल <small lang="en">My order &amp; bill</small></a>
+        <a href="/get-app" class="nav-app">📲 ऐप डाउनलोड <small lang="en">Get the app</small></a>
       </nav>
       <div class="header-actions">
         <a class="btn btn--call" href="tel:+919451713626">📞 कॉल करें</a>
@@ -382,5 +384,21 @@
   </footer>
 
   <script type="module" src="script.js?v=hindi1"></script>
-</body>
+<div class="app-banner" id="app-banner" hidden>
+  <img src="/icons/rudra-192.png" alt="" width="44" height="44">
+  <div><b>रुद्र फ़र्नीचर का ऐप</b><small>मुफ़्त · एक बटन में फ़ोन पर · Free app</small></div>
+  <button type="button" id="app-banner-install">📲 डाउनलोड</button>
+  <button type="button" id="app-banner-close" aria-label="बंद करें / Close">✕</button>
+</div>
+<script>
+(function(){var ev=null,b=document.getElementById('app-banner');
+var standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone||/[?&]app=1/.test(location.search);
+var closed=false;try{closed=Date.now()-Number(localStorage.getItem('rfm_app_banner_closed')||0)<7*864e5}catch(e){}
+if(standalone){document.documentElement.classList.add('in-app');return;}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;if(!closed)b.hidden=false;});
+document.getElementById('app-banner-install').addEventListener('click',function(){if(ev){ev.prompt();ev.userChoice.then(function(){b.hidden=true;ev=null;});}else{location.href='/get-app';}});
+document.getElementById('app-banner-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('rfm_app_banner_closed',String(Date.now()))}catch(e){}});
+window.addEventListener('appinstalled',function(){b.hidden=true;});})();
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></body>
 </html>
