@@ -6,3 +6,5 @@
 #bill-request-list .primary-btn:disabled{opacity:.45;cursor:not-allowed}
 
 #review-list .inquiry-row{border-left:4px solid #c49a4a}#review-list .inquiry-row p{line-height:1.5}
+
+.top-links{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}.shop-link{font-weight:700;background:#3B2618;color:#FFF4DF!important;border-radius:999px;padding:6px 14px;text-decoration:none}
