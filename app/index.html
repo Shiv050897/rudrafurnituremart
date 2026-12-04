@@ -216,6 +216,25 @@
   </form>
 </div>
 
+<div class="sheet" id="rec-sheet" hidden>
+  <form class="sheet-card form" id="rec-form" novalidate>
+    <h2 id="rec-title">💵 पैसे मिले <small class="en">Record payment</small></h2>
+    <p class="hint" id="rec-info"></p>
+    <input type="hidden" name="order_id">
+    <label>💰 कितने रुपये मिले? <small>Amount received</small><input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1"></label>
+    <div class="quick" id="rec-quick"></div>
+    <div class="toggle" id="rec-mode" role="group" aria-label="कैसे मिला">
+      <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
+      <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
+      <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+    </div>
+    <label>🔢 UPI / बैंक नंबर (ज़रूरी नहीं) <small>Reference, optional</small><input name="ref" maxlength="100" placeholder="जैसे: UTR नंबर"></label>
+    <p class="hint">✔ दबाते ही पैसा वेरिफ़ाई होगा, हिसाब में जुड़ेगा, और पूरा पैसा मिलने पर बिल बनकर ग्राहक और टीम को ईमेल होगा। <span class="en">Saving verifies the payment, adds it to the cash book and, when fully paid, makes the bill and emails it.</span></p>
+    <div class="row-btns"><button class="btn btn-main btn-big" type="submit">✔ वेरिफ़ाई करें — बिल बनाएँ <small>Verify &amp; make bill</small></button><button class="btn btn-soft" type="button" id="rec-cancel">✖ बंद <small>Close</small></button></div>
+    <p class="msg" id="rec-msg" role="status"></p>
+  </form>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="app.js?v=1"></script>
 </body>

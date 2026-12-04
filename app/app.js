@@ -152,7 +152,7 @@ async function loadOrders() {
   const [pay, enq, ord] = await Promise.all([
     supabase.from('customer_payment_submissions').select('id,order_id,phone,transaction_reference,amount,status,submitted_at,orders(order_number,customer_name,total)').eq('status', 'pending').order('submitted_at', { ascending: false }),
     supabase.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(60),
-    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity)').order('created_at', { ascending: false }).limit(80),
+    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(amount,status)').order('created_at', { ascending: false }).limit(80),
   ]);
   const err = pay.error || enq.error || ord.error;
   if (err) { box.innerHTML = `<div class="empty">${esc(friendly(err))}</div>`; return; }
@@ -172,21 +172,19 @@ function renderPayments(rows) {
     <div class="item-top"><div><div class="item-name">${esc(p.orders?.customer_name || 'ग्राहक')}</div><div class="item-sub">ऑर्डर ${esc(p.orders?.order_number || '')} · ${ago(p.submitted_at)}</div></div><div class="amt in">${rupee(p.amount ?? p.orders?.total)}</div></div>
     <div class="item-sub">🔢 UPI नंबर / UTR: <b class="mono">${esc(p.transaction_reference || '—')}</b></div>
     <div class="row-btns">${callBtns(p.phone, 'नमस्ते, रुद्र फ़र्नीचर मार्ट से। आपके भुगतान के बारे में।')}</div>
-    <div class="row-btns two"><button type="button" class="btn btn-main" data-verify="${p.id}" data-order="${p.order_id}" data-amt="${Number(p.amount ?? p.orders?.total) || 0}" data-name="${esc(p.orders?.customer_name || '')}">✅ पैसे आ गए<small>Received</small></button><button type="button" class="btn btn-danger" data-reject="${p.id}">❌ नहीं आए<small>Not received</small></button></div>
+    <div class="row-btns two"><button type="button" class="btn btn-main" data-verify="${p.id}" data-order="${p.order_id}" data-amt="${Number(p.amount ?? p.orders?.total) || 0}" data-name="${esc(p.orders?.customer_name || '')}">✅ वेरिफ़ाई करें — बिल बनाएँ<small>Verify &amp; make bill</small></button><button type="button" class="btn btn-danger" data-reject="${p.id}">❌ नहीं आए<small>Not received</small></button></div>
   </div>`).join('');
   box.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm(`क्या ${rupee(b.dataset.amt)} सच में आपके खाते में आ गए?\nDid the money really arrive?`)) return;
     b.disabled = true;
-    const { error } = await supabase.from('customer_payment_submissions').update({ status: 'verified' }).eq('id', b.dataset.verify);
-    if (error) { b.disabled = false; toast(friendly(error)); return; }
-    await supabase.from('orders').update({ payment_status: 'paid' }).eq('id', b.dataset.order);
-    if (Number(b.dataset.amt) > 0) await supabase.from('shop_cashbook').insert({ direction: 'in', category: 'बिक्री (सामान बिका)', amount: Number(b.dataset.amt), mode: 'upi', entry_date: todayISO(), party: b.dataset.name || null, note: 'ऑनलाइन UPI भुगतान', order_id: b.dataset.order });
-    toast('✅ पैसे मिले — हिसाब में भी जुड़ गया'); loadOrders();
+    const { data, error } = await supabase.rpc('verify_payment', { p_id: b.dataset.verify, p_ok: true });
+    if (error || !data?.ok) { b.disabled = false; toast(error ? friendly(error) : (data?.message || 'नहीं हुआ')); return; }
+    toast(data.payment_status === 'paid' ? '✅ वेरिफ़ाई हो गया — बिल बन गया, रसीद ईमेल हो रही है' : `✅ वेरिफ़ाई — बाक़ी ${rupee(data.balance)}`); loadOrders();
   }));
   box.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('पैसे नहीं आए — ग्राहक को बताएँगे? / Mark as not received?')) return;
-    const { error } = await supabase.from('customer_payment_submissions').update({ status: 'rejected' }).eq('id', b.dataset.reject);
-    if (error) { toast(friendly(error)); return; } toast('❌ नामंज़ूर किया'); loadOrders();
+    const { data, error } = await supabase.rpc('verify_payment', { p_id: b.dataset.reject, p_ok: false });
+    if (error || !data?.ok) { toast(error ? friendly(error) : (data?.message || 'नहीं हुआ')); return; } toast('❌ नामंज़ूर किया'); loadOrders();
   }));
 }
 
@@ -216,6 +214,9 @@ function renderOrders(rows) {
     const st = STEP[o.status] || STEP.received; const idx = ACTIVE_ORDER.indexOf(o.status);
     const next = idx >= 0 ? STEP[ORDER_STEPS[ORDER_STEPS.findIndex((s) => s[0] === o.status) + 1][0]] : null;
     const items = (o.order_items || []).map((i) => `${esc(i.product_name)} × ${i.quantity}`).join(', ');
+    const paidSoFar = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified').reduce((t, p) => t + Number(p.amount || 0), 0);
+    const bal = Math.max(0, Number(o.total || 0) - paidSoFar);
+    const canRecord = o.status !== 'cancelled' && bal > 0.009;
     const progress = idx >= 0 ? `<div class="progress"><i style="width:${Math.round(((idx + 1) / 8) * 100)}%"></i></div>` : '';
     return `<div class="item ${idx < 0 ? 'dim' : ''}">
       <div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
@@ -223,9 +224,12 @@ function renderOrders(rows) {
       <div class="status-line"><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span><span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${PAYST[o.payment_status] || ''}</span></div>
       ${progress}
       <div class="row-btns">${callBtns(o.phone, `नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${o.order_number}: ${st[2]}`)}</div>
+      ${paidSoFar > 0 && bal > 0.009 ? `<div class="item-sub">💰 मिला ${rupee(paidSoFar)} · बाक़ी <b>${rupee(bal)}</b></div>` : ''}
+      ${canRecord ? `<button type="button" class="btn btn-soft btn-big rec-btn" data-rec="${o.id}" data-bal="${bal}" data-name="${esc(o.customer_name)}" data-no="${esc(o.order_number)}">💵 पैसे मिले — दर्ज करें<small>Record payment (cash / UPI / bank)</small></button>` : ''}
       ${next ? `<button type="button" class="btn btn-main btn-big" data-next="${o.id}" data-st="${next[0]}">➡️ अगला कदम: ${next[1]} ${next[2]}<small>Next: ${next[3]}</small></button>` : ''}
       <details class="more"><summary>⚙️ और बदलाव <small>More changes</small></summary>
         <div class="steps">${ORDER_STEPS.map((s) => `<button type="button" data-next="${o.id}" data-st="${s[0]}" class="${o.status === s[0] ? 'is-on' : ''}">${s[1]} ${s[2]}<small>${s[3]}</small></button>`).join('')}</div>
+        <p class="hint">⚠️ नीचे से बदलने पर बिल/रसीद नहीं बनती — पैसे मिलें तो “💵 पैसे मिले” दबाएँ। <span class="en">Changing this does not make a bill; use Record payment.</span></p>
         <div class="steps">${Object.entries(PAYST).map(([k, v]) => `<button type="button" data-paid="${o.id}" data-st="${k}" class="${o.payment_status === k ? 'is-on' : ''}">${v}</button>`).join('')}</div>
       </details>
     </div>`;
@@ -235,11 +239,42 @@ function renderOrders(rows) {
     const { error } = await supabase.from('orders').update({ status: b.dataset.st }).eq('id', b.dataset.next);
     if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + STEP[b.dataset.st][2]); loadOrders();
   }));
+  box.querySelectorAll('[data-rec]').forEach((b) => b.addEventListener('click', () => openRecord(b.dataset)));
   box.querySelectorAll('[data-paid]').forEach((b) => b.addEventListener('click', async () => {
     const { error } = await supabase.from('orders').update({ payment_status: b.dataset.st }).eq('id', b.dataset.paid);
     if (error) { toast(friendly(error)); return; } toast('सेव ✓'); loadOrders();
   }));
 }
+// ---------- record a payment received at the shop ----------
+let recMode = 'cash';
+function openRecord(ds) {
+  const f = $('#rec-form'); f.reset(); f.order_id.value = ds.rec; msg('#rec-msg', '');
+  const bal = Math.round(Number(ds.bal) || 0);
+  f.amount.value = bal || '';
+  $('#rec-info').innerHTML = `${esc(ds.name)} · ऑर्डर ${esc(ds.no)} · बाक़ी / Balance <b>${rupee(bal)}</b>`;
+  $('#rec-quick').innerHTML = [bal, Math.round(bal / 2), 1000, 5000].filter((v, i, a) => v > 0 && v <= bal && a.indexOf(v) === i)
+    .map((v) => `<button type="button" data-q="${v}">${v === bal ? 'पूरा ' : ''}${rupee(v)}</button>`).join('');
+  $('#rec-quick').querySelectorAll('[data-q]').forEach((q) => q.addEventListener('click', () => { f.amount.value = q.dataset.q; }));
+  recMode = 'cash'; $('#rec-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x.dataset.mode === 'cash'));
+  $('#rec-sheet').hidden = false;
+}
+$('#rec-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { recMode = b.dataset.mode; $('#rec-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x === b)); }));
+$('#rec-cancel').addEventListener('click', () => { $('#rec-sheet').hidden = true; });
+$('#rec-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target; const amount = Number(f.amount.value);
+  if (!(amount > 0)) { msg('#rec-msg', 'कितने रुपये मिले, लिखें। / Enter the amount.'); f.amount.focus(); return; }
+  if (!confirm(`${rupee(amount)} (${MODE[recMode]}) सच में मिल गए? वेरिफ़ाई करें?\nVerify this payment?`)) return;
+  const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+  const { data, error } = await supabase.rpc('record_payment', { p_order_id: f.order_id.value, p_amount: amount, p_mode: recMode, p_ref: f.ref.value.trim() || null });
+  btn.disabled = false;
+  if (error) { msg('#rec-msg', friendly(error)); return; }
+  if (!data?.ok) { msg('#rec-msg', /more than the balance/i.test(data?.message || '') ? `बाक़ी से ज़्यादा है — बाक़ी ${rupee(data.balance)} / More than balance` : (data?.message || 'सेव नहीं हुआ')); return; }
+  $('#rec-sheet').hidden = true;
+  toast(data.payment_status === 'paid' ? '✅ पूरा भुगतान — बिल बन गया, रसीद ईमेल हो रही है' : `✅ दर्ज हो गया — बाक़ी ${rupee(data.balance)}`);
+  loadOrders();
+});
+
 document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.addEventListener('click', () => { ordSeg = b.dataset.seg; loadOrders(); }));
 $('#orders-refresh').addEventListener('click', loadOrders);
 window.addEventListener('hashchange', () => { if (!$('#app').hidden) showTab(location.hash.slice(1)); });
