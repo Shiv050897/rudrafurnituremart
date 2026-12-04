@@ -243,9 +243,12 @@ window.addEventListener('hashchange', () => { if (!$('#app').hidden) showTab(loc
 
 // ---------- phone app: install, offline notice ----------
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#install').hidden = false; });
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (installed) $('#get-app').hidden = true;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#install').hidden = false; $('#install-big').hidden = false; });
+$('#install-big').addEventListener('click', () => $('#install').click());
 $('#install').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#install').hidden = true; });
-window.addEventListener('appinstalled', () => { $('#install').hidden = true; toast('📲 ऐप फ़ोन में आ गया ✓'); });
+window.addEventListener('appinstalled', () => { $('#install').hidden = true; $('#get-app').hidden = true; toast('📲 ऐप फ़ोन में आ गया ✓'); });
 const netCheck = () => { $('#net').hidden = navigator.onLine; };
 window.addEventListener('online', netCheck); window.addEventListener('offline', netCheck); netCheck();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

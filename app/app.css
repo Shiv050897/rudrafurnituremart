@@ -160,3 +160,6 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .who{color:var(--muted);text-align:center;margin:14px 0 6px;font-size:14px}
 .btn{flex-direction:column;line-height:1.2;text-align:center}
 .head .btn.small{min-height:44px;padding:4px 14px}
+.get-app{text-align:left;margin-top:18px}
+.get-app ol{margin:6px 0;padding-left:22px}.get-app li{margin:5px 0}
+.get-app .en{display:block}
