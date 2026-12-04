@@ -9,12 +9,14 @@
 //
 // Secrets (Supabase → Edge Functions → Secrets):
 //   RESEND_API_KEY  required  (from resend.com → API Keys)
-//   ALERT_TO        optional  default rudrafurnituremartsupport@gmail.com (comma-separate for several)
+//   ALERT_TO        optional  default sv130140@gmail.com (comma-separate for several)
 //   ALERT_FROM      optional  default "Rudra Furniture Mart <onboarding@resend.dev>"
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const TO = (Deno.env.get("ALERT_TO") || "rudrafurnituremartsupport@gmail.com").split(",").map((s) => s.trim()).filter(Boolean);
+// Until rudrafurnituremart.com is verified in Resend, Resend only delivers to the
+// Resend account owner (sv130140@gmail.com). After verifying, set ALERT_TO and ALERT_FROM.
+const TO = (Deno.env.get("ALERT_TO") || "sv130140@gmail.com").split(",").map((s) => s.trim()).filter(Boolean);
 const FROM = Deno.env.get("ALERT_FROM") || "Rudra Furniture Mart <onboarding@resend.dev>";
 const SITE = "https://rudrafurnituremart.com";
 
