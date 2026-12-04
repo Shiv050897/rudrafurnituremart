@@ -163,3 +163,4 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .get-app{text-align:left;margin-top:18px}
 .get-app ol{margin:6px 0;padding-left:22px}.get-app li{margin:5px 0}
 .get-app .en{display:block}
+.team{margin-top:6px}.team .form{margin-top:8px}

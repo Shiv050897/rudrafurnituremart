@@ -93,6 +93,20 @@
       <h2>📲 फ़ोन पर ऐप कैसे डालें <small class="en">Add to phone</small></h2>
       <ol><li>Chrome में यह पेज खोलें <small class="en">Open in Chrome</small></li><li>ऊपर <b>⋮</b> दबाएँ <small class="en">Tap the ⋮ menu</small></li><li><b>“ऐप इंस्टॉल करें” / “होम स्क्रीन में जोड़ें”</b> दबाएँ <small class="en">Tap Install app / Add to Home screen</small></li></ol>
     </div>
+    <div class="card team" id="team-card" hidden>
+      <h2>👥 टीम लॉगिन <small class="en">Team logins (owner only)</small></h2>
+      <p class="hint">मैनेजर का अलग ईमेल यहाँ जोड़ें। मालिक (एडमिन) का ईमेल अलग रहेगा। <span class="en">Add the manager's own email here. The owner's email stays separate.</span></p>
+      <form id="team-form" class="form" novalidate>
+        <label>📧 मैनेजर का ईमेल <small>Manager's email</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="जैसे: rudramanager@gmail.com"></label>
+        <div class="toggle" id="team-role" role="group" aria-label="पद">
+          <button type="button" data-role="staff" class="is-on">🧑‍💼 मैनेजर<small>Manager</small></button>
+          <button type="button" data-role="admin">👑 मालिक<small>Owner</small></button>
+        </div>
+        <button class="btn btn-main btn-big" type="submit">➕ टीम में जोड़ें <small>Add to team</small></button>
+        <p class="msg" id="team-msg" role="status"></p>
+      </form>
+      <div id="team-list" class="list"></div>
+    </div>
     <p class="who" id="who"></p>
     <button type="button" class="btn btn-soft btn-big" id="logout">🚪 बाहर निकलें <small>Log out</small></button>
   </section>

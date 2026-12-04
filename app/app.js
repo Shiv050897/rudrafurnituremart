@@ -42,13 +42,16 @@ function friendly(error) {
 
 // ---------- login ----------
 let started = false;
+let myRole = 'staff', myEmail = '';
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
   const { data: role } = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
   if (!role || !['admin', 'staff'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। मालिक से बात करें। / This account is not allowed.'); }
   $('#locked').hidden = true; $('#app').hidden = false;
-  $('#who').textContent = '👤 ' + session.user.email;
+  myRole = role.role; myEmail = session.user.email;
+  $('#who').textContent = '👤 ' + session.user.email + (myRole === 'admin' ? ' · 👑 मालिक / Owner' : ' · 🧑‍💼 मैनेजर / Manager');
+  $('#team-card').hidden = myRole !== 'admin';
   if (!started) { started = true; setupForms(); }
   await loadWorkers();
   showTab((location.hash || '#home').slice(1));
@@ -70,7 +73,7 @@ $('#logout').addEventListener('click', async () => { if (!confirm('बाहर 
 supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
 
 // ---------- tabs ----------
-const loaders = { home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const loaders = { more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
 const UNDER_MORE = ['more', 'wage', 'month', 'workers'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = 'home';
@@ -240,6 +243,36 @@ function renderOrders(rows) {
 document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.addEventListener('click', () => { ordSeg = b.dataset.seg; loadOrders(); }));
 $('#orders-refresh').addEventListener('click', loadOrders);
 window.addEventListener('hashchange', () => { if (!$('#app').hidden) showTab(location.hash.slice(1)); });
+
+// ---------- team logins (owner only) ----------
+let teamRole = 'staff';
+async function loadTeam() {
+  if (myRole !== 'admin') return;
+  const box = $('#team-list');
+  const { data, error } = await supabase.rpc('team_list');
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  box.innerHTML = (data || []).map((m) => `<div class="item"><div class="item-top"><div>
+      <div class="item-name">${m.role === 'admin' ? '👑' : '🧑‍💼'} ${esc(m.email)}</div>
+      <div class="item-sub">${m.role === 'admin' ? 'मालिक / Owner' : 'मैनेजर / Manager'} · ${m.status === 'active' ? '✅ चालू / Active' : '⏳ खाता बनना बाक़ी / Waiting for account'}</div></div>
+      ${m.email === myEmail ? '<span class="pill">आप / You</span>' : `<button type="button" class="btn btn-soft small" data-rm="${esc(m.email)}">🗑️ हटाएँ<small>Remove</small></button>`}</div></div>`).join('');
+  box.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm(`${b.dataset.rm} की पहुँच हटाएँ? / Remove access?`)) return;
+    const { error: e } = await supabase.rpc('team_remove', { p_email: b.dataset.rm });
+    if (e) { toast(/one owner/i.test(e.message) ? 'कम से कम एक मालिक ज़रूरी है।' : friendly(e)); return; }
+    toast('हटा दिया ✓'); loadTeam();
+  }));
+}
+$('#team-role').querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () => { teamRole = b.dataset.role; $('#team-role').querySelectorAll('[data-role]').forEach((x) => x.classList.toggle('is-on', x === b)); }));
+$('#team-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = e.target.email.value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg('#team-msg', 'सही ईमेल लिखें। / Enter a valid email.'); e.target.email.focus(); return; }
+  if (teamRole === 'admin' && !confirm('इन्हें मालिक बनाएँ? मालिक सब कुछ बदल सकता है। / Make owner?')) return;
+  const { data, error } = await supabase.rpc('team_add', { p_email: email, p_role: teamRole });
+  if (error) { msg('#team-msg', friendly(error)); return; }
+  msg('#team-msg', data === 'active' ? `✅ ${email} अब ऐप खोल सकते हैं।` : `✅ जुड़ गया। अब Supabase में इस ईमेल को “Invite user” भेजें — ईमेल से पासवर्ड बनाते ही ऐप खुल जाएगा। / Now invite this email from Supabase.`, true);
+  e.target.email.value = ''; loadTeam();
+});
 
 // ---------- phone app: install, offline notice ----------
 let installEvt = null;
