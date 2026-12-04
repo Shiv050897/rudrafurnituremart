@@ -1,0 +1,23 @@
+{
+  "name": "रुद्र मैनेजर · Rudra Manager",
+  "short_name": "रुद्र मैनेजर",
+  "description": "Rudra Furniture Mart की दुकान चलाने वाला ऐप — हाज़िरी, हिसाब, ऑर्डर, मज़दूरी",
+  "lang": "hi",
+  "id": "/app/",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F0E5",
+  "theme_color": "#3B2618",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "हाज़िरी", "url": "/app/#att", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "पैसा लिखें", "url": "/app/#cash", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "ऑर्डर", "url": "/app/#orders", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}

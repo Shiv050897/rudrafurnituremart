@@ -1,4 +1,5 @@
-// Rudra Furniture Mart — simple shop management (दुकान का हिसाब)
+// Rudra Manager — the shop manager's phone app (installable from rudrafurnituremart.com/app/).
+// Home, attendance, cash book, orders/enquiries/payments, wages, monthly summary, workers.
 // Attendance, daily cash book, wages and a monthly summary for a small workshop.
 // Data lives in Supabase tables shop_workers, shop_attendance, shop_worker_payments, shop_cashbook.
 // Only signed-in admin/staff can read or write them (enforced by database policies).
@@ -40,29 +41,214 @@ function friendly(error) {
 }
 
 // ---------- login ----------
+let started = false;
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return lock('यह पेज सिर्फ़ मालिक और मैनेजर के लिए है। पहले एडमिन पैनल में लॉग इन करें।');
+  if (!session) return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
   const { data: role } = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
-  if (!role || !['admin', 'staff'].includes(role.role)) return lock('इस खाते को अनुमति नहीं है।');
-  $('#app').hidden = false; $('#logout').hidden = false;
-  setupForms();
+  if (!role || !['admin', 'staff'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। मालिक से बात करें। / This account is not allowed.'); }
+  $('#locked').hidden = true; $('#app').hidden = false;
+  $('#who').textContent = '👤 ' + session.user.email;
+  if (!started) { started = true; setupForms(); }
   await loadWorkers();
-  showTab('att');
+  showTab((location.hash || '#home').slice(1));
 }
 function lock(text) { $('#locked-msg').textContent = text; $('#locked').hidden = false; $('#app').hidden = true; }
-$('#logout').addEventListener('click', async () => { await supabase.auth.signOut(); location.href = './'; });
-supabase.auth.onAuthStateChange((_e, session) => { if (!session) lock('आप लॉग आउट हो गए हैं।'); });
+$('#login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target; const email = f.email.value.trim(); const password = f.password.value;
+  if (!email) { msg('#login-msg', 'ईमेल लिखें। / Enter email.'); f.email.focus(); return; }
+  if (!password) { msg('#login-msg', 'पासवर्ड लिखें। / Enter password.'); f.password.focus(); return; }
+  const btn = f.querySelector('[type=submit]'); btn.disabled = true; msg('#login-msg', 'रुकिए… / Please wait…', true);
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  btn.disabled = false; f.password.value = '';
+  if (error) { msg('#login-msg', /invalid/i.test(error.message) ? 'ईमेल या पासवर्ड ग़लत है। / Wrong email or password.' : 'लॉग इन नहीं हुआ, इंटरनेट देखें। / Could not log in.'); return; }
+  msg('#login-msg', '');
+  start();
+});
+$('#logout').addEventListener('click', async () => { if (!confirm('बाहर निकलें? / Log out?')) return; await supabase.auth.signOut(); location.hash = ''; lock('आप बाहर निकल गए। / Logged out.'); });
+supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
 
 // ---------- tabs ----------
-const loaders = { att: loadAttendance, cash: loadCash, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const loaders = { home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['more', 'wage', 'month', 'workers'];
 function showTab(name) {
-  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === name));
+  if (!document.getElementById('tab-' + name)) name = 'home';
+  const tab = UNDER_MORE.includes(name) ? 'more' : name;
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === tab));
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
   loaders[name]?.();
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', (e) => {
+  e.preventDefault(); showTab(b.dataset.go);
+  if (b.dataset.dir) $(`#cash-form [data-dir="${b.dataset.dir}"]`)?.click();
+}));
+
+// ---------- home (today) ----------
+const ACTIVE_ORDER = ['received', 'confirmed', 'design_approved', 'manufacturing', 'finishing', 'ready_for_delivery', 'out_for_delivery'];
+async function loadHome() {
+  const now = new Date(); const h = now.getHours();
+  $('#hello').innerHTML = `${h < 12 ? 'सुप्रभात 🌅' : h < 17 ? 'नमस्ते 🙏' : 'शुभ संध्या 🌇'} <small class="en">Today's work</small>`;
+  $('#today-date').textContent = hiDate(todayISO());
+  const day = todayISO();
+  const [att, pay, enq, ord, cash] = await Promise.all([
+    supabase.from('shop_attendance').select('worker_id', { count: 'exact', head: true }).eq('work_date', day),
+    supabase.from('customer_payment_submissions').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    supabase.from('custom_inquiries').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+    supabase.from('orders').select('status'),
+    supabase.from('shop_cashbook').select('direction,amount').eq('entry_date', day),
+  ]);
+  const active = workers.filter((w) => w.is_active).length;
+  const marked = att.count || 0;
+  const orders = ord.data || [];
+  const open = orders.filter((o) => ACTIVE_ORDER.includes(o.status)).length;
+  const ready = orders.filter((o) => o.status === 'ready_for_delivery').length;
+  const items = [];
+  if (!active) items.push(['👥', 'पहले अपने कारीगर जोड़ें', 'Add your workers first', 'workers', 'warn']);
+  else if (marked < active) items.push(['✅', `आज की हाज़िरी बाक़ी: ${active - marked} लोग`, `Attendance pending for ${active - marked}`, 'att', 'warn']);
+  else items.push(['✅', 'आज की हाज़िरी पूरी ✓', 'Attendance done', 'att', 'ok']);
+  if (pay.count) items.push(['💳', `${pay.count} भुगतान जाँचने हैं`, `${pay.count} payments to check`, 'orders', 'warn', 'pay']);
+  if (enq.count) items.push(['📝', `${enq.count} नई पूछताछ — कॉल करें`, `${enq.count} new enquiries, call them`, 'orders', 'warn', 'enq']);
+  if (ready) items.push(['🚚', `${ready} ऑर्डर डिलीवरी को तैयार`, `${ready} ready for delivery`, 'orders', 'warn', 'ord']);
+  items.push(['🛒', `${open} ऑर्डर चल रहे हैं`, `${open} orders in progress`, 'orders', 'info', 'ord']);
+  $('#todo').innerHTML = items.map(([ic, hi, en, go, cls, seg]) => `<button type="button" class="todo-item ${cls}" data-to="${go}" data-seg="${seg || ''}"><span class="ic">${ic}</span><span><b>${hi}</b><small>${en}</small></span><span class="go">›</span></button>`).join('');
+  $('#todo').querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.seg) ordSeg = b.dataset.seg; showTab(b.dataset.to); }));
+  const rows = cash.data || [];
+  const tin = rows.filter((r) => r.direction === 'in').reduce((s, r) => s + Number(r.amount), 0);
+  const tout = rows.filter((r) => r.direction === 'out').reduce((s, r) => s + Number(r.amount), 0);
+  $('#home-money').innerHTML = `<div class="tot in"><span>⬇️ आया · In</span><b>${rupee(tin)}</b></div><div class="tot out"><span>⬆️ गया · Out</span><b>${rupee(tout)}</b></div><div class="tot"><span>बचा · Left</span><b>${rupee(tin - tout)}</b></div>`;
+  $('#orders-dot').hidden = !(pay.count || enq.count);
+}
+
+// ---------- orders, enquiries, payment checks ----------
+let ordSeg = 'pay';
+const ORDER_STEPS = [
+  ['received', '📥', 'ऑर्डर मिला', 'Received'], ['confirmed', '🤝', 'पक्का हुआ', 'Confirmed'], ['design_approved', '📐', 'डिज़ाइन तय', 'Design OK'],
+  ['manufacturing', '🔨', 'बन रहा है', 'Making'], ['finishing', '🎨', 'पॉलिश / फ़िनिशिंग', 'Finishing'], ['ready_for_delivery', '📦', 'डिलीवरी को तैयार', 'Ready'],
+  ['out_for_delivery', '🚚', 'रास्ते में', 'On the way'], ['delivered', '🏠', 'पहुँच गया', 'Delivered'], ['cancelled', '❌', 'रद्द', 'Cancelled'],
+];
+const STEP = Object.fromEntries(ORDER_STEPS.map((s) => [s[0], s]));
+const ENQ = { new: ['🆕', 'नई', 'New'], contacted: ['📞', 'बात हुई', 'Called'], quoted: ['💬', 'दाम बताया', 'Price told'], in_progress: ['🔨', 'काम चल रहा', 'In progress'], completed: ['✅', 'पूरा', 'Done'], closed: ['🔒', 'बंद', 'Closed'] };
+const PAYST = { pending: '⏳ पैसे बाक़ी', paid: '✅ पैसे मिले', partial: '🌗 आधे पैसे', refunded: '↩️ लौटाए' };
+const SEG_HINT = {
+  pay: '👆 ग्राहक ने UPI से पैसे भेजे हैं। फ़ोन/बैंक में देखें कि पैसे सच में आए — फिर ✅ या ❌ दबाएँ। <span class="en">Check your bank/PhonePe, then tap ✅ received or ❌ not received.</span>',
+  enq: '👆 ग्राहक को कॉल या WhatsApp करें, फिर बटन से बताएँ क्या हुआ। <span class="en">Call or WhatsApp, then tap what happened.</span>',
+  ord: '👆 काम आगे बढ़े तो “अगला कदम” दबाएँ। <span class="en">Tap Next step as work moves forward.</span>',
+};
+const phone10 = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+const callBtns = (p, text) => `<a class="btn btn-soft small" href="tel:${phone10(p)}">📞 कॉल</a><a class="btn btn-soft small wa" target="_blank" rel="noopener" href="https://wa.me/91${phone10(p)}?text=${encodeURIComponent(text)}">💬 WhatsApp</a>`;
+const ago = (iso) => { const d = Math.floor((Date.now() - new Date(iso)) / 86400000); return d <= 0 ? 'आज' : d === 1 ? 'कल' : `${d} दिन पहले`; };
+
+async function loadOrders() {
+  document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.classList.toggle('is-on', b.dataset.seg === ordSeg));
+  $('#seg-hint').innerHTML = SEG_HINT[ordSeg];
+  const box = $('#orders-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const [pay, enq, ord] = await Promise.all([
+    supabase.from('customer_payment_submissions').select('id,order_id,phone,transaction_reference,amount,status,submitted_at,orders(order_number,customer_name,total)').eq('status', 'pending').order('submitted_at', { ascending: false }),
+    supabase.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(60),
+    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity)').order('created_at', { ascending: false }).limit(80),
+  ]);
+  const err = pay.error || enq.error || ord.error;
+  if (err) { box.innerHTML = `<div class="empty">${esc(friendly(err))}</div>`; return; }
+  const enqOpen = (enq.data || []).filter((e) => !['completed', 'closed'].includes(e.status));
+  const ordOpen = (ord.data || []).filter((o) => ACTIVE_ORDER.includes(o.status));
+  const badge = (id, n) => { $(id).textContent = n || ''; $(id).hidden = !n; };
+  badge('#c-pay', pay.data.length); badge('#c-enq', enqOpen.filter((e) => e.status === 'new').length); badge('#c-ord', ordOpen.length);
+  if (ordSeg === 'pay') renderPayments(pay.data);
+  else if (ordSeg === 'enq') renderEnquiries(enq.data);
+  else renderOrders(ord.data);
+}
+
+function renderPayments(rows) {
+  const box = $('#orders-list');
+  if (!rows.length) { box.innerHTML = '<div class="empty">✅ कोई भुगतान जाँचना बाक़ी नहीं।<br><small>Nothing to check.</small></div>'; return; }
+  box.innerHTML = rows.map((p) => `<div class="item">
+    <div class="item-top"><div><div class="item-name">${esc(p.orders?.customer_name || 'ग्राहक')}</div><div class="item-sub">ऑर्डर ${esc(p.orders?.order_number || '')} · ${ago(p.submitted_at)}</div></div><div class="amt in">${rupee(p.amount ?? p.orders?.total)}</div></div>
+    <div class="item-sub">🔢 UPI नंबर / UTR: <b class="mono">${esc(p.transaction_reference || '—')}</b></div>
+    <div class="row-btns">${callBtns(p.phone, 'नमस्ते, रुद्र फ़र्नीचर मार्ट से। आपके भुगतान के बारे में।')}</div>
+    <div class="row-btns two"><button type="button" class="btn btn-main" data-verify="${p.id}" data-order="${p.order_id}" data-amt="${Number(p.amount ?? p.orders?.total) || 0}" data-name="${esc(p.orders?.customer_name || '')}">✅ पैसे आ गए<small>Received</small></button><button type="button" class="btn btn-danger" data-reject="${p.id}">❌ नहीं आए<small>Not received</small></button></div>
+  </div>`).join('');
+  box.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm(`क्या ${rupee(b.dataset.amt)} सच में आपके खाते में आ गए?\nDid the money really arrive?`)) return;
+    b.disabled = true;
+    const { error } = await supabase.from('customer_payment_submissions').update({ status: 'verified' }).eq('id', b.dataset.verify);
+    if (error) { b.disabled = false; toast(friendly(error)); return; }
+    await supabase.from('orders').update({ payment_status: 'paid' }).eq('id', b.dataset.order);
+    if (Number(b.dataset.amt) > 0) await supabase.from('shop_cashbook').insert({ direction: 'in', category: 'बिक्री (सामान बिका)', amount: Number(b.dataset.amt), mode: 'upi', entry_date: todayISO(), party: b.dataset.name || null, note: 'ऑनलाइन UPI भुगतान', order_id: b.dataset.order });
+    toast('✅ पैसे मिले — हिसाब में भी जुड़ गया'); loadOrders();
+  }));
+  box.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('पैसे नहीं आए — ग्राहक को बताएँगे? / Mark as not received?')) return;
+    const { error } = await supabase.from('customer_payment_submissions').update({ status: 'rejected' }).eq('id', b.dataset.reject);
+    if (error) { toast(friendly(error)); return; } toast('❌ नामंज़ूर किया'); loadOrders();
+  }));
+}
+
+function renderEnquiries(rows) {
+  const box = $('#orders-list');
+  rows = rows || [];
+  if (!rows.length) { box.innerHTML = '<div class="empty">अभी कोई पूछताछ नहीं।<br><small>No enquiries yet.</small></div>'; return; }
+  box.innerHTML = rows.map((e) => { const st = ENQ[e.status] || ENQ.new; const done = ['completed', 'closed'].includes(e.status); return `<div class="item ${done ? 'dim' : ''}">
+    <div class="item-top"><div><div class="item-name">${esc(e.name)}</div><div class="item-sub">🛋️ ${esc(e.furniture_type)} · ${ago(e.created_at)}</div></div><span class="pill ${e.status === 'new' ? 'warn' : ''}">${st[0]} ${st[1]}</span></div>
+    ${[e.dimensions && '📐 ' + esc(e.dimensions), e.material && '🪵 ' + esc(e.material), e.budget && '💰 ' + esc(e.budget)].filter(Boolean).map((x) => `<span class="chip">${x}</span>`).join(' ')}
+    ${e.requirements ? `<p class="note">${esc(e.requirements).slice(0, 300)}</p>` : ''}
+    <div class="row-btns">${callBtns(e.phone, `नमस्ते ${e.name} जी, रुद्र फ़र्नीचर मार्ट से। आपने ${e.furniture_type} के बारे में पूछा था।`)}</div>
+    <div class="steps">${['contacted', 'quoted', 'in_progress', 'completed', 'closed'].map((k) => `<button type="button" data-enq="${e.id}" data-st="${k}" class="${e.status === k ? 'is-on' : ''}">${ENQ[k][0]} ${ENQ[k][1]}<small>${ENQ[k][2]}</small></button>`).join('')}</div>
+  </div>`; }).join('');
+  box.querySelectorAll('[data-enq]').forEach((b) => b.addEventListener('click', async () => {
+    const { error } = await supabase.from('custom_inquiries').update({ status: b.dataset.st }).eq('id', b.dataset.enq);
+    if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + ENQ[b.dataset.st][1]); loadOrders();
+  }));
+}
+
+function renderOrders(rows) {
+  const box = $('#orders-list');
+  rows = rows || [];
+  if (!rows.length) { box.innerHTML = '<div class="empty">अभी कोई ऑर्डर नहीं।<br><small>No orders yet.</small></div>'; return; }
+  const sorted = [...rows].sort((a, b) => (ACTIVE_ORDER.includes(b.status) - ACTIVE_ORDER.includes(a.status)));
+  box.innerHTML = sorted.map((o) => {
+    const st = STEP[o.status] || STEP.received; const idx = ACTIVE_ORDER.indexOf(o.status);
+    const next = idx >= 0 ? STEP[ORDER_STEPS[ORDER_STEPS.findIndex((s) => s[0] === o.status) + 1][0]] : null;
+    const items = (o.order_items || []).map((i) => `${esc(i.product_name)} × ${i.quantity}`).join(', ');
+    const progress = idx >= 0 ? `<div class="progress"><i style="width:${Math.round(((idx + 1) / 8) * 100)}%"></i></div>` : '';
+    return `<div class="item ${idx < 0 ? 'dim' : ''}">
+      <div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
+      ${items ? `<div class="item-sub">🛋️ ${items}</div>` : ''}
+      <div class="status-line"><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span><span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${PAYST[o.payment_status] || ''}</span></div>
+      ${progress}
+      <div class="row-btns">${callBtns(o.phone, `नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${o.order_number}: ${st[2]}`)}</div>
+      ${next ? `<button type="button" class="btn btn-main btn-big" data-next="${o.id}" data-st="${next[0]}">➡️ अगला कदम: ${next[1]} ${next[2]}<small>Next: ${next[3]}</small></button>` : ''}
+      <details class="more"><summary>⚙️ और बदलाव <small>More changes</small></summary>
+        <div class="steps">${ORDER_STEPS.map((s) => `<button type="button" data-next="${o.id}" data-st="${s[0]}" class="${o.status === s[0] ? 'is-on' : ''}">${s[1]} ${s[2]}<small>${s[3]}</small></button>`).join('')}</div>
+        <div class="steps">${Object.entries(PAYST).map(([k, v]) => `<button type="button" data-paid="${o.id}" data-st="${k}" class="${o.payment_status === k ? 'is-on' : ''}">${v}</button>`).join('')}</div>
+      </details>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.st === 'cancelled' && !confirm('ऑर्डर रद्द करें? / Cancel this order?')) return;
+    const { error } = await supabase.from('orders').update({ status: b.dataset.st }).eq('id', b.dataset.next);
+    if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + STEP[b.dataset.st][2]); loadOrders();
+  }));
+  box.querySelectorAll('[data-paid]').forEach((b) => b.addEventListener('click', async () => {
+    const { error } = await supabase.from('orders').update({ payment_status: b.dataset.st }).eq('id', b.dataset.paid);
+    if (error) { toast(friendly(error)); return; } toast('सेव ✓'); loadOrders();
+  }));
+}
+document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.addEventListener('click', () => { ordSeg = b.dataset.seg; loadOrders(); }));
+$('#orders-refresh').addEventListener('click', loadOrders);
+window.addEventListener('hashchange', () => { if (!$('#app').hidden) showTab(location.hash.slice(1)); });
+
+// ---------- phone app: install, offline notice ----------
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#install').hidden = false; });
+$('#install').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#install').hidden = true; });
+window.addEventListener('appinstalled', () => { $('#install').hidden = true; toast('📲 ऐप फ़ोन में आ गया ✓'); });
+const netCheck = () => { $('#net').hidden = navigator.onLine; };
+window.addEventListener('online', netCheck); window.addEventListener('offline', netCheck); netCheck();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ---------- workers ----------
 async function loadWorkers() {

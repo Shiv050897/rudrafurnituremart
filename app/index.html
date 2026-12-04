@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#3B2618">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र मैनेजर">
+<title>रुद्र मैनेजर · Rudra Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#home" data-go="home"><span class="mark">R</span><span><b>रुद्र मैनेजर</b><small>Rudra Manager</small></span></a>
+  <nav class="bar-links"><span id="net" class="net" hidden>📵 इंटरनेट नहीं <small>Offline</small></span><button type="button" id="install" class="install" hidden>📲 ऐप डालें <small>Install</small></button></nav>
+</header>
+
+<main id="locked" class="locked" hidden>
+  <div class="login-logo">R</div>
+  <h1>नमस्ते 🙏 <small class="en">Welcome</small></h1>
+  <p id="locked-msg">दुकान का ऐप खोलने के लिए लॉग इन करें। <span class="en">Log in to open the shop app.</span></p>
+  <form id="login-form" class="card form" novalidate>
+    <label>📧 ईमेल <small>Email</small><input name="email" type="email" autocomplete="username" inputmode="email" required></label>
+    <label>🔑 पासवर्ड <small>Password</small><input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn btn-main btn-big" type="submit">🔓 लॉग इन करें <small>Log in</small></button>
+    <p class="msg" id="login-msg" role="status"></p>
+  </form>
+  <p class="hint">एक बार लॉग इन करने पर फ़ोन याद रखेगा। <span class="en">The phone stays logged in.</span></p>
+</main>
+
+<main id="app" hidden>
+  <nav class="tabs" aria-label="हिस्से">
+    <button type="button" data-tab="home" class="is-on">🏠<span>आज</span><em>Today</em></button>
+    <button type="button" data-tab="att">✅<span>हाज़िरी</span><em>Attendance</em></button>
+    <button type="button" data-tab="cash">💰<span>हिसाब</span><em>Cash</em></button>
+    <button type="button" data-tab="orders">🛒<span>ऑर्डर</span><em>Orders</em><b class="dot" id="orders-dot" hidden></b></button>
+    <button type="button" data-tab="more">☰<span>और</span><em>More</em></button>
+  </nav>
+
+  <!-- Home -->
+  <section class="panel" id="tab-home">
+    <div class="head"><h1 id="hello">आज का काम <small class="en">Today</small></h1><span class="today" id="today-date"></span></div>
+    <div class="todo" id="todo"></div>
+    <h2>आज का पैसा <small class="en">Money today</small></h2>
+    <div class="totals" id="home-money"></div>
+    <h2>जल्दी करें <small class="en">Quick actions</small></h2>
+    <div class="big-tiles">
+      <button type="button" data-go="att">✅<b>हाज़िरी लगाएँ</b><small>Attendance</small></button>
+      <button type="button" data-go="cash" data-dir="in" class="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
+      <button type="button" data-go="cash" data-dir="out" class="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
+      <button type="button" data-go="orders">🛒<b>ऑर्डर देखें</b><small>Orders</small></button>
+      <button type="button" data-go="wage">👷<b>मज़दूरी दें</b><small>Pay wages</small></button>
+      <button type="button" data-go="month">📊<b>महीने का हिसाब</b><small>Month</small></button>
+    </div>
+  </section>
+
+  <!-- Orders -->
+  <section class="panel" id="tab-orders" hidden>
+    <div class="head"><h1>ऑर्डर और ग्राहक <small class="en">Orders &amp; customers</small></h1><button type="button" class="btn btn-soft small" id="orders-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
+    <div class="toggle seg" id="orders-seg" role="group" aria-label="कौन सी सूची">
+      <button type="button" data-seg="pay" class="is-on">💳 पैसे जाँचें<small>Payments</small><b class="count" id="c-pay"></b></button>
+      <button type="button" data-seg="enq">📝 पूछताछ<small>Enquiries</small><b class="count" id="c-enq"></b></button>
+      <button type="button" data-seg="ord">🛒 ऑर्डर<small>Orders</small><b class="count" id="c-ord"></b></button>
+    </div>
+    <p class="hint" id="seg-hint"></p>
+    <div id="orders-list" class="list"></div>
+  </section>
+
+  <!-- More -->
+  <section class="panel" id="tab-more" hidden>
+    <div class="head"><h1>और काम <small class="en">More</small></h1></div>
+    <div class="big-tiles">
+      <button type="button" data-go="wage">👷<b>मज़दूरी</b><small>Wages</small></button>
+      <button type="button" data-go="month">📊<b>महीने का हिसाब</b><small>Monthly summary</small></button>
+      <button type="button" data-go="workers">👥<b>कारीगर</b><small>Workers</small></button>
+      <a href="../admin/" target="_blank" rel="noopener">🧾<b>बिल / सामान</b><small>Bills &amp; products (admin)</small></a>
+      <a href="../" target="_blank" rel="noopener">🌐<b>वेबसाइट</b><small>Website</small></a>
+      <a href="tel:9451713626">📞<b>दुकान का फ़ोन</b><small>Call shop</small></a>
+    </div>
+    <div class="card help">
+      <h2>📲 फ़ोन पर ऐप कैसे डालें <small class="en">Add to phone</small></h2>
+      <ol><li>Chrome में यह पेज खोलें <small class="en">Open in Chrome</small></li><li>ऊपर <b>⋮</b> दबाएँ <small class="en">Tap the ⋮ menu</small></li><li><b>“ऐप इंस्टॉल करें” / “होम स्क्रीन में जोड़ें”</b> दबाएँ <small class="en">Tap Install app / Add to Home screen</small></li></ol>
+    </div>
+    <p class="who" id="who"></p>
+    <button type="button" class="btn btn-soft btn-big" id="logout">🚪 बाहर निकलें <small>Log out</small></button>
+  </section>
+
+  <!-- Attendance -->
+  <section class="panel" id="tab-att" hidden>
+    <div class="head">
+      <h1>आज की हाज़िरी <small class="en">Today's attendance</small></h1>
+      <label class="date">📅 तारीख़ <small>Date</small> <input type="date" id="att-date"></label>
+    </div>
+    <p class="hint">👆 हर नाम के नीचे एक बटन दबाएँ — अपने आप सेव हो जाता है। <span class="en">Tap one button per person; it saves by itself.</span></p>
+    <div id="att-summary" class="chips"></div>
+    <div id="att-list" class="list"></div>
+    <button type="button" class="btn btn-soft" id="att-all-present">✅ बाक़ी सबको हाज़िर लगाएँ <small>Mark rest present</small></button>
+  </section>
+
+  <!-- Cash book -->
+  <section class="panel" id="tab-cash" hidden>
+    <div class="head"><h1>रोज़ का हिसाब <small class="en">Daily cash book</small></h1><label class="date">📅 महीना <small>Month</small> <input type="month" id="cash-month"></label></div>
+    <form id="cash-form" class="card form" novalidate>
+      <div class="toggle big" role="group" aria-label="पैसा आया या गया">
+        <button type="button" data-dir="in" class="in is-on">⬇️ पैसा आया<small>Money in</small></button>
+        <button type="button" data-dir="out" class="out">⬆️ पैसा गया<small>Money out</small></button>
+      </div>
+      <div class="step">1. किस काम का? <small>What for?</small></div>
+      <div class="tiles" id="cat-tiles" role="group" aria-label="किस काम का"></div>
+      <input type="hidden" name="category">
+      <div class="step">2. कितने रुपये? <small>How much?</small></div>
+      <input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="₹ 0" aria-label="रक़म">
+      <div class="quick" id="cash-quick"></div>
+      <div class="step">3. कैसे मिला / दिया? <small>Paid how?</small></div>
+      <div class="toggle" id="cash-mode" role="group" aria-label="कैसे">
+        <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
+        <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
+        <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+      </div>
+      <details class="more"><summary>➕ और जानकारी (ज़रूरी नहीं) <small>More details, optional</small></summary>
+        <div class="row">
+          <label>📅 तारीख़ <small>Date</small><input name="entry_date" type="date"></label>
+          <label>👤 किससे / किसको <small>Person</small><input name="party" maxlength="120" placeholder="जैसे: रमेश जी"></label>
+        </div>
+        <label>📝 नोट <small>Note</small><input name="note" maxlength="300" placeholder="जैसे: पलंग का एडवांस"></label>
+      </details>
+      <button class="btn btn-main btn-big" type="submit">✔ सेव करें <small>Save</small></button>
+      <p class="msg" id="cash-msg" role="status"></p>
+    </form>
+    <div id="cash-totals" class="totals"></div>
+    <div id="cash-list" class="list"></div>
+  </section>
+
+  <!-- Wages -->
+  <section class="panel" id="tab-wage" hidden>
+    <div class="head"><h1>मज़दूरी <small class="en">Wages</small></h1><label class="date">📅 महीना <small>Month</small> <input type="month" id="wage-month"></label></div>
+    <p class="hint">✅ पूरा दिन = पूरी मज़दूरी · 🌗 आधा दिन = आधी · 🏖️ छुट्टी = पूरी · ⏱ ओवरटाइम = दिन की मज़दूरी ÷ 8 हर घंटा <span class="en">Full day = full wage, half day = half, paid leave = full, overtime = daily wage ÷ 8 per hour.</span></p>
+    <div id="wage-list" class="list"></div>
+    <h2>इस महीने दिए गए पैसे <small class="en">Payments this month</small></h2>
+    <div id="pay-list" class="list"></div>
+  </section>
+
+  <!-- Month -->
+  <section class="panel" id="tab-month" hidden>
+    <div class="head"><h1>महीने का हिसाब <small class="en">Monthly summary</small></h1><label class="date">📅 महीना <small>Month</small> <input type="month" id="sum-month"></label></div>
+    <div id="sum-box"></div>
+  </section>
+
+  <!-- Workers -->
+  <section class="panel" id="tab-workers" hidden>
+    <div class="head"><h1>कारीगर <small class="en">Workers</small></h1></div>
+    <form id="worker-form" class="card form" novalidate>
+      <input type="hidden" name="id">
+      <div class="row">
+        <label>👤 नाम <small>Name</small><input name="name" required maxlength="80" placeholder="जैसे: राजू"></label>
+        <label>🔨 काम <small>Work</small><select name="work_type"><option>बढ़ई</option><option>सहायक बढ़ई</option><option>पॉलिश</option><option>पेंटर</option><option>गद्दी / फोम</option><option>मज़दूर</option><option>डिलीवरी</option><option>सेल्समैन</option><option>मैनेजर</option><option>अन्य</option></select></label>
+      </div>
+      <div class="row">
+        <label>💰 रोज़ की मज़दूरी ₹ <small>Daily wage</small><input name="daily_wage" type="number" inputmode="numeric" min="0" step="1" required placeholder="जैसे 600"></label>
+        <label>📞 मोबाइल <small>Mobile, optional</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंक"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="is_active" checked> ✅ अभी काम कर रहा है <small>Still working</small></label>
+      <div class="row-btns"><button class="btn btn-main" type="submit" id="worker-save">➕ कारीगर जोड़ें <small>Add worker</small></button><button class="btn btn-soft" type="button" id="worker-cancel" hidden>✖ रद्द <small>Cancel</small></button></div>
+      <p class="msg" id="worker-msg" role="status"></p>
+    </form>
+    <div id="worker-list" class="list"></div>
+  </section>
+</main>
+
+<div class="sheet" id="pay-sheet" hidden>
+  <form class="sheet-card form" id="pay-form" novalidate>
+    <h2 id="pay-title">पैसे दें</h2>
+    <input type="hidden" name="worker_id">
+    <div class="toggle" role="group" aria-label="किस तरह का भुगतान">
+      <button type="button" data-kind="wage" class="is-on">💰 मज़दूरी<small>Wage</small></button>
+      <button type="button" data-kind="advance">⏩ एडवांस<small>Advance</small></button>
+      <button type="button" data-kind="bonus">🎁 बोनस<small>Bonus</small></button>
+    </div>
+    <div class="row">
+      <label>💰 रक़म ₹ <small>Amount</small><input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1" required></label>
+      <label>कैसे <small>How</small><select name="mode"><option value="cash">💵 नकद / Cash</option><option value="upi">📱 UPI</option><option value="bank">🏦 बैंक / Bank</option></select></label>
+    </div>
+    <div class="row">
+      <label>📅 तारीख़ <small>Date</small><input name="paid_on" type="date" required></label>
+      <label>📝 नोट <small>Note, optional</small><input name="note" maxlength="200"></label>
+    </div>
+    <p class="hint">यह रक़म “रोज़ का हिसाब” में भी अपने आप जुड़ जाएगी। <span class="en">Also added to the cash book.</span></p>
+    <div class="row-btns"><button class="btn btn-main btn-big" type="submit">✔ सेव करें <small>Save</small></button><button class="btn btn-soft" type="button" id="pay-cancel">✖ बंद <small>Close</small></button></div>
+    <p class="msg" id="pay-msg" role="status"></p>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>

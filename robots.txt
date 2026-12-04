@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /app/
 Sitemap: https://rudrafurnituremart.com/sitemap.xml

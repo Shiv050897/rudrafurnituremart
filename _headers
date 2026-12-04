@@ -18,3 +18,10 @@
 
 /assets/*
   Cache-Control: public, max-age=2592000, immutable
+
+/app/sw.js
+  Cache-Control: no-cache, must-revalidate
+  Service-Worker-Allowed: /app/
+
+/app/manifest.webmanifest
+  Content-Type: application/manifest+json
