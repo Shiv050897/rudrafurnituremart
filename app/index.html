@@ -7,15 +7,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र मैनेजर">
-<title>रुद्र मैनेजर · Rudra Manager</title>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र मैनेजमेंट">
+<title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=1">
+<link rel="stylesheet" href="app.css?v=2">
 </head>
 <body>
 <header class="bar">
-  <a class="brand" href="#home" data-go="home"><span class="mark">R</span><span><b>रुद्र मैनेजर</b><small>Rudra Manager</small></span></a>
+  <a class="brand" href="#home" data-go="home"><span class="mark">R</span><span><b>रुद्र मैनेजमेंट</b><small>Rudra Management</small></span></a>
   <nav class="bar-links"><span id="net" class="net" hidden>📵 इंटरनेट नहीं <small>Offline</small></span><button type="button" id="install" class="install" hidden>📲 ऐप डालें <small>Install</small></button></nav>
 </header>
 
@@ -42,10 +42,12 @@
 
 <main id="app" hidden>
   <nav class="tabs" aria-label="हिस्से">
-    <button type="button" data-tab="home" class="is-on">🏠<span>आज</span><em>Today</em></button>
-    <button type="button" data-tab="att">✅<span>हाज़िरी</span><em>Attendance</em></button>
-    <button type="button" data-tab="cash">💰<span>हिसाब</span><em>Cash</em></button>
-    <button type="button" data-tab="orders">🛒<span>ऑर्डर</span><em>Orders</em><b class="dot" id="orders-dot" hidden></b></button>
+    <button type="button" data-tab="home" class="is-on only-mgr">🏠<span>आज</span><em>Today</em></button>
+    <button type="button" data-tab="att" class="only-mgr">✅<span>हाज़िरी</span><em>Attendance</em></button>
+    <button type="button" data-tab="cash" class="only-mgr">💰<span>हिसाब</span><em>Cash</em></button>
+    <button type="button" data-tab="orders" class="only-mgr">🛒<span>ऑर्डर</span><em>Orders</em><b class="dot" id="orders-dot" hidden></b></button>
+    <button type="button" data-tab="work" class="only-carp">🔨<span>काम</span><em>Work</em></button>
+    <button type="button" data-tab="watt" class="only-carp">✅<span>हाज़िरी</span><em>Attendance</em></button>
     <button type="button" data-tab="more">☰<span>और</span><em>More</em></button>
   </nav>
 
@@ -76,6 +78,53 @@
     </div>
     <p class="hint" id="seg-hint"></p>
     <div id="orders-list" class="list"></div>
+  </section>
+
+  <!-- Workshop (senior carpenter) -->
+  <section class="panel" id="tab-work" hidden>
+    <div class="head"><h1>🔨 वर्कशॉप का काम <small class="en">Workshop orders</small></h1><button type="button" class="btn btn-soft small" id="work-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
+    <p class="hint">जो सामान बन रहा है, उसका काम आगे बढ़ते ही बटन दबाएँ। मालिक और मैनेजर को तुरंत दिख जाएगा। <span class="en">Tap a step as the work moves forward. The owner and manager see it at once.</span></p>
+    <div id="work-list" class="list"></div>
+  </section>
+
+  <!-- Workshop attendance (senior carpenter) -->
+  <section class="panel" id="tab-watt" hidden>
+    <div class="head"><h1>✅ कारीगरों की हाज़िरी <small class="en">Workers' attendance</small></h1><span class="today" id="watt-date"></span></div>
+    <div class="toggle seg" id="watt-day" role="group" aria-label="दिन">
+      <button type="button" data-d="0" class="is-on">आज<small>Today</small></button>
+      <button type="button" data-d="1">कल<small>Yesterday</small></button>
+    </div>
+    <div id="watt-summary" class="chips"></div>
+    <div id="watt-list" class="list"></div>
+  </section>
+
+  <!-- Change history (owner) -->
+  <section class="panel" id="tab-history" hidden>
+    <div class="head"><h1>📜 बदलाव का रिकॉर्ड <small class="en">Change history</small></h1></div>
+    <p class="hint">किसने, कब, क्या बदला — सब यहाँ लिखा रहता है। इसे कोई मिटा नहीं सकता। <span class="en">Who changed what, and when. Nobody can erase it.</span></p>
+    <label class="form">🔎 क्या देखना है? <small>Show</small>
+      <select id="hist-table">
+        <option value="">सब कुछ · Everything</option>
+        <option value="orders">🛒 ऑर्डर · Orders</option>
+        <option value="customer_payment_submissions">💳 भुगतान · Payments</option>
+        <option value="shop_cashbook">💰 हिसाब · Cash book</option>
+        <option value="shop_worker_payments">👷 मज़दूरी · Wages</option>
+        <option value="shop_attendance">✅ हाज़िरी · Attendance</option>
+        <option value="shop_workers">👥 कारीगर · Workers</option>
+        <option value="products">🛋️ सामान · Products</option>
+        <option value="bill_requests">🧾 बिल · Bills</option>
+        <option value="admin_users">🔑 टीम · Team</option>
+      </select>
+    </label>
+    <div id="hist-list" class="list"></div>
+    <button type="button" class="btn btn-soft btn-big" id="hist-more" hidden>⬇️ और पुराने देखें <small>Show older</small></button>
+  </section>
+
+  <!-- Recycle bin (owner) -->
+  <section class="panel" id="tab-bin" hidden>
+    <div class="head"><h1>🗑️ रीसायकल बिन <small class="en">Recycle bin</small></h1></div>
+    <p class="hint">हटाई गई चीज़ें 90 दिन तक यहाँ रहती हैं। “वापस लाएँ” दबाकर पहले जैसा कर सकते हैं। <span class="en">Deleted items stay here for 90 days. Tap Restore to bring one back.</span></p>
+    <div id="bin-list" class="list"></div>
   </section>
 
   <!-- Export -->
@@ -114,11 +163,13 @@
   <section class="panel" id="tab-more" hidden>
     <div class="head"><h1>और काम <small class="en">More</small></h1></div>
     <div class="big-tiles">
-      <button type="button" data-go="wage">👷<b>मज़दूरी</b><small>Wages</small></button>
-      <button type="button" data-go="month">📊<b>महीने का हिसाब</b><small>Monthly summary</small></button>
-      <button type="button" data-go="workers">👥<b>कारीगर</b><small>Workers</small></button>
-      <button type="button" data-go="export">📤<b>डाउनलोड / Google Sheet</b><small>Export all data</small></button>
-      <a href="../admin/" target="_blank" rel="noopener">🧾<b>बिल / सामान</b><small>Bills &amp; products (admin)</small></a>
+      <button type="button" data-go="wage" class="only-mgr">👷<b>मज़दूरी</b><small>Wages</small></button>
+      <button type="button" data-go="month" class="only-mgr">📊<b>महीने का हिसाब</b><small>Monthly summary</small></button>
+      <button type="button" data-go="workers" class="only-mgr">👥<b>कारीगर</b><small>Workers</small></button>
+      <button type="button" data-go="export" class="only-mgr">📤<b>डाउनलोड / Google Sheet</b><small>Export all data</small></button>
+      <button type="button" data-go="history" class="only-owner">📜<b>बदलाव का रिकॉर्ड</b><small>Change history</small></button>
+      <button type="button" data-go="bin" class="only-owner">🗑️<b>रीसायकल बिन</b><small>Recycle bin</small></button>
+      <a href="../admin/" target="_blank" rel="noopener" class="only-mgr">🧾<b>बिल / सामान</b><small>Bills &amp; products (admin)</small></a>
       <a href="../" target="_blank" rel="noopener">🌐<b>वेबसाइट</b><small>Website</small></a>
       <a href="tel:9451713626">📞<b>दुकान का फ़ोन</b><small>Call shop</small></a>
     </div>
@@ -128,11 +179,12 @@
     </div>
     <div class="card team" id="team-card" hidden>
       <h2>👥 टीम लॉगिन <small class="en">Team logins (owner only)</small></h2>
-      <p class="hint">मैनेजर का अलग ईमेल यहाँ जोड़ें। मालिक (एडमिन) का ईमेल अलग रहेगा। <span class="en">Add the manager's own email here. The owner's email stays separate.</span></p>
+      <p class="hint">मैनेजर या सीनियर कारीगर का अपना ईमेल यहाँ जोड़ें। सीनियर कारीगर को सिर्फ़ काम और हाज़िरी दिखेगी — पैसे नहीं। <span class="en">Add the manager's or senior carpenter's own email. A senior carpenter sees only work and attendance, never money.</span></p>
       <form id="team-form" class="form" novalidate>
-        <label>📧 मैनेजर का ईमेल <small>Manager's email</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="जैसे: rudramanager@gmail.com"></label>
+        <label>📧 ईमेल <small>Email of the person</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="जैसे: rudramanager@gmail.com"></label>
         <div class="toggle" id="team-role" role="group" aria-label="पद">
           <button type="button" data-role="staff" class="is-on">🧑‍💼 मैनेजर<small>Manager</small></button>
+          <button type="button" data-role="senior_carpenter">🔨 सीनियर कारीगर<small>Senior carpenter</small></button>
           <button type="button" data-role="admin">👑 मालिक<small>Owner</small></button>
         </div>
         <button class="btn btn-main btn-big" type="submit">➕ टीम में जोड़ें <small>Add to team</small></button>
@@ -269,6 +321,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

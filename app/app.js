@@ -44,18 +44,22 @@ function friendly(error) {
 // ---------- login ----------
 let started = false;
 let myRole = 'staff', myEmail = '';
+const ROLE_NAME = { admin: '👑 मालिक / Owner', staff: '🧑‍💼 मैनेजर / Manager', senior_carpenter: '🔨 सीनियर कारीगर / Senior carpenter' };
+const isOwner = () => myRole === 'admin';
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
   const { data: role } = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
-  if (!role || !['admin', 'staff'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। मालिक से बात करें। / This account is not allowed.'); }
+  if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। मालिक से बात करें। / This account is not allowed.'); }
   $('#locked').hidden = true; $('#app').hidden = false;
   myRole = role.role; myEmail = session.user.email;
-  $('#who').textContent = '👤 ' + session.user.email + (myRole === 'admin' ? ' · 👑 मालिक / Owner' : ' · 🧑‍💼 मैनेजर / Manager');
+  document.body.classList.toggle('role-owner', myRole === 'admin');
+  document.body.classList.toggle('role-carp', myRole === 'senior_carpenter');
+  $('#who').textContent = '👤 ' + session.user.email + ' · ' + ROLE_NAME[myRole];
   $('#team-card').hidden = myRole !== 'admin';
   if (!started) { started = true; setupForms(); }
-  await loadWorkers();
-  showTab((location.hash || '#home').slice(1));
+  if (myRole !== 'senior_carpenter') await loadWorkers();
+  showTab((location.hash || (myRole === 'senior_carpenter' ? '#work' : '#home')).slice(1));
 }
 function lock(text) { $('#locked-msg').textContent = text; $('#locked').hidden = false; $('#app').hidden = true; }
 $('#login-form').addEventListener('submit', async (e) => {
@@ -74,10 +78,13 @@ $('#logout').addEventListener('click', async () => { if (!confirm('बाहर 
 supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
 
 // ---------- tabs ----------
-const loaders = { export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export'];
+const loaders = { work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin'];
+const CARP_TABS = ['work', 'watt', 'more'];
 function showTab(name) {
-  if (!document.getElementById('tab-' + name)) name = 'home';
+  if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
+  if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
+  if (!isOwner() && ['history', 'bin'].includes(name)) name = 'more';
   const tab = UNDER_MORE.includes(name) ? 'more' : name;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === tab));
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
@@ -153,7 +160,7 @@ async function loadOrders() {
   const [pay, enq, ord] = await Promise.all([
     supabase.from('customer_payment_submissions').select('id,order_id,phone,transaction_reference,amount,status,submitted_at,orders(order_number,customer_name,total)').eq('status', 'pending').order('submitted_at', { ascending: false }),
     supabase.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(60),
-    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(amount,status)').order('created_at', { ascending: false }).limit(80),
+    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
   ]);
   const err = pay.error || enq.error || ord.error;
   if (err) { box.innerHTML = `<div class="empty">${esc(friendly(err))}</div>`; return; }
@@ -232,6 +239,7 @@ function renderOrders(rows) {
         <div class="steps">${ORDER_STEPS.map((s) => `<button type="button" data-next="${o.id}" data-st="${s[0]}" class="${o.status === s[0] ? 'is-on' : ''}">${s[1]} ${s[2]}<small>${s[3]}</small></button>`).join('')}</div>
         <p class="hint">⚠️ नीचे से बदलने पर बिल/रसीद नहीं बनती — पैसे मिलें तो “💵 पैसे मिले” दबाएँ। <span class="en">Changing this does not make a bill; use Record payment.</span></p>
         <div class="steps">${Object.entries(PAYST).map(([k, v]) => `<button type="button" data-paid="${o.id}" data-st="${k}" class="${o.payment_status === k ? 'is-on' : ''}">${v}</button>`).join('')}</div>
+        ${isOwner() ? ownerZone(o) : ''}
       </details>
     </div>`;
   }).join('');
@@ -241,11 +249,36 @@ function renderOrders(rows) {
     if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + STEP[b.dataset.st][2]); loadOrders();
   }));
   box.querySelectorAll('[data-rec]').forEach((b) => b.addEventListener('click', () => openRecord(b.dataset)));
+  box.querySelectorAll('[data-reverse]').forEach((b) => b.addEventListener('click', async () => {
+    const reason = prompt(`${b.dataset.amt} का भुगतान वापस (रद्द) करें?\nकारण लिखें / Write the reason:`);
+    if (reason === null) return;
+    if (!reason.trim()) { toast('कारण लिखना ज़रूरी है'); return; }
+    const { data, error } = await supabase.rpc('reverse_payment', { p_id: b.dataset.reverse, p_reason: reason.trim() });
+    if (error || !data?.ok) { toast(error ? friendly(error) : (data?.message || 'नहीं हुआ')); return; }
+    toast(`↩️ भुगतान वापस हुआ — हिसाब में “पैसा गया” लिखा गया · बाक़ी ${rupee(data.balance)}`); loadOrders();
+  }));
+  box.querySelectorAll('[data-delorder]').forEach((b) => b.addEventListener('click', () => ownerDelete('orders', b.dataset.delorder, `ऑर्डर #${b.dataset.no}`, loadOrders)));
   box.querySelectorAll('[data-paid]').forEach((b) => b.addEventListener('click', async () => {
     const { error } = await supabase.from('orders').update({ payment_status: b.dataset.st }).eq('id', b.dataset.paid);
     if (error) { toast(friendly(error)); return; } toast('सेव ✓'); loadOrders();
   }));
 }
+// Owner-only tools inside an order: reverse a verified payment, move the order to the recycle bin.
+function ownerZone(o) {
+  const paid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified');
+  return `<div class="owner-zone"><h3>👑 मालिक के लिए <small class="en">Owner only</small></h3>
+    ${paid.map((p) => `<button type="button" class="btn btn-soft btn-danger-soft" data-reverse="${p.id}" data-amt="${rupee(p.amount)}">↩️ ${rupee(p.amount)} (${MODE[p.mode] || p.mode}) वापस करें<small>Reverse this payment</small></button>`).join('')}
+    ${paid.length ? '<p class="hint">पक्के भुगतान वाला ऑर्डर हटाने से पहले भुगतान वापस करें। <span class="en">Reverse verified payments before deleting.</span></p>' : `<button type="button" class="btn btn-soft btn-danger-soft" data-delorder="${o.id}" data-no="${esc(o.order_number)}">🗑️ ऑर्डर हटाएँ (90 दिन बिन में)<small>Delete order — kept 90 days in the bin</small></button>`}
+  </div>`;
+}
+async function ownerDelete(table, id, label, after) {
+  const reason = prompt(`${label} हटाएँ? यह 90 दिन तक रीसायकल बिन में रहेगा।\nकारण (ज़रूरी नहीं) / Reason (optional):`, '');
+  if (reason === null) return;
+  const { data, error } = await supabase.rpc('owner_delete', { p_table: table, p_id: id, p_reason: reason.trim() || null });
+  if (error || !data?.ok) { toast(error ? friendly(error) : (data?.message || 'नहीं हटा')); return; }
+  toast('🗑️ हटा दिया — रीसायकल बिन से वापस ला सकते हैं'); after?.();
+}
+
 // ---------- record a payment received at the shop ----------
 let recMode = 'cash';
 function openRecord(ds) {
@@ -288,8 +321,8 @@ async function loadTeam() {
   const { data, error } = await supabase.rpc('team_list');
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   box.innerHTML = (data || []).map((m) => `<div class="item"><div class="item-top"><div>
-      <div class="item-name">${m.role === 'admin' ? '👑' : '🧑‍💼'} ${esc(m.email)}</div>
-      <div class="item-sub">${m.role === 'admin' ? 'मालिक / Owner' : 'मैनेजर / Manager'} · ${m.status === 'active' ? '✅ चालू / Active' : '⏳ खाता बनना बाक़ी / Waiting for account'}</div></div>
+      <div class="item-name">${esc(m.email)}</div>
+      <div class="item-sub">${ROLE_NAME[m.role] || m.role} · ${m.status === 'active' ? '✅ चालू / Active' : '⏳ खाता बनना बाक़ी / Waiting for account'}</div></div>
       ${m.email === myEmail ? '<span class="pill">आप / You</span>' : `<button type="button" class="btn btn-soft small" data-rm="${esc(m.email)}">🗑️ हटाएँ<small>Remove</small></button>`}</div></div>`).join('');
   box.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm(`${b.dataset.rm} की पहुँच हटाएँ? / Remove access?`)) return;
@@ -414,8 +447,9 @@ async function loadWorkers() {
 function renderWorkers() {
   const box = $('#worker-list');
   if (!workers.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। ऊपर फ़ॉर्म से जोड़ें।<br><small>No workers yet. Add one above.</small></div>'; return; }
-  box.innerHTML = workers.map((w) => `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}${w.is_active ? '' : ' <span class="chip">काम छोड़ दिया</span>'}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़${w.phone ? ' · ' + esc(w.phone) : ''}</div></div><button type="button" class="btn btn-soft btn-small" data-edit="${w.id}">✏️ बदलें <small>Edit</small></button></div></div>`).join('');
+  box.innerHTML = workers.map((w) => `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}${w.is_active ? '' : ' <span class="chip">काम छोड़ दिया</span>'}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़${w.phone ? ' · ' + esc(w.phone) : ''}</div></div><div class="row-btns"><button type="button" class="btn btn-soft btn-small" data-edit="${w.id}">✏️ बदलें <small>Edit</small></button>${isOwner() ? `<button type="button" class="btn btn-soft btn-small btn-danger-soft" data-delw="${w.id}" data-name="${esc(w.name)}">🗑️<small>Delete</small></button>` : ''}</div></div></div>`).join('');
   box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editWorker(b.dataset.edit)));
+  box.querySelectorAll('[data-delw]').forEach((b) => b.addEventListener('click', () => ownerDelete('shop_workers', b.dataset.delw, b.dataset.name, async () => { await loadWorkers(); renderWorkers(); })));
 }
 function editWorker(id) {
   const w = workers.find((x) => x.id === id); if (!w) return;
@@ -499,9 +533,10 @@ async function loadCash() {
   $('#cash-totals').innerHTML = `<div class="tot in"><span>⬇️ आया · In</span><b>${rupee(tin)}</b></div><div class="tot out"><span>⬆️ गया · Out</span><b>${rupee(tout)}</b></div><div class="tot"><span>बचा · Left</span><b>${rupee(tin - tout)}</b></div>`;
   const box = $('#cash-list');
   if (!rows.length) { box.innerHTML = '<div class="empty">इस महीने अभी कोई हिसाब नहीं लिखा।<br><small>No entries this month.</small></div>'; return; }
-  box.innerHTML = rows.map((r) => `<div class="item"><div class="item-top"><div><div class="item-name">${esc(r.category)}</div><div class="item-sub">${hiDate(r.entry_date)} · ${MODE_ICON[r.mode] || ''} ${MODE[r.mode] || r.mode}${r.party ? ' · ' + esc(r.party) : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></div><div style="text-align:right"><div class="${r.direction === 'in' ? 'amt-in' : 'amt-out'}">${r.direction === 'in' ? '+' : '−'}${rupee(r.amount)}</div>${r.worker_payment_id ? '<span class="item-sub">मज़दूरी से</span>' : `<button type="button" class="del" data-del="${r.id}">🗑 हटाएँ</button>`}</div></div></div>`).join('');
+  box.innerHTML = rows.map((r) => `<div class="item"><div class="item-top"><div><div class="item-name">${esc(r.category)}</div><div class="item-sub">${hiDate(r.entry_date)} · ${MODE_ICON[r.mode] || ''} ${MODE[r.mode] || r.mode}${r.party ? ' · ' + esc(r.party) : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></div><div style="text-align:right"><div class="${r.direction === 'in' ? 'amt-in' : 'amt-out'}">${r.direction === 'in' ? '+' : '−'}${rupee(r.amount)}</div>${r.worker_payment_id ? '<span class="item-sub">मज़दूरी से</span>' : r.order_id ? '<span class="item-sub">ऑर्डर से</span>' : `<button type="button" class="del" data-del="${r.id}" data-cat="${esc(r.category)}">🗑 हटाएँ</button>`}</div></div></div>`).join('');
   box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('यह एंट्री हटा दें?')) return;
+    if (isOwner()) return ownerDelete('shop_cashbook', b.dataset.del, b.dataset.cat, loadCash);
+    if (!confirm('यह एंट्री हटा दें? मालिक को “बदलाव का रिकॉर्ड” में दिखेगा।\nDelete? The owner will see it in the change history.')) return;
     const { error: e } = await supabase.from('shop_cashbook').delete().eq('id', b.dataset.del);
     if (e) { toast(friendly(e)); return; }
     toast('हटा दिया'); loadCash();
@@ -633,3 +668,112 @@ function setupForms() {
 }
 
 start();
+
+
+// ---------- workshop: orders (senior carpenter; no prices) ----------
+const WORK_STEPS = ['design_approved', 'manufacturing', 'finishing', 'ready_for_delivery'];
+async function loadWork() {
+  const box = $('#work-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const { data, error } = await supabase.rpc('workshop_orders');
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const rows = (data || []).filter((o) => o.status !== 'out_for_delivery');
+  if (!rows.length) { box.innerHTML = '<div class="empty">✅ अभी कोई सामान बनाना बाक़ी नहीं।<br><small>Nothing to make right now.</small></div>'; return; }
+  box.innerHTML = rows.map((o) => {
+    const st = STEP[o.status] || STEP.received; const at = WORK_STEPS.indexOf(o.status);
+    const items = (o.items || []).map((i) => `<li><b>${esc(i.name)}</b> × ${Number(i.qty) || 1}${i.size || i.dims ? ` <span class="chip">📐 ${esc(i.size || i.dims)}</span>` : ''}</li>`).join('');
+    return `<div class="item">
+      <div class="item-top"><div><div class="item-name">#${esc(o.order_number)}</div><div class="item-sub">${esc(o.customer || '')} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span></div>
+      <ul class="note">${items}</ul>
+      ${o.notes ? `<p class="note">📝 ${esc(o.notes).slice(0, 300)}</p>` : ''}
+      <div class="work-steps">${WORK_STEPS.map((k, i) => `<button type="button" data-wo="${o.id}" data-st="${k}" class="${o.status === k ? 'is-on' : i < at ? 'done' : ''}">${STEP[k][1]} ${STEP[k][2]}<small>${STEP[k][3]}</small></button>`).join('')}</div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-wo]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.classList.contains('is-on')) return;
+    if (!confirm(`काम “${STEP[b.dataset.st][2]}” पर पहुँच गया?\nMark as ${STEP[b.dataset.st][3]}?`)) return;
+    b.disabled = true;
+    const { data: r, error: e } = await supabase.rpc('workshop_set_status', { p_order: b.dataset.wo, p_status: b.dataset.st });
+    if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
+    toast('सेव ✓ ' + STEP[b.dataset.st][2]); loadWork();
+  }));
+}
+$('#work-refresh').addEventListener('click', loadWork);
+
+// ---------- workshop: attendance (senior carpenter; today or yesterday, no wages) ----------
+let wattBack = 0;
+const wattDay = () => { const d = new Date(); d.setDate(d.getDate() - wattBack); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+async function loadWatt() {
+  const day = wattDay(); $('#watt-date').textContent = hiDate(day);
+  $('#watt-day').querySelectorAll('[data-d]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.d) === wattBack));
+  const box = $('#watt-list');
+  const { data, error } = await supabase.rpc('workshop_attendance', { p_date: day });
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const list = data?.workers || [];
+  if (!list.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। मैनेजर से जुड़वाएँ।<br><small>No workers yet. Ask the manager to add them.</small></div>'; $('#watt-summary').innerHTML = ''; return; }
+  box.innerHTML = list.map((w) => {
+    const b = (s, label) => `<button type="button" data-ww="${w.id}" data-s="${s}" class="${w.status === s ? 'is-on' : ''}">${label}</button>`;
+    return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}</div></div></div>
+      <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div></div>`;
+  }).join('');
+  const c = { present: 0, half: 0, absent: 0, paid_leave: 0 }; let left = 0;
+  list.forEach((w) => { if (c[w.status] != null) c[w.status]++; else left++; });
+  $('#watt-summary').innerHTML = `<span class="chip in">✅ ${c.present}</span><span class="chip half">🌗 ${c.half}</span><span class="chip out">❌ ${c.absent}</span><span class="chip leave">🏖️ ${c.paid_leave}</span>${left ? `<span class="chip">⏳ बाक़ी / Left ${left}</span>` : '<span class="chip in">सबकी हाज़िरी लग गई / All done</span>'}`;
+  box.querySelectorAll('[data-ww]').forEach((b) => b.addEventListener('click', async () => {
+    const { data: r, error: e } = await supabase.rpc('workshop_mark_attendance', { p_worker: b.dataset.ww, p_status: b.dataset.s, p_date: day });
+    if (e || !r?.ok) { toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
+    toast('सेव हो गया ✓'); loadWatt();
+  }));
+}
+$('#watt-day').querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { wattBack = Number(b.dataset.d); loadWatt(); }));
+
+// ---------- owner: change history ----------
+const TABLE_HI = { orders: '🛒 ऑर्डर', order_items: '🛋️ ऑर्डर का सामान', customer_payment_submissions: '💳 भुगतान', shop_cashbook: '💰 हिसाब', shop_workers: '👥 कारीगर', shop_worker_payments: '👷 मज़दूरी', shop_attendance: '✅ हाज़िरी', products: '🛋️ सामान', categories: '📂 श्रेणी', bill_requests: '🧾 बिल', admin_users: '🔑 टीम', staff_invites: '🔑 टीम न्योता', site_settings: '⚙️ सेटिंग', coupons: '🎟️ कूपन', banners: '🖼️ बैनर', custom_inquiries: '📝 पूछताछ', customer_reviews: '⭐ राय', testimonials: '💬 ग्राहक बोले', gallery_items: '📷 गैलरी' };
+const ACT_HI = { INSERT: ['➕', 'जोड़ा', 'Added'], UPDATE: ['✏️', 'बदला', 'Changed'], DELETE: ['🗑️', 'हटाया', 'Deleted'] };
+const WHO_HI = { admin: '👑 मालिक', staff: '🧑‍💼 मैनेजर', senior_carpenter: '🔨 सीनियर कारीगर', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
+const HIDE_KEYS = new Set(['id', 'created_at', 'updated_at', 'created_by', 'marked_by', 'user_id', 'search_vector']);
+let histBefore = null;
+const short = (v) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return esc(String(t ?? '—').slice(0, 80)); };
+function histLabel(r) { const d = r.new_data || r.old_data || {}; return d.order_number || d.customer_name || d.name || d.category || d.title || d.status || ''; }
+async function loadHistory(fresh) {
+  if (fresh) { histBefore = null; $('#hist-list').innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>'; }
+  const { data, error } = await supabase.rpc('audit_list', { p_limit: 50, p_table: $('#hist-table').value || null, p_before: histBefore });
+  if (error) { $('#hist-list').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const rows = data || [];
+  const html = rows.map((r) => {
+    const a = ACT_HI[r.action] || ACT_HI.UPDATE;
+    let detail = '';
+    if (r.action === 'UPDATE') detail = Object.keys(r.new_data || {}).filter((k) => !HIDE_KEYS.has(k)).map((k) => `<div class="hist-change">${esc(k)}: <s>${short(r.old_data?.[k])}</s> → <b>${short(r.new_data[k])}</b></div>`).join('');
+    else { const d = r.new_data || r.old_data || {}; const amt = d.amount ?? d.total; detail = amt != null ? `<div class="hist-change">${r.action === 'DELETE' ? '<s>' : '<b>'}${rupee(amt)}${r.action === 'DELETE' ? '</s>' : '</b>'}</div>` : ''; }
+    const when = new Date(r.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    return `<div class="item"><div class="item-top"><div><div class="item-name">${a[0]} ${TABLE_HI[r.table_name] || esc(r.table_name)} ${a[1]} <small class="en">${a[2]}</small></div>
+      <div class="item-sub">${WHO_HI[r.actor_role] || esc(r.actor_role)}${r.actor_email ? ' · ' + esc(r.actor_email) : ''} · ${when}</div></div></div>
+      ${histLabel(r) ? `<div class="item-sub">${short(histLabel(r))}</div>` : ''}${detail}</div>`;
+  }).join('');
+  if (fresh) $('#hist-list').innerHTML = html || '<div class="empty">अभी कोई बदलाव नहीं।<br><small>No changes yet.</small></div>';
+  else $('#hist-list').insertAdjacentHTML('beforeend', html);
+  histBefore = rows.length ? rows[rows.length - 1].at : histBefore;
+  $('#hist-more').hidden = rows.length < 50;
+}
+$('#hist-table').addEventListener('change', () => loadHistory(true));
+$('#hist-more').addEventListener('click', () => loadHistory(false));
+
+// ---------- owner: recycle bin ----------
+async function loadBin() {
+  const box = $('#bin-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const { data, error } = await supabase.rpc('bin_list');
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const rows = data || [];
+  if (!rows.length) { box.innerHTML = '<div class="empty">🗑️ बिन ख़ाली है।<br><small>The bin is empty.</small></div>'; return; }
+  box.innerHTML = rows.map((r) => `<div class="item"><div class="item-top"><div>
+      <div class="item-name">${TABLE_HI[r.table_name] || esc(r.table_name)} · ${esc(r.label || '')}</div>
+      <div class="item-sub">${ago(r.deleted_at)}${r.deleted_by ? ' · ' + esc(r.deleted_by) : ''} · ⏳ ${r.days_left} दिन बाक़ी / days left</div>
+      ${r.reason ? `<div class="item-sub">📝 ${esc(r.reason)}</div>` : ''}</div></div>
+    <button type="button" class="btn btn-main btn-big" data-restore="${r.id}">♻️ वापस लाएँ<small>Restore</small></button></div>`).join('');
+  box.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('इसे वापस लाएँ? / Restore this?')) return;
+    b.disabled = true;
+    const { data: r, error: e } = await supabase.rpc('owner_restore', { p_bin: Number(b.dataset.restore) });
+    if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
+    toast('♻️ वापस आ गया ✓'); if (r.table === 'shop_workers') loadWorkers(); loadBin();
+  }));
+}
