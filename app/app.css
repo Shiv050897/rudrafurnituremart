@@ -399,3 +399,26 @@ body.role-carp .tabs{grid-template-columns:repeat(5,1fr)}
 #tab-home .todo-item{min-height:52px;padding:8px 12px;border-radius:12px}
 #tab-home .todo-item .ic{font-size:22px}#tab-home .todo-item b{font-size:16px}#tab-home .todo-item .go{font-size:24px}
 .cq-amt::-webkit-inner-spin-button,.cq-amt::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.cq-amt{-moz-appearance:textfield}
+
+/* today's completed work */
+.dw-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:0 0 10px}
+.dw-stats span{background:#fff;border:1px solid var(--line);border-radius:10px;text-align:center;font-weight:800;font-size:15px;padding:4px 2px;line-height:1.15}
+.dw-stats small{display:block;font-size:10px;font-weight:600;color:var(--muted)}
+.dw-stats .in{color:var(--in)}.dw-stats .out{color:var(--out)}
+.dw-w{border-left:6px solid #D6D0C4;padding:10px 12px}.dw-w.st-present{border-left-color:var(--in)}.dw-w.st-half{border-left-color:var(--half)}.dw-w.st-absent{border-left-color:var(--out);opacity:.75}.dw-w.st-paid_leave{border-left-color:var(--leave);opacity:.75}
+.dw-n{min-width:34px;height:34px;border-radius:17px;background:var(--walnut);color:var(--gold-l);display:grid;place-items:center;font-size:16px}
+.dw-jobs{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px}
+.dw-jobs li{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:15px}
+.dw-jobs li.task{background:var(--in-bg);border-color:#86EFAC}.dw-jobs li.none{color:var(--muted);font-size:13px;background:none;border-style:dashed}
+.dw-jobs li small{color:var(--muted);font-size:12px}.dw-jobs .del{margin-left:auto;padding:2px 8px}
+.dw-add{display:grid;grid-template-columns:1fr 74px 58px;gap:6px}
+.dw-add input{min-height:46px;border:2px solid var(--line);border-radius:10px;padding:4px 10px;font-size:15px;width:100%;box-sizing:border-box;background:#fff}
+.dw-add input:focus{border-color:var(--gold);outline:none}
+.dw-add button{border:0;border-radius:10px;background:var(--walnut);color:#FFF4DF;font-size:18px;font-weight:800;cursor:pointer;line-height:1}
+.dw-add button small{display:block;font-size:10px}
+.dw-out h2{margin:0 0 8px}
+.dw-rate{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.dw-rate button{min-height:54px;border:2px solid var(--line);border-radius:12px;background:#fff;font-weight:800;font-size:16px;cursor:pointer;color:var(--ink2)}
+.dw-rate button small{display:block;font-size:11px;font-weight:600;color:var(--muted)}
+.dw-rate button.is-on{border-color:var(--walnut);background:var(--walnut);color:#FFF4DF}.dw-rate button.is-on small{color:var(--gold-l)}
+#dw-outcome{width:100%;box-sizing:border-box;border:2px solid var(--line);border-radius:12px;padding:8px 10px;font:inherit;font-size:16px;margin-bottom:8px;background:#fff}

@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=13">
+<link rel="stylesheet" href="app.css?v=14">
 </head>
 <body>
 <header class="bar">
@@ -66,6 +66,7 @@
   </div>
   <div class="side-group only-mgr"><h3>कारीगर और हिसाब <small>Workers &amp; accounts</small></h3>
     <button type="button" data-go="wage"  class="only-mgr"><span class="ic">👷</span><span><b>मज़दूरी</b><small>Wages</small></span></button>
+    <button type="button" data-go="daywork" class="only-mgr"><span class="ic">🏁</span><span><b>आज का पूरा काम</b><small>Today's completed work</small></span></button>
     <button type="button" data-go="tasks" class="only-mgr"><span class="ic">📋</span><span><b>काम सौंपें</b><small>Assign work</small></span></button>
     <button type="button" data-go="kpi" class="only-mgr"><span class="ic">🏆</span><span><b>कारीगर KPI</b><small>Workers KPI</small></span></button>
     <button type="button" data-go="report" class="only-mgr"><span class="ic">📅</span><span><b>रोज़ का काम</b><small>Work report</small></span></button>
@@ -115,6 +116,7 @@
       <button type="button" data-qa="orders" data-go="orders" data-seg="ord">🛒<b>ऑर्डर</b><small>Orders</small></button>
       <button type="button" data-qa="remind" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
       <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
+      <button type="button" data-qa="daywork" data-go="daywork">🏁<b>पूरा काम</b><small>Work done</small></button>
       <button type="button" data-qa="tasks" data-go="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
       <button type="button" data-qa="wage" data-go="wage">👷<b>मज़दूरी</b><small>Wages</small></button>
       <button type="button" data-qa="month" data-go="month">📊<b>महीना</b><small>Month</small></button>
@@ -203,6 +205,33 @@
       <p class="msg" id="ord-msg" role="status"></p>
       <div id="ord-done" hidden></div>
     </form>
+  </section>
+
+  <!-- Today's completed work: who did what + the day's outcome -->
+  <section class="panel" id="tab-daywork" hidden>
+    <div class="head"><h1>🏁 आज का पूरा काम <small class="en">Completed work of the day</small></h1></div>
+    <div class="att-nav">
+      <button type="button" data-dwstep="-1" aria-label="पिछला दिन">◀</button>
+      <input type="date" id="dw-date" aria-label="तारीख़ / Date">
+      <button type="button" data-dwstep="1" aria-label="अगला दिन">▶</button>
+      <button type="button" id="dw-today">आज<small>Today</small></button>
+    </div>
+    <p class="att-dayline" id="dw-dayline"></p>
+    <div class="dw-stats" id="dw-stats"></div>
+    <h2 class="home-h">👷 किसने क्या किया <small class="en">Who did what</small></h2>
+    <p class="hint">हर कारीगर के आगे लिखें आज क्या काम किया और “➕ जोड़ें” दबाएँ। सौंपे गए काम जो पूरे हुए, वे अपने आप दिखते हैं। <span class="en">Write what each worker did and tap Add. Assigned tasks finished today show by themselves.</span></p>
+    <div id="dw-list" class="list"></div>
+    <div class="card dw-out">
+      <h2>📝 दिन का नतीजा <small class="en">Final outcome of the day</small></h2>
+      <div class="dw-rate" id="dw-rate" role="group" aria-label="दिन कैसा रहा">
+        <button type="button" data-rate="3">😊 अच्छा<small>Good</small></button>
+        <button type="button" data-rate="2">😐 ठीक<small>Okay</small></button>
+        <button type="button" data-rate="1">😟 कमज़ोर<small>Poor</small></button>
+      </div>
+      <textarea id="dw-outcome" maxlength="2000" rows="4" placeholder="जैसे: 2 पलंग तैयार, 1 अलमारी की पॉलिश पूरी, कल डिलीवरी — लकड़ी कम है, ऑर्डर करनी है"></textarea>
+      <button type="button" class="btn btn-main btn-big" id="dw-save">✔ दिन का नतीजा सेव करें<small>Save the day's outcome</small></button>
+      <p class="msg" id="dw-msg" role="status"></p>
+    </div>
   </section>
 
   <!-- Assign work (company staff) -->
@@ -464,6 +493,7 @@
       <button type="button" data-go="wage" class="only-mgr">👷<b>मज़दूरी</b><small>Wages</small></button>
       <button type="button" data-go="month" class="only-mgr">📊<b>महीने का हिसाब</b><small>Monthly summary</small></button>
       <button type="button" data-go="workers" class="only-mgr">👥<b>कारीगर</b><small>Workers</small></button>
+      <button type="button" data-go="daywork" class="only-mgr">🏁<b>आज का पूरा काम</b><small>Completed work</small></button>
       <button type="button" data-go="tasks" class="only-mgr">📋<b>काम सौंपें</b><small>Assign work</small></button>
       <button type="button" data-go="kpi" class="only-mgr">🏆<b>कारीगर KPI</b><small>Workers KPI</small></button>
       <button type="button" data-go="report" class="only-mgr">📅<b>रोज़ का काम</b><small>Work report</small></button>
@@ -639,6 +669,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=22"></script>
+<script type="module" src="app.js?v=23"></script>
 </body>
 </html>

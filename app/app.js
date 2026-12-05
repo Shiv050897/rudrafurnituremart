@@ -100,8 +100,8 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const loaders = { daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
 const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
@@ -151,6 +151,15 @@ async function loadHome() {
   if (enq.count) items.push(['📝', `${enq.count} नई पूछताछ — कॉल करें`, `${enq.count} new enquiries, call them`, 'orders', 'warn', 'enq']);
   if (ready) items.push(['🚚', `${ready} ऑर्डर डिलीवरी को तैयार`, `${ready} ready for delivery`, 'orders', 'warn', 'ord']);
   items.push(['🛒', `${open} ऑर्डर चल रहे हैं`, `${open} orders in progress`, 'orders', 'info', 'ord']);
+  if (myRole !== 'senior_carpenter') {
+    const [{ count: logged }, { data: outc }, { count: tdone }] = await Promise.all([
+      supabase.from('daily_work_log').select('id', { count: 'exact', head: true }).eq('work_date', day),
+      supabase.from('daily_outcome').select('outcome').eq('work_date', day).maybeSingle(),
+      supabase.from('work_assignments').select('id', { count: 'exact', head: true }).eq('status', 'done').gte('completed_at', day + 'T00:00:00+05:30').lt('completed_at', nextDay(day) + 'T00:00:00+05:30'),
+    ]);
+    const n = (logged || 0) + (tdone || 0);
+    items.unshift(['🏁', outc?.outcome ? `आज का पूरा काम: ${n} काम दर्ज · नतीजा लिखा ✓` : `आज का पूरा काम लिखें — अभी ${n} काम दर्ज`, outc?.outcome ? `Today's completed work: ${n} logged · outcome saved` : `Fill today's completed work — ${n} logged so far`, 'daywork', outc?.outcome ? 'ok' : 'warn']);
+  }
   $('#todo').innerHTML = items.map(([ic, hi, en, go, cls, seg]) => `<button type="button" class="todo-item ${cls}" data-to="${go}" data-seg="${seg || ''}"><span class="ic">${ic}</span><span><b>${hi}</b><small>${en}</small></span><span class="go">›</span></button>`).join('');
   $('#todo').querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.seg) ordSeg = b.dataset.seg; showTab(b.dataset.to); }));
   const rows = cash.data || [];
@@ -338,7 +347,7 @@ function ownerZone(o) {
   const paid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified');
   return `<div class="owner-zone"><h3>👑 मालिक के लिए <small class="en">Owner only</small></h3>
     ${paid.map((p) => `<button type="button" class="btn btn-soft btn-danger-soft" data-reverse="${p.id}" data-amt="${rupee(p.amount)}">↩️ ${rupee(p.amount)} (${MODE[p.mode] || p.mode}) वापस करें<small>Reverse this payment</small></button>`).join('')}
-    ${paid.length ? '<p class="hint">पक्के भुगतान वाला ऑर्डर हटाने से पहले भुगतान वापस करें। <span class="en">Reverse verified payments before deleting.</span></p>' : `<button type="button" class="btn btn-soft btn-danger-soft" data-delorder="${o.id}" data-no="${esc(o.order_number)}">🗑️ ऑर्डर हटाएँ (90 दिन बिन में)<small>Delete order — kept 90 days in the bin</small></button>`}
+    <button type="button" class="btn btn-soft btn-danger-soft" data-delorder="${o.id}" data-no="${esc(o.order_number)}">🗑️ ऑर्डर हटाएँ (90 दिन बिन में)<small>Delete order — kept 90 days in the bin</small></button>
   </div>`;
 }
 async function ownerDelete(table, id, label, after) {
@@ -672,7 +681,7 @@ async function loadCash() {
   box.innerHTML = Object.entries(days).map(([d, list]) => {
     const di = list.filter((r) => r.direction === 'in').reduce((x, r) => x + Number(r.amount), 0), dout = list.filter((r) => r.direction === 'out').reduce((x, r) => x + Number(r.amount), 0);
     return `<div class="cb-day"><div class="cb-day-head"><b>📅 ${d === todayISO() ? 'आज · ' : ''}${hiDate(d)}</b><span><span class="amt-in">+${rupee(di)}</span> <span class="amt-out">−${rupee(dout)}</span></span></div>
-      ${list.map((r) => `<div class="cb-row ${r.direction}"><span class="cb-arrow">${r.direction === 'in' ? '⬇️' : '⬆️'}</span><div class="cb-what"><b>${esc(r.category)}</b><small>${MODE_ICON[r.mode] || ''} ${MODE[r.mode] || r.mode}${r.party ? ' · ' + esc(r.party) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div><div class="cb-amt"><div class="${r.direction === 'in' ? 'amt-in' : 'amt-out'}">${r.direction === 'in' ? '+' : '−'}${rupee(r.amount)}</div>${r.worker_payment_id ? '<small>मज़दूरी से</small>' : r.order_id ? '<small>ऑर्डर से</small>' : `<button type="button" class="del" data-del="${r.id}" data-cat="${esc(r.category)}">🗑 हटाएँ</button>`}</div></div>`).join('')}</div>`;
+      ${list.map((r) => `<div class="cb-row ${r.direction}"><span class="cb-arrow">${r.direction === 'in' ? '⬇️' : '⬆️'}</span><div class="cb-what"><b>${esc(r.category)}</b><small>${MODE_ICON[r.mode] || ''} ${MODE[r.mode] || r.mode}${r.party ? ' · ' + esc(r.party) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div><div class="cb-amt"><div class="${r.direction === 'in' ? 'amt-in' : 'amt-out'}">${r.direction === 'in' ? '+' : '−'}${rupee(r.amount)}</div>${(r.worker_payment_id || r.order_id) && !isOwner() ? `<small>${r.worker_payment_id ? 'मज़दूरी से' : 'ऑर्डर से'}</small>` : `<button type="button" class="del" data-del="${r.id}" data-cat="${esc(r.category)}">🗑 हटाएँ</button>`}</div></div>`).join('')}</div>`;
   }).join('');
   box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (isOwner()) return ownerDelete('shop_cashbook', b.dataset.del, b.dataset.cat, loadCash);
@@ -1282,6 +1291,73 @@ $('#ord-form').addEventListener('submit', async (e) => {
     toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`); ev.target.closest('button').outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓</span>`;
   });
   $('#ord-done').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+// ---------- today's completed work: who did what + final outcome ----------
+const nextDay = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+let dwRate = null;
+async function loadDayWork() {
+  const inp = $('#dw-date'); if (!inp.value) { inp.value = todayISO(); inp.max = todayISO(); }
+  const day = inp.value; const dd = new Date(day + 'T12:00:00');
+  $('#dw-dayline').innerHTML = `📅 <b>${day === todayISO() ? 'आज · ' : ''}${dd.getDate()} ${dd.toLocaleDateString('hi-IN', { month: 'long' })} ${dd.getFullYear()} · ${DAY_HI[dd.getDay()]}</b><small>${DAY_EN[dd.getDay()]}</small>`;
+  const from = day + 'T00:00:00+05:30', to = nextDay(day) + 'T00:00:00+05:30';
+  const [att, logs, tasks, outc, cash, ords] = await Promise.all([
+    supabase.from('shop_attendance').select('worker_id,status,check_in,check_out,overtime_hours').eq('work_date', day),
+    supabase.from('daily_work_log').select('id,worker_id,work,qty,created_at').eq('work_date', day).order('created_at'),
+    supabase.from('work_assignments').select('id,worker_id,title,completion_note,completed_at,orders(order_number)').eq('status', 'done').gte('completed_at', from).lt('completed_at', to),
+    supabase.from('daily_outcome').select('outcome,rating').eq('work_date', day).maybeSingle(),
+    supabase.from('shop_cashbook').select('direction,amount').eq('entry_date', day),
+    supabase.from('orders').select('id,total').gte('created_at', from).lt('created_at', to),
+  ]);
+  const amap = Object.fromEntries((att.data || []).map((a) => [a.worker_id, a]));
+  const L = logs.data || [], TD = tasks.data || [];
+  const cin = (cash.data || []).filter((r) => r.direction === 'in').reduce((x, r) => x + Number(r.amount), 0), cout = (cash.data || []).filter((r) => r.direction === 'out').reduce((x, r) => x + Number(r.amount), 0);
+  const present = (att.data || []).filter((a) => a.status === 'present' || a.status === 'half').length;
+  $('#dw-stats').innerHTML = `<span>👷 ${present}<small>काम पर · At work</small></span><span>🔨 ${L.length + TD.length}<small>काम हुए · Jobs done</small></span><span>🛒 ${(ords.data || []).length}<small>नए ऑर्डर · New orders</small></span><span class="in">⬇️ ${rupee(cin)}<small>आया · In</small></span><span class="out">⬆️ ${rupee(cout)}<small>गया · Out</small></span>`;
+  const ST = { present: '✅ हाज़िर', half: '🌗 आधा दिन', absent: '❌ नहीं आया', paid_leave: '🏖️ छुट्टी' };
+  const active = workers.filter((w) => w.is_active || L.some((l) => l.worker_id === w.id));
+  const order = (w) => { const a = amap[w.id]; return a ? (a.status === 'present' ? 0 : a.status === 'half' ? 1 : 3) : 2; };
+  const box = $('#dw-list');
+  if (!active.length) { box.innerHTML = '<div class="empty">👥 पहले कारीगर जोड़ें।<br><small>Add workers first.</small></div>'; }
+  else box.innerHTML = active.sort((a, b) => order(a) - order(b)).map((w) => {
+    const a = amap[w.id]; const mine = L.filter((l) => l.worker_id === w.id); const done = TD.filter((t) => t.worker_id === w.id);
+    const time = a?.check_in ? ` · ⏱ ${a.check_in.slice(0, 5)}${a.check_out ? '–' + a.check_out.slice(0, 5) : ''}` : '';
+    return `<div class="item dw-w ${a ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')} · ${a ? ST[a.status] : '⏳ हाज़िरी नहीं लगी'}${time}</div></div><b class="dw-n">${mine.length + done.length}</b></div>
+      <ul class="dw-jobs">${done.map((t) => `<li class="task">📋 ${esc(t.title)}${t.orders?.order_number ? ` <small>#${esc(t.orders.order_number)}</small>` : ''}${t.completion_note ? ` <small>— ${esc(t.completion_note)}</small>` : ''} <small>✓ सौंपा काम पूरा</small></li>`).join('')}${mine.map((l) => `<li>🔨 ${esc(l.work)}${l.qty ? ` <b>× ${esc(l.qty)}</b>` : ''}<button type="button" class="del" data-dwdel="${l.id}" aria-label="हटाएँ">✖</button></li>`).join('')}${!done.length && !mine.length ? '<li class="none">अभी कुछ नहीं लिखा · Nothing yet</li>' : ''}</ul>
+      <form class="dw-add" data-w="${w.id}"><input name="work" maxlength="300" placeholder="क्या काम किया? जैसे: पलंग का ढाँचा" autocomplete="off" list="dw-sugg"><input name="qty" maxlength="60" placeholder="कितना" autocomplete="off"><button type="submit">➕<small>जोड़ें</small></button></form></div>`;
+  }).join('');
+  const sugg = Object.entries(useGet('dwork')).sort((a, b) => b[1] - a[1]).slice(0, 30).map((x) => x[0]);
+  let dl = $('#dw-sugg'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'dw-sugg'; document.body.appendChild(dl); }
+  dl.innerHTML = sugg.map((x) => `<option value="${esc(x)}">`).join('');
+  box.querySelectorAll('.dw-add').forEach((f) => f.addEventListener('submit', async (e) => {
+    e.preventDefault(); const work = f.work.value.trim(); if (!work) { f.work.focus(); return; }
+    const { error } = await supabase.from('daily_work_log').insert({ work_date: day, worker_id: f.dataset.w, work, qty: f.qty.value.trim() || null });
+    if (error) { toast(friendly(error)); return; }
+    useAdd('dwork', work); toast('➕ जुड़ गया ✓'); await loadDayWork();
+    box.querySelector(`.dw-add[data-w="${f.dataset.w}"] input[name=work]`)?.focus();
+  }));
+  box.querySelectorAll('[data-dwdel]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('यह काम हटाएँ? / Remove this entry?')) return;
+    const { error } = await supabase.from('daily_work_log').delete().eq('id', b.dataset.dwdel);
+    if (error) { toast(friendly(error)); return; } loadDayWork();
+  }));
+  $('#dw-outcome').value = outc.data?.outcome || ''; setDwRate(outc.data?.rating || null); msg('#dw-msg', outc.data?.outcome ? '✓ इस दिन का नतीजा लिखा जा चुका है — बदल सकते हैं / Saved; you can edit it' : '');
+}
+function setDwRate(r) { dwRate = r; document.querySelectorAll('#dw-rate [data-rate]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.rate) === r)); }
+document.querySelectorAll('#dw-rate [data-rate]').forEach((b) => b.addEventListener('click', () => setDwRate(Number(b.dataset.rate))));
+$('#dw-date').addEventListener('change', loadDayWork);
+$('#dw-today').addEventListener('click', () => { $('#dw-date').value = todayISO(); loadDayWork(); });
+document.querySelectorAll('[data-dwstep]').forEach((b) => b.addEventListener('click', () => {
+  const d = new Date(($('#dw-date').value || todayISO()) + 'T12:00:00'); d.setDate(d.getDate() + Number(b.dataset.dwstep));
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (iso > todayISO()) { toast('आगे की तारीख़ नहीं'); return; } $('#dw-date').value = iso; loadDayWork();
+}));
+$('#dw-save').addEventListener('click', async () => {
+  const day = $('#dw-date').value || todayISO(); const outcome = $('#dw-outcome').value.trim();
+  if (!outcome && !dwRate) { msg('#dw-msg', 'दिन कैसा रहा चुनें या नतीजा लिखें। / Pick a rating or write the outcome.'); return; }
+  const { error } = await supabase.from('daily_outcome').upsert({ work_date: day, outcome: outcome || null, rating: dwRate, updated_at: new Date().toISOString() }, { onConflict: 'work_date' });
+  if (error) { msg('#dw-msg', friendly(error)); return; }
+  msg('#dw-msg', '✅ दिन का नतीजा सेव हो गया / Saved', true); toast('✅ सेव हो गया');
 });
 
 // ---------- assign work (owner + company staff) ----------
