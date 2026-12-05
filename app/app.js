@@ -86,9 +86,9 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills'];
-const CARP_TABS = ['work', 'watt', 'recv', 'more'];
+const loaders = { order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
@@ -161,9 +161,10 @@ const SEG_HINT = {
 };
 const phone10 = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 const callBtns = (p, text) => `<a class="btn btn-soft small" href="tel:${phone10(p)}">📞 कॉल</a><a class="btn btn-soft small wa" target="_blank" rel="noopener" href="https://wa.me/91${phone10(p)}?text=${encodeURIComponent(text)}">💬 WhatsApp</a>`;
-const ago = (iso) => { const d = Math.floor((Date.now() - new Date(iso)) / 86400000); return d <= 0 ? 'आज' : d === 1 ? 'कल' : `${d} दिन पहले`; };
+const ago = (iso) => { if (!iso) return ''; const t = new Date(iso); const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000); const dt = t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); return `📅 ${dt}${d <= 0 ? ' · आज' : d === 1 ? ' · कल' : ''}`; };
 
 async function loadOrders() {
+  upiId();
   document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.classList.toggle('is-on', b.dataset.seg === ordSeg));
   $('#seg-hint').innerHTML = SEG_HINT[ordSeg];
   const box = $('#orders-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
@@ -216,7 +217,9 @@ function renderEnquiries(rows) {
     ${e.requirements ? `<p class="note">${esc(e.requirements).slice(0, 300)}</p>` : ''}
     <div class="row-btns">${callBtns(e.phone, `नमस्ते ${e.name} जी, रुद्र फ़र्नीचर मार्ट से। आपने ${e.furniture_type} के बारे में पूछा था।`)}</div>
     <div class="steps">${['contacted', 'quoted', 'in_progress', 'completed', 'closed'].map((k) => `<button type="button" data-enq="${e.id}" data-st="${k}" class="${e.status === k ? 'is-on' : ''}">${ENQ[k][0]} ${ENQ[k][1]}<small>${ENQ[k][2]}</small></button>`).join('')}</div>
+    ${isOwner() ? `<button type="button" class="btn btn-soft small btn-danger-soft" data-delenq="${e.id}" data-name="${esc(e.name)}">🗑️ पूछताछ हटाएँ<small>Delete enquiry</small></button>` : ''}
   </div>`; }).join('');
+  box.querySelectorAll('[data-delenq]').forEach((b) => b.addEventListener('click', () => ownerDelete('custom_inquiries', b.dataset.delenq, b.dataset.name, loadOrders)));
   box.querySelectorAll('[data-enq]').forEach((b) => b.addEventListener('click', async () => {
     const { error } = await supabase.from('custom_inquiries').update({ status: b.dataset.st }).eq('id', b.dataset.enq);
     if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + ENQ[b.dataset.st][1]); loadOrders();
@@ -243,6 +246,7 @@ function renderOrders(rows) {
       ${progress}
       <div class="row-btns">${callBtns(o.phone, `नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${o.order_number}: ${st[2]}`)}</div>
       ${paidSoFar > 0 && bal > 0.009 ? `<div class="item-sub">💰 मिला ${rupee(paidSoFar)} · बाक़ी <b>${rupee(bal)}</b></div>` : ''}
+      <div class="row-btns"><button type="button" class="btn btn-soft small" data-edit-ord="${o.id}">✏️ बदलें<small>Edit</small></button>${bal > 0.009 && o.status !== 'cancelled' ? `<a class="btn btn-soft small" href="${reminderLink({ ...o, paid: paidSoFar }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>
       ${canRecord ? `<button type="button" class="btn btn-soft btn-big rec-btn" data-rec="${o.id}" data-bal="${bal}" data-name="${esc(o.customer_name)}" data-no="${esc(o.order_number)}">💵 पैसे मिले — दर्ज करें<small>Record payment (cash / UPI / bank)</small></button>` : ''}
       ${next ? `<button type="button" class="btn btn-main btn-big" data-next="${o.id}" data-st="${next[0]}">➡️ अगला कदम: ${next[1]} ${next[2]}<small>Next: ${next[3]}</small></button>` : ''}
       <details class="more"><summary>⚙️ और बदलाव <small>More changes</small></summary>
@@ -259,6 +263,7 @@ function renderOrders(rows) {
     if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + STEP[b.dataset.st][2]); loadOrders();
   }));
   box.querySelectorAll('[data-rec]').forEach((b) => b.addEventListener('click', () => openRecord(b.dataset)));
+  box.querySelectorAll('[data-edit-ord]').forEach((b) => b.addEventListener('click', () => editOrder(b.dataset.editOrd)));
   box.querySelectorAll('[data-reverse]').forEach((b) => b.addEventListener('click', async () => {
     const reason = prompt(`${b.dataset.amt} का भुगतान वापस (रद्द) करें?\nकारण लिखें / Write the reason:`);
     if (reason === null) return;
@@ -440,6 +445,7 @@ async function loadWorkers() {
   const { data, error } = await supabase.from('shop_workers').select('*').order('is_active', { ascending: false }).order('name');
   if (error) { toast(friendly(error)); return; }
   workers = data || [];
+  const lg = await supabase.rpc('worker_logins'); workerLogins = lg.data || {};
 }
 function renderWorkers() {
   const box = $('#worker-list');
@@ -448,21 +454,45 @@ function renderWorkers() {
   box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editWorker(b.dataset.edit)));
   box.querySelectorAll('[data-delw]').forEach((b) => b.addEventListener('click', () => ownerDelete('shop_workers', b.dataset.delw, b.dataset.name, async () => { await loadWorkers(); renderWorkers(); })));
 }
+let workerLogins = {};
 function editWorker(id) {
   const w = workers.find((x) => x.id === id); if (!w) return;
-  const f = $('#worker-form');
+  const f = $('#worker-form'); if (f.login_email) f.login_email.value = workerLogins[w.id] || '';
   f.id.value = w.id; f.name.value = w.name; f.work_type.value = w.work_type; f.daily_wage.value = w.daily_wage; f.phone.value = w.phone || ''; f.is_active.checked = w.is_active;
   $('#worker-save').textContent = 'बदलाव सेव करें'; $('#worker-cancel').hidden = false; f.scrollIntoView({ behavior: 'smooth' });
 }
-function resetWorkerForm() { const f = $('#worker-form'); f.reset(); f.id.value = ''; f.is_active.checked = true; $('#worker-save').textContent = 'कारीगर जोड़ें'; $('#worker-cancel').hidden = true; }
+function resetWorkerForm() { const f = $('#worker-form'); f.reset(); f.id.value = ''; if (f.login_email) f.login_email.value = ''; f.is_active.checked = true; $('#worker-save').textContent = 'कारीगर जोड़ें'; $('#worker-cancel').hidden = true; }
 
 // ---------- attendance ----------
+const DAY_HI = ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'], DAY_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const dayName = (iso) => { const d = new Date(iso + 'T00:00'); return `${DAY_HI[d.getDay()]} · ${DAY_EN[d.getDay()]}`; };
+let workSet = null;
+async function getWorkSet() { if (!workSet) { const { data } = await supabase.rpc('work_settings'); workSet = data || { start: '09:00', end: '18:00', grace: 10 }; } return workSet; }
+const lateMark = (tin, ws) => { if (!tin) return ''; const [h, m] = ws.start.split(':').map(Number); const [a, b] = tin.split(':').map(Number); return (a * 60 + b) > (h * 60 + m + Number(ws.grace || 0)) ? '<span class="late">⏰ देर से · Late</span>' : '<span class="ontime">✔ समय पर · On time</span>'; };
+function inoutHtml(wid, a, ws) {
+  return `<div class="inout"><div class="io"><button type="button" data-io="in" data-w="${wid}" class="${a.check_in || a.in ? 'set' : ''}">⏱ आया<small> In</small></button><input type="time" data-iot="in" data-w="${wid}" value="${(a.check_in || a.in || '').slice(0, 5)}"></div>
+    <div class="io"><button type="button" data-io="out" data-w="${wid}" class="${a.check_out || a.out ? 'set' : ''}">⏱ गया<small> Out</small></button><input type="time" data-iot="out" data-w="${wid}" value="${(a.check_out || a.out || '').slice(0, 5)}"></div></div>
+    <div class="item-sub">${lateMark((a.check_in || a.in || '').slice(0, 5), ws)}</div>`;
+}
+function bindInOut(box, day, after) {
+  box.querySelectorAll('[data-io]').forEach((b) => b.addEventListener('click', async () => {
+    const { data, error } = await supabase.rpc('attendance_time', { p_worker: b.dataset.w, p_date: day, p_kind: b.dataset.io });
+    if (error || !data?.ok) { toast(error ? friendly(error) : data.message); return; } toast(`${b.dataset.io === 'in' ? 'आया' : 'गया'} ${data.time} ✓`); after();
+  }));
+  box.querySelectorAll('[data-iot]').forEach((inp) => inp.addEventListener('change', async () => {
+    if (!inp.value) return;
+    const { data, error } = await supabase.rpc('attendance_time', { p_worker: inp.dataset.w, p_date: day, p_kind: inp.dataset.iot, p_time: inp.value });
+    if (error || !data?.ok) { toast(error ? friendly(error) : data.message); return; } toast('समय सेव ✓'); after();
+  }));
+}
 async function loadAttendance() {
   const day = $('#att-date').value;
+  $('#att-day').textContent = `${hiDate(day)} · ${dayName(day)}`;
+  const ws = await getWorkSet();
   const active = workers.filter((w) => w.is_active);
   const box = $('#att-list');
   if (!active.length) { box.innerHTML = '<div class="empty">👥 पहले “कारीगर” बटन दबाकर अपने कारीगर जोड़ें।<br><small>First add workers in the Workers tab.</small></div>'; $('#att-summary').innerHTML = ''; return; }
-  const { data, error } = await supabase.from('shop_attendance').select('worker_id,status,overtime_hours').eq('work_date', day);
+  const { data, error } = await supabase.from('shop_attendance').select('worker_id,status,overtime_hours,check_in,check_out').eq('work_date', day);
   if (error) { toast(friendly(error)); return; }
   const map = Object.fromEntries((data || []).map((a) => [a.worker_id, a]));
   box.innerHTML = active.map((w) => {
@@ -470,10 +500,12 @@ async function loadAttendance() {
     const b = (s, label) => `<button type="button" data-w="${w.id}" data-s="${s}" class="${a.status === s ? 'is-on' : ''}">${label}</button>`;
     return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div></div>
       <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
+      ${inoutHtml(w.id, a, ws)}
       <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label></div>`;
   }).join('');
   box.querySelectorAll('.att-btns button').forEach((btn) => btn.addEventListener('click', () => markAttendance(btn.dataset.w, btn.dataset.s)));
   box.querySelectorAll('[data-ot]').forEach((inp) => inp.addEventListener('change', () => saveOvertime(inp.dataset.ot, inp.value)));
+  bindInOut(box, day, loadAttendance);
   summariseAttendance(map, active.length);
 }
 function summariseAttendance(map, total) {
@@ -565,6 +597,7 @@ async function loadWages() {
   const name = (id) => workers.find((w) => w.id === id)?.name || '';
   payBox.innerHTML = prow.map((p) => `<div class="item"><div class="item-top"><div><div class="item-name">${esc(name(p.worker_id))} · ${KIND[p.kind]}</div><div class="item-sub">${hiDate(p.paid_on)} · ${MODE[p.mode]}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div style="text-align:right"><div class="amt-out">${rupee(p.amount)}</div><button type="button" class="del" data-delpay="${p.id}">🗑 हटाएँ</button></div></div></div>`).join('');
   payBox.querySelectorAll('[data-delpay]').forEach((b) => b.addEventListener('click', async () => {
+    if (isOwner()) return ownerDelete('shop_worker_payments', b.dataset.delpay, 'मज़दूरी भुगतान / Wage payment', loadWages);
     if (!confirm('यह भुगतान हटा दें? “रोज़ का हिसाब” से भी हट जाएगा।')) return;
     const { error: e } = await supabase.from('shop_worker_payments').delete().eq('id', b.dataset.delpay);
     if (e) { toast(friendly(e)); return; }
@@ -645,8 +678,14 @@ function setupForms() {
     if (phone && !/^[6-9]\d{9}$/.test(phone)) { msg('#worker-msg', 'मोबाइल नंबर 10 अंकों का होना चाहिए।'); return; }
     const row = { name: wf.name.value.trim(), work_type: wf.work_type.value, daily_wage: Number(wf.daily_wage.value) || 0, phone: phone || null, is_active: wf.is_active.checked };
     const id = wf.id.value;
-    const { error } = id ? await supabase.from('shop_workers').update(row).eq('id', id) : await supabase.from('shop_workers').insert(row);
+    const res = id ? await supabase.from('shop_workers').update(row).eq('id', id).select('id').single() : await supabase.from('shop_workers').insert(row).select('id').single();
+    const error = res.error;
     if (error) { msg('#worker-msg', friendly(error)); return; }
+    const le = (wf.login_email?.value || '').trim().toLowerCase(); const wid = res.data?.id || id;
+    if (wid && le !== (workerLogins[wid] || '')) {
+      const { data: lk, error: le2 } = await supabase.rpc('link_worker_login', { p_worker: wid, p_email: le || null });
+      if (le2 || !lk?.ok) { msg('#worker-msg', le2 ? friendly(le2) : lk.message); await loadWorkers(); renderWorkers(); return; }
+    }
     msg('#worker-msg', id ? 'बदलाव सेव हो गया ✓' : `${row.name} जुड़ गए ✓`, true);
     resetWorkerForm(); await loadWorkers(); renderWorkers();
   });
@@ -700,7 +739,7 @@ $('#work-refresh').addEventListener('click', loadWork);
 let wattBack = 0;
 const wattDay = () => { const d = new Date(); d.setDate(d.getDate() - wattBack); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 async function loadWatt() {
-  const day = wattDay(); $('#watt-date').textContent = hiDate(day);
+  const day = wattDay(); $('#watt-date').textContent = `${hiDate(day)} · ${dayName(day)}`; const ws = await getWorkSet();
   $('#watt-day').querySelectorAll('[data-d]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.d) === wattBack));
   const box = $('#watt-list');
   const { data, error } = await supabase.rpc('workshop_attendance', { p_date: day });
@@ -710,7 +749,7 @@ async function loadWatt() {
   box.innerHTML = list.map((w) => {
     const b = (s, label) => `<button type="button" data-ww="${w.id}" data-s="${s}" class="${w.status === s ? 'is-on' : ''}">${label}</button>`;
     return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}</div></div></div>
-      <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div></div>`;
+      <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div>${inoutHtml(w.id, w, ws)}</div>`;
   }).join('');
   const c = { present: 0, half: 0, absent: 0, paid_leave: 0 }; let left = 0;
   list.forEach((w) => { if (c[w.status] != null) c[w.status]++; else left++; });
@@ -720,6 +759,7 @@ async function loadWatt() {
     if (e || !r?.ok) { toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
     toast('सेव हो गया ✓'); loadWatt();
   }));
+  bindInOut(box, day, loadWatt);
 }
 $('#watt-day').querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { wattBack = Number(b.dataset.d); loadWatt(); }));
 
@@ -968,6 +1008,7 @@ let billSeg = 'todo';
 async function loadBills() {
   document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.classList.toggle('is-on', b.dataset.b === billSeg));
   const box = $('#bills-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  await upiId();
   const { data, error } = await supabase.rpc('bills_overview');
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const all = data || [];
@@ -979,9 +1020,11 @@ async function loadBills() {
   box.innerHTML = rows.map((o) => {
     const made = o.bill_status === 'approved', bal = Math.max(0, Number(o.total) - Number(o.paid));
     return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)}${made ? ' · 🧾 ' + esc(o.invoice_number) : o.bill_status === 'pending' ? ' · ⏳ ग्राहक ने बिल माँगा / Customer asked' : ''}</div></div><div class="amt">${rupee(o.total)}</div></div>
+      <div class="item-sub">${ago(o.created_at)}${o.approved_at ? ` · 🧾 बिल ${new Date(o.approved_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</div>
       <div class="item-sub">💰 मिला / Paid ${rupee(o.paid)}${bal > 0.009 ? ` · बाक़ी / Balance <b>${rupee(bal)}</b>` : ' ✓'} · ${o.email ? '📧 ' + esc(o.email) : '📧 ईमेल नहीं — WhatsApp से भेजें / No email: send on WhatsApp'}</div>
       <div class="row-btns">
-        ${bal > 0.009 ? `<button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पहले पैसे दर्ज करें<small>Record payment first</small></button>`
+        ${!made ? `<button type="button" class="btn btn-soft" data-edit-ord="${o.order_id}">✏️ बदलें<small>Edit details / items</small></button>` : ''}
+        ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(o, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>WhatsApp reminder</small></a><button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पहले पैसे दर्ज करें<small>Record payment first</small></button>`
           : `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर से भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill</small>'}</button>`}
         ${made ? `<a class="btn btn-soft" href="https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका बिल ${o.invoice_number} तैयार है। यहाँ से डाउनलोड करें: https://rudrafurnituremart.com/order-bill.html (बिल नंबर: ${o.invoice_number})`)}" target="_blank" rel="noopener">💬 WhatsApp<small>Send to customer</small></a>` : ''}
       </div></div>`;
@@ -994,7 +1037,256 @@ async function loadBills() {
     if (e || !r?.ok) { toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
     toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`); loadBills();
   }));
+  box.querySelectorAll('[data-edit-ord]').forEach((b) => b.addEventListener('click', () => editOrder(b.dataset.editOrd)));
   box.querySelectorAll('[data-gorecv]').forEach((b) => b.addEventListener('click', () => { showTab('recv'); setTimeout(() => { const sel = $('#recv-order'); if ([...sel.options].some((x) => x.value === b.dataset.gorecv)) { sel.value = b.dataset.gorecv; sel.dispatchEvent(new Event('change')); } }, 700); }));
 }
 document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.addEventListener('click', () => { billSeg = b.dataset.b; loadBills(); }));
 $('#bills-refresh').addEventListener('click', loadBills);
+
+
+// ---------- WhatsApp payment reminder from the manager's own phone ----------
+let shopUpi = null;
+async function upiId() { if (shopUpi === null) { const { data } = await supabase.rpc('get_public_payment_settings'); shopUpi = data?.upi_id || ''; } return shopUpi; }
+function reminderLink(o, upi) {
+  const bal = Math.max(0, Number(o.total) - Number(o.paid || 0));
+  const dt = o.created_at ? new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const text = `नमस्ते ${o.customer_name || o.name || ''} जी 🙏\nरुद्र फ़र्नीचर मार्ट से याद दिला रहे हैं — आपके ऑर्डर ${o.order_number}${dt ? ` (${dt})` : ''} का भुगतान बाक़ी है।\nकुल: ₹${Math.round(o.total).toLocaleString('en-IN')}\nमिला: ₹${Math.round(o.paid || 0).toLocaleString('en-IN')}\n*बाक़ी: ₹${Math.round(bal).toLocaleString('en-IN')}*\n${upi ? `UPI से भेजें: ${upi}\n` : ''}भुगतान के बाद UTR नंबर भेज दें। धन्यवाद! 📞 94517 13626`;
+  return `https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
+}
+
+// ---------- new bill / order, or edit an old order ----------
+let ordMode = 'cash', ordPaidBefore = 0;
+function ordItemRow(it = {}) {
+  const d = document.createElement('div'); d.className = 'ord-item';
+  d.innerHTML = `<input class="nm" data-f="name" maxlength="160" placeholder="सामान का नाम / Item name" value="${esc(it.name || '')}">
+    <input data-f="size" maxlength="120" placeholder="साइज़ / Size" value="${esc(it.size || '')}">
+    <input data-f="qty" type="number" inputmode="numeric" min="1" step="1" placeholder="नग / Qty" value="${it.qty || 1}">
+    <input data-f="rate" type="number" inputmode="numeric" min="0" step="1" placeholder="दाम ₹ / Price" value="${it.rate != null ? Math.round(it.rate) : ''}">
+    <span class="ln">₹0</span><button type="button" class="rm">✖ हटाएँ / Remove</button>`;
+  d.querySelectorAll('input').forEach((i) => i.addEventListener('input', ordCalc));
+  d.querySelector('.rm').addEventListener('click', () => { d.remove(); ordCalc(); });
+  $('#ord-items').appendChild(d); ordCalc();
+}
+function ordItems() { return [...document.querySelectorAll('#ord-items .ord-item')].map((r) => ({ name: r.querySelector('[data-f=name]').value.trim(), size: r.querySelector('[data-f=size]').value.trim(), qty: Number(r.querySelector('[data-f=qty]').value) || 0, rate: Number(r.querySelector('[data-f=rate]').value) || 0 })); }
+function ordCalc() {
+  let tot = 0;
+  document.querySelectorAll('#ord-items .ord-item').forEach((r) => { const q = Number(r.querySelector('[data-f=qty]').value) || 0, p = Number(r.querySelector('[data-f=rate]').value) || 0; r.querySelector('.ln').textContent = rupee(q * p); tot += q * p; });
+  $('#ord-total').textContent = rupee(tot);
+  const paid = Number($('#ord-form').paid.value) || 0;
+  $('#ord-pending').textContent = rupee(Math.max(0, tot - ordPaidBefore - paid));
+  const left = Math.max(0, tot - ordPaidBefore);
+  $('#ord-quick').innerHTML = left > 0 ? [left, Math.round(left / 2), 0].filter((v, i, a) => a.indexOf(v) === i).map((v) => `<button type="button" data-q="${v}">${v === left ? 'पूरा ' : v === 0 ? 'अभी कुछ नहीं · ' : ''}${rupee(v)}</button>`).join('') : '';
+  $('#ord-quick').querySelectorAll('[data-q]').forEach((q) => q.addEventListener('click', () => { $('#ord-form').paid.value = q.dataset.q === '0' ? '' : q.dataset.q; ordCalc(); }));
+}
+async function openOrderForm() {
+  const f = $('#ord-form'); const editId = sessionStorage.getItem('rfm-edit-order'); sessionStorage.removeItem('rfm-edit-order');
+  f.reset(); $('#ord-items').innerHTML = ''; $('#ord-done').hidden = true; $('#ord-done').innerHTML = ''; msg('#ord-msg', ''); ordPaidBefore = 0; f.id.value = '';
+  f.date.value = todayISO(); f.date.max = todayISO(); f.date.disabled = false;
+  ordMode = 'cash'; $('#ord-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x.dataset.mode === 'cash')); $('#ord-ref-row').hidden = true;
+  $('#ord-status-row').hidden = false; $('#ord-paid-before').textContent = '';
+  $('#ord-title').innerHTML = '➕ नया बिल / ऑर्डर <small class="en">New bill / order</small>';
+  if (!editId) { ordItemRow(); f.status.value = 'delivered'; return; }
+  const { data: o, error } = await supabase.rpc('staff_order_detail', { p_order: editId });
+  if (error || !o) { msg('#ord-msg', error ? friendly(error) : 'ऑर्डर नहीं मिला'); ordItemRow(); return; }
+  f.id.value = o.id; f.name.value = o.name || ''; f.phone.value = String(o.phone || '').slice(-10); f.email.value = o.email || ''; f.address.value = o.address || '';
+  f.date.value = String(o.created_at).slice(0, 10); f.date.disabled = true; $('#ord-status-row').hidden = true;
+  ordPaidBefore = Number(o.paid) || 0;
+  $('#ord-title').innerHTML = `✏️ ऑर्डर बदलें #${esc(o.order_number)} <small class="en">Edit order · ${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small>`;
+  $('#ord-paid-before').innerHTML = `पहले मिला / Paid earlier: <b>${rupee(ordPaidBefore)}</b>${(o.payments || []).filter((p) => p.status === 'verified').map((p) => ` · ${new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${rupee(p.amount)} (${MODE[p.mode] || p.mode})`).join('')}${o.billed ? '<br>🧾 बिल बन चुका है — सामान नहीं बदलेगा, सिर्फ़ ग्राहक की जानकारी / Bill made: only customer details can change' : ''}`;
+  (o.items || []).forEach((it) => ordItemRow(it)); if (!(o.items || []).length) ordItemRow();
+  if (o.billed) document.querySelectorAll('#ord-items input, #ord-items button, #ord-add').forEach((x) => { x.disabled = true; });
+  else $('#ord-add').disabled = false;
+  ordCalc();
+}
+function editOrder(id) { sessionStorage.setItem('rfm-edit-order', id); showTab('order'); }
+$('#ord-add').addEventListener('click', () => ordItemRow());
+$('#ord-form').paid.addEventListener('input', ordCalc);
+$('#ord-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { ordMode = b.dataset.mode; $('#ord-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x === b)); $('#ord-ref-row').hidden = ordMode === 'cash'; }));
+$('#ord-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target; const items = ordItems().filter((i) => i.name || i.rate);
+  const cust = { name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), address: f.address.value.trim() };
+  if (!cust.name) { msg('#ord-msg', 'ग्राहक का नाम लिखें। / Enter the name.'); f.name.focus(); return; }
+  if (!/^[6-9]\d{9}$/.test(cust.phone.replace(/\D/g, '').slice(-10))) { msg('#ord-msg', 'सही 10 अंकों का मोबाइल लिखें। / Enter a valid mobile.'); f.phone.focus(); return; }
+  if (!items.length || items.some((i) => !i.name || !(i.qty > 0))) { msg('#ord-msg', 'हर सामान का नाम और नग लिखें। / Fill every item.'); return; }
+  const total = items.reduce((t, i) => t + i.qty * i.rate, 0), paid = Number(f.paid.value) || 0;
+  if (paid > total - ordPaidBefore + 0.01) { msg('#ord-msg', `मिले पैसे बाक़ी से ज़्यादा हैं — बाक़ी ${rupee(total - ordPaidBefore)} / More than the balance`); return; }
+  if (paid > 0 && ordMode !== 'cash' && !f.ref.value.trim()) { msg('#ord-msg', 'UPI / बैंक का नंबर (UTR) लिखें। / Enter the UTR.'); f.ref.focus(); return; }
+  if (!confirm(`कुल ${rupee(total)} · अभी मिले ${rupee(paid)} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
+  const btn = $('#ord-save'); btn.disabled = true;
+  let res, orderId = f.id.value, orderNo = '';
+  if (!orderId) {
+    res = await supabase.rpc('staff_new_order', { p_customer: cust, p_items: items, p_payment: paid > 0 ? { amount: paid, mode: ordMode, ref: f.ref.value.trim() } : null, p_date: f.date.value || todayISO(), p_status: f.status.value, p_note: f.note.value.trim() || null });
+    if (!res.error && res.data?.ok) { orderId = res.data.order_id; orderNo = res.data.order_number; }
+  } else {
+    res = await supabase.rpc('staff_update_order', { p_order: orderId, p_customer: cust, p_items: document.querySelector('#ord-items input:disabled') ? null : items });
+    if (!res.error && res.data?.ok && paid > 0) res = await supabase.rpc('record_payment', { p_order_id: orderId, p_amount: paid, p_mode: ordMode, p_ref: f.ref.value.trim() || null });
+  }
+  btn.disabled = false;
+  if (res.error || !res.data?.ok) { msg('#ord-msg', res.error ? friendly(res.error) : res.data.message); return; }
+  const { data: o } = await supabase.rpc('staff_order_detail', { p_order: orderId });
+  const bal = Math.max(0, Number(o.total) - Number(o.paid)); const upi = await upiId();
+  msg('#ord-msg', `✅ सेव हो गया — ऑर्डर #${o.order_number} · ${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`, true);
+  $('#ord-done').hidden = false;
+  $('#ord-done').innerHTML = `<div class="card"><p class="ord-total">कुल ${rupee(o.total)} · मिला ${rupee(o.paid)} · <b>बाक़ी ${rupee(bal)}</b></p><div class="row-btns">
+      ${bal <= 0.009 ? `<button type="button" class="btn btn-main" id="ord-bill">🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill (customer + manager + owner)</small></button>` : `<a class="btn btn-main" href="${reminderLink({ ...o, customer_name: o.name }, upi)}" target="_blank" rel="noopener">💬 बाक़ी पैसे की याद दिलाएँ<small>WhatsApp reminder</small></a>`}
+      <button type="button" class="btn btn-soft" id="ord-new">➕ एक और बिल<small>Another</small></button></div></div>`;
+  $('#ord-new').addEventListener('click', () => { openOrderForm(); window.scrollTo({ top: 0 }); });
+  $('#ord-bill')?.addEventListener('click', async (ev) => {
+    ev.target.closest('button').disabled = true;
+    const { data: r, error: er } = await supabase.rpc('generate_bill', { p_order: orderId });
+    if (er || !r?.ok) { toast(er ? friendly(er) : r.message); ev.target.closest('button').disabled = false; return; }
+    toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`); ev.target.closest('button').outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓</span>`;
+  });
+  $('#ord-done').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+// ---------- assign work (owner + manager) ----------
+let taskSeg = 'new';
+const TSTAT = { new: ['🆕', 'नया', 'New'], in_progress: ['🔨', 'चल रहा', 'In progress'], done: ['✅', 'पूरा', 'Done'], cancelled: ['✖', 'रद्द', 'Cancelled'] };
+const dtt = (iso) => iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+async function loadTasks() {
+  const f = $('#task-form'); const active = workers.filter((w) => w.is_active);
+  if (!f.worker.options.length || f.worker.dataset.n != active.length) { f.worker.innerHTML = active.map((w) => `<option value="${w.id}">${esc(w.name)} · ${esc(w.work_type)}</option>`).join('') || '<option value="">पहले कारीगर जोड़ें / Add workers first</option>'; f.worker.dataset.n = active.length; }
+  if (!f.due.value) f.due.value = todayISO();
+  const ro = await supabase.from('orders').select('id,order_number,customer_name').not('status', 'in', '(delivered,cancelled)').order('created_at', { ascending: false }).limit(80);
+  const keep = f.order.value; f.order.innerHTML = '<option value="">— कोई नहीं / None —</option>' + (ro.data || []).map((o) => `<option value="${o.id}">#${esc(o.order_number)} · ${esc(o.customer_name)}</option>`).join(''); f.order.value = keep;
+  document.querySelectorAll('#task-seg [data-t]').forEach((b) => b.classList.toggle('is-on', b.dataset.t === taskSeg));
+  const box = $('#task-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  let q = supabase.from('work_assignments').select('id,title,details,status,due_date,assigned_at,started_at,completed_at,completion_note,worker_id,orders(order_number)').eq('status', taskSeg).order(taskSeg === 'done' ? 'completed_at' : 'assigned_at', { ascending: false }).limit(100);
+  const { data, error } = await q;
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const name = (id) => workers.find((w) => w.id === id)?.name || '—';
+  box.innerHTML = (data || []).map((t) => { const late = t.due_date && t.status !== 'done' && t.due_date < todayISO(); return `<div class="item">
+    <div class="item-top"><div><div class="item-name">${esc(t.title)}</div><div class="item-sub">👷 ${esc(name(t.worker_id))}${t.orders ? ' · 🛒 #' + esc(t.orders.order_number) : ''}</div></div><span class="pill ${t.status === 'done' ? 'ok' : late ? 'warn' : ''}">${TSTAT[t.status][0]} ${TSTAT[t.status][1]}</span></div>
+    ${t.details ? `<p class="note">${esc(t.details)}</p>` : ''}
+    <div class="item-sub">📅 सौंपा / Assigned ${dtt(t.assigned_at)}${t.due_date ? ` · ⏳ कब तक / Due ${hiDate(t.due_date)}${late ? ' <span class="late">देर / Late</span>' : ''}` : ''}${t.started_at ? ` · ▶ ${dtt(t.started_at)}` : ''}${t.completed_at ? ` · ✅ ${dtt(t.completed_at)}` : ''}</div>
+    ${t.completion_note ? `<div class="item-sub">📝 ${esc(t.completion_note)}</div>` : ''}
+    <div class="row-btns">${t.status !== 'done' ? `<button type="button" class="btn btn-soft small" data-tst="${t.id}" data-s="done">✅ पूरा<small>Done</small></button>` : `<button type="button" class="btn btn-soft small" data-tst="${t.id}" data-s="in_progress">↩ फिर से खोलें<small>Reopen</small></button>`}
+      ${isOwner() ? `<button type="button" class="btn btn-soft small btn-danger-soft" data-tdel="${t.id}" data-name="${esc(t.title)}">🗑️<small>Delete</small></button>` : `<button type="button" class="btn btn-soft small" data-tcan="${t.id}">✖ रद्द<small>Cancel</small></button>`}</div></div>`; }).join('') || '<div class="empty">कुछ नहीं।<br><small>Nothing here.</small></div>';
+  box.querySelectorAll('[data-tst]').forEach((b) => b.addEventListener('click', async () => { const { data: r, error: e } = await supabase.rpc('work_update', { p_id: b.dataset.tst, p_status: b.dataset.s }); if (e || !r?.ok) { toast(e ? friendly(e) : r.message); return; } toast('सेव ✓'); loadTasks(); }));
+  box.querySelectorAll('[data-tcan]').forEach((b) => b.addEventListener('click', async () => { if (!confirm('यह काम रद्द करें? / Cancel this task?')) return; const { error: e } = await supabase.from('work_assignments').update({ status: 'cancelled' }).eq('id', b.dataset.tcan); if (e) { toast(friendly(e)); return; } toast('रद्द ✓'); loadTasks(); }));
+  box.querySelectorAll('[data-tdel]').forEach((b) => b.addEventListener('click', () => ownerDelete('work_assignments', b.dataset.tdel, b.dataset.name, loadTasks)));
+}
+document.querySelectorAll('#task-seg [data-t]').forEach((b) => b.addEventListener('click', () => { taskSeg = b.dataset.t; loadTasks(); }));
+$('#task-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  if (!f.worker.value) { msg('#task-msg', 'कारीगर चुनें। / Choose a worker.'); return; }
+  if (!f.title.value.trim()) { msg('#task-msg', 'काम लिखें। / Write the work.'); f.title.focus(); return; }
+  const { error } = await supabase.from('work_assignments').insert({ worker_id: f.worker.value, title: f.title.value.trim(), details: f.details.value.trim() || null, order_id: f.order.value || null, due_date: f.due.value || null });
+  if (error) { msg('#task-msg', friendly(error)); return; }
+  msg('#task-msg', `✅ ${workers.find((w) => w.id === f.worker.value)?.name || ''} को काम सौंप दिया — उनके ऐप में दिखेगा / Assigned`, true);
+  f.title.value = ''; f.details.value = ''; f.order.value = ''; taskSeg = 'new'; loadTasks();
+});
+
+// ---------- workers KPI ----------
+async function loadKpi() {
+  const mi = $('#kpi-month'); if (!mi.value) mi.value = monthISO();
+  const box = $('#kpi-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const { data, error } = await supabase.rpc('workers_kpi', { p_month: mi.value + '-01' });
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const s = data.settings; $('#kpi-start').value = s.start; $('#kpi-end').value = s.end; $('#kpi-grace').value = s.grace;
+  $('#kpi-hint').innerHTML = `समय पर = ${s.start} + ${s.grace} मिनट तक · स्कोर: हाज़िरी 40 + समय पर आना 35 + ओवरटाइम 15 + काम समय पर 10 <span class="en">On time = by ${s.start} + ${s.grace} min · Score: attendance 40 + punctuality 35 + overtime 15 + work on time 10</span>`;
+  const list = data.workers || [];
+  if (!list.length) { box.innerHTML = '<div class="empty">कोई कारीगर नहीं।<br><small>No workers.</small></div>'; return; }
+  box.innerHTML = list.map((w, i) => {
+    const pct = w.with_time ? Math.round((w.on_time / w.with_time) * 100) : null; const sc = Number(w.score);
+    const tag = i === 0 && sc >= 75 ? '⭐ इनाम के लायक · Reward this month' : sc >= 85 ? '👍 बहुत अच्छा · Excellent' : sc < 60 ? '⚠️ बात करें · Needs a talk' : '';
+    return `<div class="item kpi-card"><div class="item-top"><div><div class="item-name">${i < 3 ? `<span class="medal">${['🥇', '🥈', '🥉'][i]}</span> ` : ''}${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}${tag ? ' · <b>' + tag + '</b>' : ''}</div></div><div class="amt">${sc}<small>/100</small></div></div>
+      <div class="kbar"><i style="width:${Math.min(100, sc)}%"></i></div>
+      <div class="kpi-grid"><div>✅ दिन काम<small> Days worked</small><b>${w.worked}</b></div><div>⏰ समय पर<small> On time</small><b>${pct == null ? '—' : pct + '%'}</b></div><div>🐢 देर से<small> Late</small><b>${w.late}</b></div>
+        <div>🕘 औसत आना<small> Avg in</small><b>${w.avg_in || '—'}</b></div><div>🕕 औसत जाना<small> Avg out</small><b>${w.avg_out || '—'}</b></div><div>🏃 जल्दी गए<small> Left early</small><b>${w.early_leave}</b></div>
+        <div>❌ नहीं आए<small> Absent</small><b>${w.absent}</b></div><div>⏱ ओवरटाइम<small> OT hrs</small><b>${Number(w.ot)}</b></div><div>🔨 काम पूरे<small> Tasks</small><b>${w.tasks_done}${w.tasks_done ? ` (${w.tasks_on_time} समय पर)` : ''}</b></div></div></div>`;
+  }).join('');
+}
+$('#kpi-month').addEventListener('change', loadKpi);
+$('#kpi-save').addEventListener('click', async () => {
+  const st = $('#kpi-start').value, en = $('#kpi-end').value, g = Math.max(0, Math.min(60, Number($('#kpi-grace').value) || 0));
+  if (!st || !en) { toast('समय भरें'); return; }
+  const { error } = await supabase.from('site_settings').upsert([{ key: 'work_start_time', value: st }, { key: 'work_end_time', value: en }, { key: 'late_grace_min', value: g }], { onConflict: 'key' });
+  if (error) { toast(friendly(error)); return; } workSet = null; toast('समय सेव ✓'); loadKpi();
+});
+
+// ---------- work report: daily and monthly ----------
+let repSeg = 'day';
+async function loadReport() {
+  document.querySelectorAll('#rep-seg [data-r]').forEach((b) => b.classList.toggle('is-on', b.dataset.r === repSeg));
+  $('#rep-day-row').hidden = repSeg !== 'day'; $('#rep-month-row').hidden = repSeg !== 'month';
+  if (!$('#rep-day').value) { $('#rep-day').value = todayISO(); $('#rep-day').max = todayISO(); }
+  if (!$('#rep-month').value) $('#rep-month').value = monthISO();
+  const from = repSeg === 'day' ? $('#rep-day').value : $('#rep-month').value + '-01';
+  const to = repSeg === 'day' ? from : monthEnd($('#rep-month').value);
+  const out = $('#rep-out'); out.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const { data, error } = await supabase.rpc('work_report', { p_from: from, p_to: to });
+  if (error || !data?.ok) { out.innerHTML = `<div class="empty">${esc(error ? friendly(error) : data.message)}</div>`; return; }
+  const STEPN = (s) => STEP[s] ? `${STEP[s][1]} ${STEP[s][2]}` : s;
+  if (repSeg === 'day') {
+    const att = (data.attendance || [])[0];
+    out.innerHTML = `<div class="day-block"><h3>📅 ${hiDate(from)} · ${dayName(from)}</h3>
+      <p>👷 हाज़िर / Present: <b>${att ? att.present : 0}</b>${att && att.half ? ` · आधा दिन ${att.half}` : ''}</p>
+      <h3>🔨 पूरे हुए काम <small class="en">Work finished</small> (${data.tasks.length})</h3>
+      ${data.tasks.map((t) => `<p>✅ <b>${t.time}</b> · ${esc(t.worker || '—')} — ${esc(t.title)}${t.order_number ? ` · #${esc(t.order_number)}` : ''}${t.late ? ' <span class="late">देर / Late</span>' : ''}${t.note ? `<br><small>📝 ${esc(t.note)}</small>` : ''}</p>`).join('') || '<p class="hint">कोई काम पूरा नहीं दर्ज। / None recorded.</p>'}
+      <h3>📦 ऑर्डर आगे बढ़े <small class="en">Order steps</small> (${data.steps.length})</h3>
+      ${data.steps.map((s) => `<p>➡️ <b>${s.time}</b> · #${esc(s.order_number)} → ${STEPN(s.status)}</p>`).join('') || '<p class="hint">कुछ नहीं। / None.</p>'}</div>`;
+    return;
+  }
+  // month: per worker + per day
+  const per = {}; (data.workers || []).forEach((w) => { per[w.name] = { done: 0, late: 0 }; });
+  data.tasks.forEach((t) => { const k = t.worker || '—'; per[k] = per[k] || { done: 0, late: 0 }; per[k].done++; if (t.late) per[k].late++; });
+  const days = {}; for (let d = new Date(from + 'T00:00'); d <= new Date(to + 'T00:00'); d.setDate(d.getDate() + 1)) { const k = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; if (k > todayISO()) break; days[k] = { tasks: 0, steps: 0, present: 0 }; }
+  data.tasks.forEach((t) => { if (days[t.date]) days[t.date].tasks++; }); data.steps.forEach((s) => { if (days[s.date]) days[s.date].steps++; }); (data.attendance || []).forEach((a) => { if (days[a.date]) days[a.date].present = a.present + (a.half ? a.half / 2 : 0); });
+  out.innerHTML = `<div class="day-block"><h3>👷 कारीगर के हिसाब से <small class="en">By worker</small></h3><table class="rep-table"><thead><tr><th>कारीगर / Worker</th><th class="r">काम पूरे / Done</th><th class="r">देर से / Late</th></tr></thead><tbody>${Object.entries(per).sort((a, b) => b[1].done - a[1].done).map(([n, v]) => `<tr><td>${esc(n)}</td><td class="r"><b>${v.done}</b></td><td class="r">${v.late}</td></tr>`).join('')}</tbody></table>
+    <p class="hint">कुल काम पूरे / Total done: <b>${data.tasks.length}</b> · ऑर्डर के कदम / Order steps: <b>${data.steps.length}</b></p></div>
+    <div class="day-block"><h3>📅 रोज़ का हिसाब <small class="en">Day by day</small></h3><table class="rep-table"><thead><tr><th>दिन / Day</th><th class="r">हाज़िर</th><th class="r">काम</th><th class="r">ऑर्डर कदम</th></tr></thead><tbody>${Object.entries(days).reverse().map(([d, v]) => `<tr data-day="${d}" style="cursor:pointer"><td>${hiDate(d)} <small>${DAY_HI[new Date(d + 'T00:00').getDay()]}</small></td><td class="r">${v.present}</td><td class="r"><b>${v.tasks}</b></td><td class="r">${v.steps}</td></tr>`).join('')}</tbody></table><p class="hint">किसी दिन पर दबाएँ — उस दिन का पूरा काम दिखेगा। / Tap a day to see its details.</p></div>`;
+  out.querySelectorAll('[data-day]').forEach((r) => r.addEventListener('click', () => { repSeg = 'day'; $('#rep-day').value = r.dataset.day; loadReport(); }));
+}
+document.querySelectorAll('#rep-seg [data-r]').forEach((b) => b.addEventListener('click', () => { repSeg = b.dataset.r; loadReport(); }));
+$('#rep-day').addEventListener('change', loadReport); $('#rep-month').addEventListener('change', loadReport);
+
+// ---------- carpenter: my tasks ----------
+let mtSeg = 'new';
+async function loadMyTasks() {
+  document.querySelectorAll('#mt-seg [data-t]').forEach((b) => b.classList.toggle('is-on', b.dataset.t === mtSeg));
+  const box = $('#mt-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const { data, error } = await supabase.rpc('my_work');
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  if (!data.linked) { box.innerHTML = '<div class="empty">आपका खाता किसी कारीगर से जुड़ा नहीं है। मैनेजर से “कारीगर” में आपका ईमेल जुड़वाएँ।<br><small>Your login is not linked to a worker yet. Ask the manager to add your email in Workers.</small></div>'; return; }
+  const all = data.tasks || []; const n = all.filter((t) => t.status === 'new').length; $('#c-mtnew').textContent = n || ''; $('#c-mtnew').hidden = !n;
+  const rows = all.filter((t) => t.status === mtSeg);
+  box.innerHTML = rows.map((t) => { const late = t.due_date && t.status !== 'done' && t.due_date < todayISO(); return `<div class="item">
+    <div class="item-top"><div><div class="item-name">${esc(t.title)}</div><div class="item-sub">${t.order_number ? `🛒 #${esc(t.order_number)} · ${esc(t.customer || '')}` : ''}</div></div><span class="pill ${late ? 'warn' : ''}">${TSTAT[t.status][0]} ${TSTAT[t.status][1]}</span></div>
+    ${(t.items || []).length ? `<ul class="note">${t.items.map((i) => `<li><b>${esc(i.name)}</b> × ${i.qty}${i.size ? ` <span class="chip">📐 ${esc(i.size)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    ${t.details ? `<p class="note">📝 ${esc(t.details)}</p>` : ''}
+    <div class="item-sub">📅 मिला / Given ${dtt(t.assigned_at)}${t.due_date ? ` · ⏳ कब तक / Due <b>${hiDate(t.due_date)}</b>${late ? ' <span class="late">देर हो रही / Late</span>' : ''}` : ''}${t.started_at ? ` · ▶ ${dtt(t.started_at)}` : ''}${t.completed_at ? ` · ✅ ${dtt(t.completed_at)}` : ''}</div>
+    ${t.status === 'new' ? `<button type="button" class="btn btn-main btn-big" data-mt="${t.id}" data-s="in_progress">▶ काम शुरू किया<small>Start</small></button>` : ''}
+    ${t.status === 'in_progress' ? `<button type="button" class="btn btn-main btn-big" data-mt="${t.id}" data-s="done">✅ काम पूरा हुआ<small>Mark done</small></button>` : ''}</div>`; }).join('') || `<div class="empty">${mtSeg === 'new' ? '🎉 कोई नया काम नहीं।<br><small>No new work.</small>' : 'कुछ नहीं।<br><small>Nothing here.</small>'}</div>`;
+  box.querySelectorAll('[data-mt]').forEach((b) => b.addEventListener('click', async () => {
+    let note = null;
+    if (b.dataset.s === 'done') { note = prompt('काम के बारे में कुछ लिखना है? (ज़रूरी नहीं)\nAny note? (optional)', ''); if (note === null) return; }
+    const { data: r, error: e } = await supabase.rpc('work_update', { p_id: b.dataset.mt, p_status: b.dataset.s, p_note: note });
+    if (e || !r?.ok) { toast(e ? friendly(e) : r.message); return; }
+    toast(b.dataset.s === 'done' ? '✅ पूरा — मैनेजर को दिखेगा' : '▶ शुरू ✓'); mtSeg = b.dataset.s; loadMyTasks();
+  }));
+}
+document.querySelectorAll('#mt-seg [data-t]').forEach((b) => b.addEventListener('click', () => { mtSeg = b.dataset.t; loadMyTasks(); }));
+$('#mt-refresh').addEventListener('click', loadMyTasks);
+
+// ---------- carpenter: my earnings & attendance ----------
+async function loadMyEarn() {
+  const mi = $('#me-month'); if (!mi.value) mi.value = monthISO();
+  const out = $('#me-out'); out.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const { data, error } = await supabase.rpc('my_worker_summary', { p_month: mi.value + '-01' });
+  if (error) { out.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  if (!data.linked) { out.innerHTML = '<div class="empty">आपका खाता किसी कारीगर से जुड़ा नहीं है। मैनेजर से जुड़वाएँ।<br><small>Ask the manager to link your login in Workers.</small></div>'; return; }
+  const m = data.money; const due = Number(m.earned) - Number(m.advance) - Number(m.paid);
+  out.innerHTML = `<div class="card"><h2>👷 ${esc(data.name)} <small class="en">${rupee(data.daily_wage)} रोज़ / per day</small></h2>
+    <div class="kpi-grid"><div>✅ पूरे दिन<small> Full</small><b>${m.full}</b></div><div>🌗 आधे दिन<small> Half</small><b>${m.half}</b></div><div>🏖️ छुट्टी<small> Leave</small><b>${m.leave}</b></div>
+      <div>❌ नहीं आए<small> Absent</small><b>${m.absent}</b></div><div>⏱ ओवरटाइम<small> OT</small><b>${Number(m.ot)} घं</b></div><div>💰 कमाई<small> Earned</small><b>${rupee(m.earned)}</b></div>
+      <div>⏩ एडवांस<small> Advance</small><b>${rupee(m.advance)}</b></div><div>💵 मिला<small> Paid</small><b>${rupee(m.paid)}</b></div><div>${due >= 0 ? '📌 मिलना बाक़ी<small> To get</small>' : '➖ ज़्यादा मिला<small> Extra paid</small>'}<b>${rupee(Math.abs(due))}</b></div></div>
+    ${Number(m.bonus) ? `<p class="hint">🎁 बोनस / Bonus: ${rupee(m.bonus)}</p>` : ''}</div>
+    <h2>📅 हाज़िरी <small class="en">Attendance</small></h2>
+    <div class="list">${(data.days || []).map((d) => `<div class="item"><div class="item-top"><div><div class="item-name">${hiDate(d.date)} · ${dayName(d.date)}</div><div class="item-sub">${{ present: '✅ हाज़िर', half: '🌗 आधा दिन', absent: '❌ नहीं आए', paid_leave: '🏖️ छुट्टी' }[d.status] || d.status}${Number(d.ot) ? ` · ⏱ OT ${Number(d.ot)} घं` : ''}</div></div>
+      <div style="text-align:right">${d.in ? `🕘 ${d.in}` : ''}${d.out ? ` → 🕕 ${d.out}` : ''}<br>${d.in ? (d.late ? '<span class="late">देर से / Late</span>' : '<span class="ontime">समय पर / On time</span>') : ''}</div></div></div>`).join('') || '<div class="empty">इस महीने कोई हाज़िरी नहीं।<br><small>No attendance this month.</small></div>'}</div>
+    ${(m.payments || []).length ? `<h2>💵 मिले पैसे <small class="en">Money received</small></h2><div class="list">${m.payments.map((p) => `<div class="item"><div class="item-top"><div><div class="item-name">${KIND[p.kind] || p.kind}</div><div class="item-sub">📅 ${hiDate(p.date)} · ${MODE[p.mode] || p.mode}</div></div><div class="amt">${rupee(p.amount)}</div></div></div>`).join('')}</div>` : ''}`;
+}
+$('#me-month').addEventListener('change', loadMyEarn);

@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
 <header class="bar">
@@ -52,6 +52,7 @@
     <button type="button" data-go="orders" data-seg="enq" class="only-mgr"><span class="ic">📝</span><span><b>पूछताछ</b><small>Enquiries</small></span></button>
     <button type="button" data-go="att"  class="only-mgr"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
     <button type="button" data-go="cash" data-dir="in" class="only-mgr"><span class="ic">⬇️</span><span><b>पैसा आया</b><small>Money in</small></span></button>
+    <button type="button" data-go="order" class="only-mgr"><span class="ic">➕</span><span><b>नया बिल / ऑर्डर</b><small>New bill / order</small></span></button>
     <button type="button" data-go="bills" class="only-mgr"><span class="ic">🧾</span><span><b>बिल बनाएँ / भेजें</b><small>Bills</small></span></button>
     <button type="button" data-go="recv" class="only-mgr"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
     <button type="button" data-go="cash" data-dir="out" class="only-mgr"><span class="ic">⬆️</span><span><b>पैसा गया</b><small>Money out</small></span></button>
@@ -59,10 +60,15 @@
   <div class="side-group only-carp"><h3>वर्कशॉप <small>Workshop</small></h3>
     <button type="button" data-go="work"  class="only-carp"><span class="ic">🔨</span><span><b>बनने वाला सामान</b><small>Workshop orders</small></span></button>
     <button type="button" data-go="watt"  class="only-carp"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
+    <button type="button" data-go="mytasks" class="only-carp"><span class="ic">📋</span><span><b>मेरा काम</b><small>My work</small></span></button>
+    <button type="button" data-go="myearn" class="only-carp"><span class="ic">💰</span><span><b>मेरी कमाई और हाज़िरी</b><small>My earnings &amp; attendance</small></span></button>
     <button type="button" data-go="recv" class="only-carp"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
   </div>
   <div class="side-group only-mgr"><h3>कारीगर और हिसाब <small>Workers &amp; accounts</small></h3>
     <button type="button" data-go="wage"  class="only-mgr"><span class="ic">👷</span><span><b>मज़दूरी</b><small>Wages</small></span></button>
+    <button type="button" data-go="tasks" class="only-mgr"><span class="ic">📋</span><span><b>काम सौंपें</b><small>Assign work</small></span></button>
+    <button type="button" data-go="kpi" class="only-mgr"><span class="ic">🏆</span><span><b>कारीगर KPI</b><small>Workers KPI</small></span></button>
+    <button type="button" data-go="report" class="only-mgr"><span class="ic">📅</span><span><b>रोज़ का काम</b><small>Work report</small></span></button>
     <button type="button" data-go="month"  class="only-mgr"><span class="ic">📊</span><span><b>महीने का हिसाब</b><small>Monthly summary</small></span></button>
     <button type="button" data-go="workers"  class="only-mgr"><span class="ic">👥</span><span><b>कारीगर</b><small>Workers</small></span></button>
     <button type="button" data-go="export"  class="only-mgr"><span class="ic">📤</span><span><b>डाउनलोड / Google Sheet</b><small>Export data</small></span></button>
@@ -88,6 +94,7 @@
     <button type="button" data-tab="cash" class="only-mgr">💰<span>हिसाब</span><em>Cash</em></button>
     <button type="button" data-tab="orders" class="only-mgr">🛒<span>ऑर्डर</span><em>Orders</em><b class="dot" id="orders-dot" hidden></b></button>
     <button type="button" data-tab="work" class="only-carp">🔨<span>काम</span><em>Work</em></button>
+    <button type="button" data-tab="mytasks" class="only-carp">📋<span>मेरा काम</span><em>My work</em></button>
     <button type="button" data-tab="watt" class="only-carp">✅<span>हाज़िरी</span><em>Attendance</em></button>
     <button type="button" data-tab="recv" class="only-carp">💰<span>पैसे लें</span><em>Receive</em></button>
     <button type="button" data-tab="more">☰<span>और</span><em>More</em></button>
@@ -104,6 +111,7 @@
       <button type="button" data-go="att">✅<b>हाज़िरी लगाएँ</b><small>Attendance</small></button>
       <button type="button" data-go="cash" data-dir="in" class="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
       <button type="button" data-go="cash" data-dir="out" class="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
+      <button type="button" data-go="order" class="in">➕<b>नया बिल</b><small>New bill</small></button>
       <button type="button" data-go="recv" class="in">📲<b>QR से पैसे लें</b><small>Receive money</small></button>
       <button type="button" data-go="bills">🧾<b>बिल बनाएँ</b><small>Bills</small></button>
       <button type="button" data-go="orders">🛒<b>ऑर्डर देखें</b><small>Orders</small></button>
@@ -131,9 +139,105 @@
     <div id="work-list" class="list"></div>
   </section>
 
+
+  <!-- New / edit bill -->
+  <section class="panel" id="tab-order" hidden>
+    <div class="head"><h1 id="ord-title">➕ नया बिल / ऑर्डर <small class="en">New bill / order</small></h1></div>
+    <form class="card form" id="ord-form" novalidate>
+      <input type="hidden" name="id">
+      <label>📅 तारीख़ <small>Date</small><input name="date" type="date"></label>
+      <h2>🙋 ग्राहक <small class="en">Customer</small></h2>
+      <label>नाम <small>Name</small><input name="name" maxlength="120" autocomplete="off"></label>
+      <label>📱 मोबाइल <small>Mobile</small><input name="phone" inputmode="numeric" maxlength="10" autocomplete="off"></label>
+      <label>📧 ईमेल (बिल ईमेल पर जाएगा) <small>Email, optional — the bill is emailed</small><input name="email" type="email" inputmode="email" autocomplete="off"></label>
+      <label>🏠 पता (ज़रूरी नहीं) <small>Address, optional</small><input name="address" maxlength="300" autocomplete="off"></label>
+      <h2>🛋️ सामान <small class="en">Items bought</small></h2>
+      <div id="ord-items"></div>
+      <button type="button" class="btn btn-soft" id="ord-add">➕ और सामान<small>Add item</small></button>
+      <p class="ord-total">कुल / Total: <b id="ord-total">₹0</b></p>
+      <h2>💰 भुगतान <small class="en">Payment</small></h2>
+      <p class="hint" id="ord-paid-before"></p>
+      <label>अभी कितने मिले? <small>Paid now</small><input name="paid" class="amount" type="number" inputmode="numeric" min="0" step="1" placeholder="₹ 0"></label>
+      <div class="quick" id="ord-quick"></div>
+      <div class="toggle" id="ord-mode" role="group" aria-label="कैसे">
+        <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
+        <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
+        <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+      </div>
+      <label id="ord-ref-row" hidden>🔢 UTR / बैंक नंबर <small>Reference</small><input name="ref" maxlength="40" inputmode="numeric" autocomplete="off"></label>
+      <p class="ord-total">बाक़ी / Pending: <b id="ord-pending">₹0</b></p>
+      <label id="ord-status-row">📦 ऑर्डर कहाँ है? <small>Order stage</small>
+        <select name="status" class="recv-select"><option value="delivered">🏠 सामान दे दिया / Delivered</option><option value="confirmed">🤝 पक्का — बनना है / Confirmed</option><option value="manufacturing">🔨 बन रहा है / Making</option><option value="ready_for_delivery">📦 तैयार / Ready</option></select></label>
+      <label>📝 नोट <small>Note</small><input name="note" maxlength="300" autocomplete="off"></label>
+      <button class="btn btn-main btn-big" type="submit" id="ord-save">✔ सेव करें<small>Save</small></button>
+      <p class="msg" id="ord-msg" role="status"></p>
+      <div id="ord-done" hidden></div>
+    </form>
+  </section>
+
+  <!-- Assign work (manager) -->
+  <section class="panel" id="tab-tasks" hidden>
+    <div class="head"><h1>📋 काम सौंपें <small class="en">Assign work</small></h1></div>
+    <form class="card form" id="task-form" novalidate>
+      <label>👷 किसे? <small>Worker</small><select name="worker" class="recv-select"></select></label>
+      <label>🔨 क्या काम? <small>Work</small><input name="title" maxlength="160" placeholder="जैसे: 6x6 पलंग का ढाँचा बनाना" autocomplete="off"></label>
+      <label>🛒 किस ऑर्डर का? (ज़रूरी नहीं) <small>Order, optional</small><select name="order" class="recv-select"><option value="">— कोई नहीं / None —</option></select></label>
+      <label>📝 जानकारी <small>Details</small><input name="details" maxlength="1000" autocomplete="off"></label>
+      <label>📅 कब तक? <small>Due date</small><input name="due" type="date"></label>
+      <button class="btn btn-main btn-big" type="submit">✔ काम सौंपें<small>Assign</small></button>
+      <p class="msg" id="task-msg" role="status"></p>
+    </form>
+    <div class="toggle seg" id="task-seg" role="group">
+      <button type="button" data-t="new" class="is-on">🆕 नया<small>New</small></button>
+      <button type="button" data-t="in_progress">🔨 चल रहा<small>In progress</small></button>
+      <button type="button" data-t="done">✅ पूरा<small>Done</small></button>
+    </div>
+    <div id="task-list" class="list"></div>
+  </section>
+
+  <!-- Workers KPI -->
+  <section class="panel" id="tab-kpi" hidden>
+    <div class="head"><h1>🏆 कारीगर KPI <small class="en">Workers KPI</small></h1><label class="date">📅 महीना <small>Month</small> <input type="month" id="kpi-month"></label></div>
+    <p class="hint" id="kpi-hint"></p>
+    <details class="card more" id="kpi-settings"><summary>⚙️ काम का समय <small>Work timing</small></summary>
+      <div class="row"><label>शुरू <small>Start</small><input type="time" id="kpi-start"></label><label>छुट्टी <small>End</small><input type="time" id="kpi-end"></label><label>छूट (मिनट) <small>Grace min</small><input type="number" id="kpi-grace" min="0" max="60"></label></div>
+      <button type="button" class="btn btn-soft" id="kpi-save">💾 सेव<small>Save</small></button>
+    </details>
+    <div id="kpi-list" class="list"></div>
+  </section>
+
+  <!-- Work report -->
+  <section class="panel" id="tab-report" hidden>
+    <div class="head"><h1>📅 काम का रिकॉर्ड <small class="en">Work report</small></h1></div>
+    <div class="toggle seg" id="rep-seg" role="group">
+      <button type="button" data-r="day" class="is-on">📅 दिन<small>Day</small></button>
+      <button type="button" data-r="month">🗓️ महीना<small>Month</small></button>
+    </div>
+    <label class="date" id="rep-day-row">📅 दिन <small>Day</small> <input type="date" id="rep-day"></label>
+    <label class="date" id="rep-month-row" hidden>📅 महीना <small>Month</small> <input type="month" id="rep-month"></label>
+    <div id="rep-out"></div>
+  </section>
+
+  <!-- Carpenter: my tasks -->
+  <section class="panel" id="tab-mytasks" hidden>
+    <div class="head"><h1>📋 मेरा काम <small class="en">My work</small></h1><button type="button" class="btn btn-soft small" id="mt-refresh">🔄<small>Refresh</small></button></div>
+    <div class="toggle seg" id="mt-seg" role="group">
+      <button type="button" data-t="new" class="is-on">🆕 नया<small>New</small><b class="count" id="c-mtnew"></b></button>
+      <button type="button" data-t="in_progress">🔨 चल रहा<small>Pending</small></button>
+      <button type="button" data-t="done">✅ पूरा<small>Done</small></button>
+    </div>
+    <div id="mt-list" class="list"></div>
+  </section>
+
+  <!-- Carpenter: my earnings & attendance -->
+  <section class="panel" id="tab-myearn" hidden>
+    <div class="head"><h1>💰 मेरी कमाई और हाज़िरी <small class="en">My earnings &amp; attendance</small></h1><label class="date">📅 महीना <small>Month</small> <input type="month" id="me-month"></label></div>
+    <div id="me-out"></div>
+  </section>
+
   <!-- Bills (owner + manager) -->
   <section class="panel" id="tab-bills" hidden>
-    <div class="head"><h1>🧾 बिल <small class="en">Bills</small></h1><button type="button" class="btn btn-soft small" id="bills-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
+    <div class="head"><h1>🧾 बिल <small class="en">Bills</small></h1><button type="button" class="btn btn-main small" data-go="order">➕ नया बिल<small>New bill</small></button><button type="button" class="btn btn-soft small" id="bills-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
     <p class="hint">पूरा पैसा मिलने पर बिल अपने आप बनता है। यहाँ से बिल बना सकते हैं या दोबारा भेज सकते हैं — ग्राहक, मैनेजर और मालिक तीनों को PDF के साथ ईमेल जाता है। <span class="en">Bills are made automatically when fully paid. Make or re-send a bill here — the customer, managers and owner all get it by email with the PDF.</span></p>
     <div class="toggle seg" id="bills-seg" role="group" aria-label="बिल">
       <button type="button" data-b="todo" class="is-on">⏳ बनाने हैं<small>To make</small><b class="count" id="c-btodo"></b></button>
@@ -298,6 +402,10 @@
       <button type="button" data-go="wage" class="only-mgr">👷<b>मज़दूरी</b><small>Wages</small></button>
       <button type="button" data-go="month" class="only-mgr">📊<b>महीने का हिसाब</b><small>Monthly summary</small></button>
       <button type="button" data-go="workers" class="only-mgr">👥<b>कारीगर</b><small>Workers</small></button>
+      <button type="button" data-go="tasks" class="only-mgr">📋<b>काम सौंपें</b><small>Assign work</small></button>
+      <button type="button" data-go="kpi" class="only-mgr">🏆<b>कारीगर KPI</b><small>Workers KPI</small></button>
+      <button type="button" data-go="report" class="only-mgr">📅<b>रोज़ का काम</b><small>Work report</small></button>
+      <button type="button" data-go="myearn" class="only-carp">💰<b>मेरी कमाई</b><small>My earnings</small></button>
       <button type="button" data-go="export" class="only-mgr">📤<b>डाउनलोड / Google Sheet</b><small>Export all data</small></button>
       <button type="button" data-go="gst" class="only-owner">🧾<b>GST सेटिंग</b><small>GST number &amp; rates</small></button>
       <button type="button" data-go="history" class="only-owner">📜<b>बदलाव का रिकॉर्ड</b><small>Change history</small></button>
@@ -324,10 +432,10 @@
   <!-- Attendance -->
   <section class="panel" id="tab-att" hidden>
     <div class="head">
-      <h1>आज की हाज़िरी <small class="en">Today's attendance</small></h1>
+      <h1>हाज़िरी <small class="en">Attendance</small></h1><span class="today" id="att-day"></span>
       <label class="date">📅 तारीख़ <small>Date</small> <input type="date" id="att-date"></label>
     </div>
-    <p class="hint">👆 हर नाम के नीचे एक बटन दबाएँ — अपने आप सेव हो जाता है। <span class="en">Tap one button per person; it saves by itself.</span></p>
+    <p class="hint">👆 आते ही <b>⏱ आया</b>, जाते समय <b>⏱ गया</b> दबाएँ — समय अपने आप लिखा जाएगा (बदल भी सकते हैं)। <span class="en">Tap ⏱ In when a worker arrives and ⏱ Out when they leave; the time is saved (you can change it).</span></p>
     <div id="att-summary" class="chips"></div>
     <div id="att-list" class="list"></div>
     <button type="button" class="btn btn-soft" id="att-all-present">✅ बाक़ी सबको हाज़िर लगाएँ <small>Mark rest present</small></button>
@@ -396,7 +504,8 @@
         <label>📞 मोबाइल <small>Mobile, optional</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंक"></label>
       </div>
       <label class="check"><input type="checkbox" name="is_active" checked> ✅ अभी काम कर रहा है <small>Still working</small></label>
-      <div class="row-btns"><button class="btn btn-main" type="submit" id="worker-save">➕ कारीगर जोड़ें <small>Add worker</small></button><button class="btn btn-soft" type="button" id="worker-cancel" hidden>✖ रद्द <small>Cancel</small></button></div>
+      <div class="row-btns"><button class="btn btn-main" type="submit" id="worker-save">➕ कारीगर जोड़ें <small>Add worker</small></button><label>📲 ऐप लॉगिन ईमेल (ज़रूरी नहीं) <small>App login email — lets this worker see his own work &amp; earnings</small><input name="login_email" type="email" inputmode="email" autocomplete="off" placeholder="टीम लॉगिन वाला ईमेल"></label>
+      <button class="btn btn-soft" type="button" id="worker-cancel" hidden>✖ रद्द <small>Cancel</small></button></div>
       <p class="msg" id="worker-msg" role="status"></p>
     </form>
     <div id="worker-list" class="list"></div>
@@ -446,6 +555,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>
