@@ -100,8 +100,8 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const loaders = { custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
 const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
@@ -1291,6 +1291,43 @@ $('#ord-form').addEventListener('submit', async (e) => {
     toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`); ev.target.closest('button').outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓</span>`;
   });
   $('#ord-done').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+// ---------- customer contacts (admin + MD): the promotional database ----------
+let cuTimer = null;
+async function loadCusts() {
+  const { data, error } = await supabase.rpc('customer_database', { p_q: $('#cu-q').value.trim() || null, p_filter: 'all', p_limit: 150, p_offset: 0 });
+  if (error) { $('#cu-list').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const rows = data.rows || []; const st = data.stats || {};
+  $('#cu-count').textContent = `कुल ग्राहक ${st.all || 0} · मोबाइल वाले ${st.phone || 0} · ख़रीदार ${st.buyers || 0} — दिख रहे ${rows.length} / Total ${st.all || 0}`;
+  $('#cu-list').innerHTML = rows.length ? rows.map((r, i) => `<div class="item cu-item ${r.allow_promo ? '' : 'off'}"><div class="item-top"><div><div class="item-name">${esc(r.name || r.phone || r.email)}</div>
+      <div class="item-sub">${[r.phone && '📱 ' + esc(r.phone), r.city && '📍 ' + esc(r.city), r.email && '📧 ' + esc(r.email)].filter(Boolean).join(' · ')}</div>
+      <div class="item-sub">${r.orders ? `🛒 ${r.orders} ऑर्डर · ${rupee(r.spent)}` : r.enquiries ? `📝 पूछताछ${(r.interests || []).length ? ': ' + esc(r.interests.join(', ')) : ''}` : 'अभी ऑर्डर नहीं'}${(r.tags || []).map((t) => ` · 🏷️ ${esc(t)}`).join('')}${r.allow_promo ? '' : ' · 🚫 संपर्क न करें'}</div>
+      ${r.note ? `<div class="item-sub">📝 ${esc(r.note)}</div>` : ''}</div></div>
+      <div class="row-btns">${r.phone ? `<a class="btn btn-soft small" href="tel:${r.phone}">📞<small>कॉल</small></a><a class="btn btn-soft small" target="_blank" rel="noopener" href="https://wa.me/91${r.phone}">💬<small>WhatsApp</small></a>` : ''}<button type="button" class="btn btn-soft small" data-cuedit="${i}">✏️<small>बदलें</small></button><button type="button" class="btn btn-soft small" data-cupromo="${i}">${r.allow_promo ? '🚫<small>संपर्क न करें</small>' : '✅<small>ऑफ़र भेज सकते</small>'}</button></div></div>`).join('')
+    : '<div class="empty">अभी कोई ग्राहक नहीं। ऊपर से जोड़ें — ऑर्डर और पूछताछ वाले ग्राहक अपने आप जुड़ते हैं।<br><small>No customers yet.</small></div>';
+  $('#cu-list').querySelectorAll('[data-cupromo]').forEach((b) => b.addEventListener('click', async () => {
+    const r = rows[b.dataset.cupromo];
+    const { data: d, error: e } = await supabase.rpc('customer_contact_save', { p_phone: r.phone, p_email: r.email, p_name: r.name, p_city: null, p_address: null, p_tags: null, p_note: null, p_allow: !r.allow_promo });
+    if (e || !d?.ok) { toast(e ? friendly(e) : d.message); return; } toast('✓ बदल गया'); loadCusts();
+  }));
+  $('#cu-list').querySelectorAll('[data-cuedit]').forEach((b) => b.addEventListener('click', () => {
+    const r = rows[b.dataset.cuedit]; const f = $('#cu-form');
+    f.name.value = r.name || ''; f.phone.value = r.phone || ''; f.email.value = r.email || ''; f.city.value = r.city || ''; f.tags.value = (r.tags || []).join(', '); f.note.value = r.note || ''; f.allow.checked = r.allow_promo;
+    msg('#cu-msg', '✏️ बदलकर “सेव” दबाएँ / Edit and save'); f.scrollIntoView({ behavior: 'smooth' }); f.name.focus();
+  }));
+}
+$('#cu-q').addEventListener('input', () => { clearTimeout(cuTimer); cuTimer = setTimeout(loadCusts, 300); });
+$('#cu-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  const phone = f.phone.value.replace(/\D/g, '').slice(-10), email = f.email.value.trim();
+  if (!phone && !email) { msg('#cu-msg', 'मोबाइल या ईमेल लिखें। / Enter a mobile or email.'); f.phone.focus(); return; }
+  if (phone && !/^[6-9]\d{9}$/.test(phone)) { msg('#cu-msg', 'सही 10 अंकों का मोबाइल लिखें। / Enter a valid mobile.'); f.phone.focus(); return; }
+  const tags = f.tags.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 10);
+  const { data, error } = await supabase.rpc('customer_contact_save', { p_phone: phone || null, p_email: email || null, p_name: f.name.value.trim() || null, p_city: f.city.value.trim() || null, p_address: null, p_tags: tags, p_note: f.note.value.trim() || null, p_allow: f.allow.checked });
+  if (error || !data?.ok) { msg('#cu-msg', error ? friendly(error) : data.message); return; }
+  msg('#cu-msg', `✅ सेव हो गया — ${esc(f.name.value.trim() || phone || email)}`, true); toast('✅ ग्राहक सेव');
+  f.reset(); f.allow.checked = true; f.name.focus(); loadCusts();
 });
 
 // ---------- today's completed work: who did what + final outcome ----------

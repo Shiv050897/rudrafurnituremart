@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=14">
+<link rel="stylesheet" href="app.css?v=15">
 </head>
 <body>
 <header class="bar">
@@ -66,6 +66,7 @@
   </div>
   <div class="side-group only-mgr"><h3>कारीगर और हिसाब <small>Workers &amp; accounts</small></h3>
     <button type="button" data-go="wage"  class="only-mgr"><span class="ic">👷</span><span><b>मज़दूरी</b><small>Wages</small></span></button>
+    <button type="button" data-go="custs" class="only-mgr"><span class="ic">📇</span><span><b>ग्राहक डेटाबेस</b><small>Customer contacts</small></span></button>
     <button type="button" data-go="daywork" class="only-mgr"><span class="ic">🏁</span><span><b>आज का पूरा काम</b><small>Today's completed work</small></span></button>
     <button type="button" data-go="tasks" class="only-mgr"><span class="ic">📋</span><span><b>काम सौंपें</b><small>Assign work</small></span></button>
     <button type="button" data-go="kpi" class="only-mgr"><span class="ic">🏆</span><span><b>कारीगर KPI</b><small>Workers KPI</small></span></button>
@@ -205,6 +206,24 @@
       <p class="msg" id="ord-msg" role="status"></p>
       <div id="ord-done" hidden></div>
     </form>
+  </section>
+
+  <!-- Customer contacts (admin + MD): add to the promotional database -->
+  <section class="panel" id="tab-custs" hidden>
+    <div class="head"><h1>📇 ग्राहक डेटाबेस <small class="en">Customer contacts</small></h1></div>
+    <form class="card cq" id="cu-form" novalidate>
+      <p class="cq-lbl">➕ नया ग्राहक जोड़ें <small>Add a customer — mobile or email is needed</small></p>
+      <div class="cq-row2"><input name="name" maxlength="120" placeholder="👤 नाम / Name" autocomplete="off"><input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="📱 मोबाइल / Mobile" autocomplete="off"></div>
+      <div class="cq-row2"><input name="email" type="email" inputmode="email" placeholder="📧 ईमेल (ज़रूरी नहीं)" autocomplete="off"><input name="city" maxlength="80" placeholder="📍 गाँव / शहर" autocomplete="off" list="cu-cities"></div>
+      <div class="cq-row2"><input name="tags" maxlength="120" placeholder="🏷️ टैग: VIP, थोक" autocomplete="off"><input name="note" maxlength="300" placeholder="📝 नोट: सोफ़ा चाहिए" autocomplete="off"></div>
+      <label class="cu-ok"><input type="checkbox" name="allow" checked> ✅ ग्राहक ऑफ़र / प्रचार लेने को राज़ी है <small>Customer agrees to get offers</small></label>
+      <button class="btn btn-big cb-in" type="submit">✔ ग्राहक सेव करें<small>Save customer</small></button>
+      <p class="msg" id="cu-msg" role="status"></p>
+    </form>
+    <datalist id="cu-cities"><option value="जौनपुर"><option value="बदलापुर"><option value="शाहपुर"><option value="बटाऊबीर"><option value="Jaunpur"></datalist>
+    <input type="search" id="cu-q" placeholder="🔎 नाम, मोबाइल, शहर, टैग खोजें / Search" class="cu-search">
+    <p class="hint" id="cu-count"></p>
+    <div id="cu-list" class="list"></div>
   </section>
 
   <!-- Today's completed work: who did what + the day's outcome -->
@@ -493,6 +512,7 @@
       <button type="button" data-go="wage" class="only-mgr">👷<b>मज़दूरी</b><small>Wages</small></button>
       <button type="button" data-go="month" class="only-mgr">📊<b>महीने का हिसाब</b><small>Monthly summary</small></button>
       <button type="button" data-go="workers" class="only-mgr">👥<b>कारीगर</b><small>Workers</small></button>
+      <button type="button" data-go="custs" class="only-mgr">📇<b>ग्राहक डेटाबेस</b><small>Customer contacts</small></button>
       <button type="button" data-go="daywork" class="only-mgr">🏁<b>आज का पूरा काम</b><small>Completed work</small></button>
       <button type="button" data-go="tasks" class="only-mgr">📋<b>काम सौंपें</b><small>Assign work</small></button>
       <button type="button" data-go="kpi" class="only-mgr">🏆<b>कारीगर KPI</b><small>Workers KPI</small></button>
@@ -669,6 +689,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=25"></script>
+<script type="module" src="app.js?v=26"></script>
 </body>
 </html>

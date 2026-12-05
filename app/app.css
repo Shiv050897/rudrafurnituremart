@@ -422,3 +422,9 @@ body.role-carp .tabs{grid-template-columns:repeat(5,1fr)}
 .dw-rate button small{display:block;font-size:11px;font-weight:600;color:var(--muted)}
 .dw-rate button.is-on{border-color:var(--walnut);background:var(--walnut);color:#FFF4DF}.dw-rate button.is-on small{color:var(--gold-l)}
 #dw-outcome{width:100%;box-sizing:border-box;border:2px solid var(--line);border-radius:12px;padding:8px 10px;font:inherit;font-size:16px;margin-bottom:8px;background:#fff}
+
+/* customer contacts */
+.cu-ok{display:flex;align-items:center;gap:8px;margin:8px 0;font-weight:700;font-size:15px}.cu-ok input{width:22px;height:22px}.cu-ok small{color:var(--muted);font-weight:600;font-size:12px}
+.cu-search{width:100%;box-sizing:border-box;min-height:48px;border:2px solid var(--line);border-radius:12px;padding:6px 12px;font-size:16px;margin:4px 0 6px;background:#fff}
+.cu-item.off{opacity:.7;border-style:dashed}
+.cu-item .row-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
