@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=12">
+<link rel="stylesheet" href="app.css?v=13">
 </head>
 <body>
 <header class="bar">
@@ -104,23 +104,24 @@
 
   <!-- Home -->
   <section class="panel" id="tab-home">
-    <div class="head"><h1 id="hello">आज का काम <small class="en">Today</small></h1><span class="today" id="today-date"></span></div>
-    <div class="todo" id="todo"></div>
-    <h2>आज का पैसा <small class="en">Money today</small></h2>
-    <div class="totals" id="home-money"></div>
-    <h2>जल्दी करें <small class="en">Quick actions</small></h2>
-    <div class="big-tiles">
-      <button type="button" data-go="att">✅<b>हाज़िरी लगाएँ</b><small>Attendance</small></button>
-      <button type="button" data-go="cash" data-dir="in" class="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
-      <button type="button" data-go="cash" data-dir="out" class="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
-      <button type="button" data-go="order" class="in">➕<b>नया बिल</b><small>New bill</small></button>
-      <button type="button" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
-      <button type="button" data-go="recv" class="in">📲<b>QR से पैसे लें</b><small>Receive money</small></button>
-      <button type="button" data-go="bills">🧾<b>बिल बनाएँ</b><small>Bills</small></button>
-      <button type="button" data-go="orders">🛒<b>ऑर्डर देखें</b><small>Orders</small></button>
-      <button type="button" data-go="wage">👷<b>मज़दूरी दें</b><small>Pay wages</small></button>
-      <button type="button" data-go="month">📊<b>महीने का हिसाब</b><small>Month</small></button>
+    <div class="home-head"><h1 id="hello">आज का काम <small class="en">Today</small></h1><span class="today" id="today-date"></span></div>
+    <div class="qa" id="qa">
+      <button type="button" data-qa="in" data-go="cash" data-dir="in" class="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
+      <button type="button" data-qa="out" data-go="cash" data-dir="out" class="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
+      <button type="button" data-qa="bill" data-go="order" class="main">➕<b>नया बिल</b><small>New bill</small></button>
+      <button type="button" data-qa="att" data-go="att">✅<b>हाज़िरी</b><small>Attendance</small></button>
+      <button type="button" data-qa="recv" data-go="recv">📲<b>पैसे लें</b><small>Receive</small></button>
+      <button type="button" data-qa="verify" data-go="orders" data-seg="pay">💳<b>पैसे जाँचें</b><small>Verify</small><i class="qa-badge" id="qa-pay" hidden></i></button>
+      <button type="button" data-qa="orders" data-go="orders" data-seg="ord">🛒<b>ऑर्डर</b><small>Orders</small></button>
+      <button type="button" data-qa="remind" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
+      <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
+      <button type="button" data-qa="tasks" data-go="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
+      <button type="button" data-qa="wage" data-go="wage">👷<b>मज़दूरी</b><small>Wages</small></button>
+      <button type="button" data-qa="month" data-go="month">📊<b>महीना</b><small>Month</small></button>
     </div>
+    <div class="home-money" id="home-money"></div>
+    <h2 class="home-h">📌 ध्यान दें <small class="en">Needs attention</small></h2>
+    <div class="todo" id="todo"></div>
   </section>
 
   <!-- Orders -->
@@ -522,39 +523,32 @@
   <section class="panel" id="tab-cash" hidden>
     <div class="head"><h1>💰 रोज़ का हिसाब <small class="en">Daily cash book</small></h1></div>
     <div id="cash-today" class="cb-today"></div>
-    <form id="cash-form" class="form ob cb" novalidate>
-      <div class="card ob-step">
-        <h2><span class="ob-n">1</span> पैसा आया या गया? <small class="en">Money in or out?</small></h2>
-        <div class="cb-dir" role="group" aria-label="पैसा आया या गया">
-          <button type="button" data-dir="in" class="in is-on"><span>⬇️</span>पैसा आया<small>Money IN · मिला</small></button>
-          <button type="button" data-dir="out" class="out"><span>⬆️</span>पैसा गया<small>Money OUT · ख़र्च</small></button>
+    <form id="cash-form" class="card cq" novalidate>
+      <div class="cq-top">
+        <div class="cq-dir" role="group" aria-label="पैसा आया या गया">
+          <button type="button" data-dir="in" class="in is-on">⬇️ आया<small>In</small></button>
+          <button type="button" data-dir="out" class="out">⬆️ गया<small>Out</small></button>
         </div>
-        <label class="cash-date">📅 किस दिन? <small>Date</small><input name="entry_date" type="date"></label>
+        <input name="entry_date" type="date" aria-label="तारीख़ / Date" class="cq-date">
       </div>
-      <div class="card ob-step">
-        <h2><span class="ob-n">2</span> <span id="cb-cat-q">किस काम का पैसा आया?</span> <small class="en">What for?</small></h2>
-        <div class="tiles" id="cat-tiles" role="group" aria-label="किस काम का"></div>
-        <input type="hidden" name="category">
-      </div>
-      <div class="card ob-step">
-        <h2><span class="ob-n">3</span> कितने रुपये? <small class="en">How much?</small></h2>
-        <input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="₹ 0" aria-label="रक़म">
-        <p class="ob-q">कैसे? <small class="en">Paid how?</small></p>
-        <div class="toggle" id="cash-mode" role="group" aria-label="कैसे">
-          <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
-          <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
-          <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+      <p class="cq-lbl" id="cb-cat-q">किस काम का? <small>What for</small></p>
+      <div class="cq-cats" id="cat-tiles" role="group" aria-label="किस काम का"></div>
+      <input type="hidden" name="category">
+      <div class="cq-row">
+        <input name="amount" class="cq-amt" type="number" inputmode="numeric" min="1" step="1" placeholder="₹ रक़म" aria-label="रक़म / Amount" enterkeyhint="done">
+        <div class="cq-mode" id="cash-mode" role="group" aria-label="कैसे">
+          <button type="button" data-mode="cash" class="is-on">💵<small>नकद</small></button>
+          <button type="button" data-mode="upi">📱<small>UPI</small></button>
+          <button type="button" data-mode="bank">🏦<small>बैंक</small></button>
         </div>
       </div>
-      <div class="card ob-step">
-        <h2><span class="ob-n">4</span> नाम और नोट <small class="en">Optional</small></h2>
-        <label>👤 नाम <small>Person / shop</small><input name="party" maxlength="120" placeholder="जैसे: रमेश जी / शर्मा टिम्बर"></label>
-        <label>📝 नोट <small>Note</small><input name="note" maxlength="300" placeholder="जैसे: पलंग का एडवांस"></label>
+      <div class="cq-row2">
+        <input name="party" maxlength="120" placeholder="👤 किससे / किसको (ज़रूरी नहीं)" aria-label="नाम / Person" autocomplete="off" list="cq-parties">
+        <input name="note" maxlength="300" placeholder="📝 नोट (ज़रूरी नहीं)" aria-label="नोट / Note" autocomplete="off">
       </div>
-      <div class="ob-bar cb-bar">
-        <p class="cb-preview" id="cb-preview">👆 ऊपर भरें · Fill the steps above</p>
-        <button class="btn btn-main btn-big" type="submit" id="cb-save">✔ सेव करें<small>Save</small></button>
-      </div>
+      <datalist id="cq-parties"></datalist>
+      <p class="cb-preview" id="cb-preview"></p>
+      <button class="btn btn-big" type="submit" id="cb-save">✔ सेव करें<small>Save</small></button>
       <p class="msg" id="cash-msg" role="status"></p>
     </form>
     <div class="cb-month-head">
@@ -645,6 +639,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>

@@ -117,7 +117,7 @@ function showTab(name) {
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', (e) => {
-  e.preventDefault(); if (b.dataset.seg) ordSeg = b.dataset.seg; closeMenu(); showTab(b.dataset.go);
+  e.preventDefault(); if (b.dataset.qa) useAdd('qa', b.dataset.qa); if (b.dataset.seg) ordSeg = b.dataset.seg; closeMenu(); showTab(b.dataset.go);
   if (b.dataset.team) setTimeout(() => $('#team-card')?.scrollIntoView({ behavior: 'smooth' }), 150);
   if (b.dataset.dir) $(`#cash-form [data-dir="${b.dataset.dir}"]`)?.click();
 }));
@@ -127,6 +127,8 @@ const ACTIVE_ORDER = ['received', 'confirmed', 'design_approved', 'manufacturing
 async function loadHome() {
   const now = new Date(); const h = now.getHours();
   $('#hello').innerHTML = `${h < 12 ? 'सुप्रभात 🌅' : h < 17 ? 'नमस्ते 🙏' : 'शुभ संध्या 🌇'} <small class="en">Today's work</small>`;
+  const used = useGet('qa'); const qa = $('#qa');
+  [...qa.children].map((b, i) => [b, used[b.dataset.qa] || 0, i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).forEach(([b]) => qa.appendChild(b));
   $('#today-date').textContent = hiDate(todayISO());
   const day = todayISO();
   const [att, pay, enq, ord, cash] = await Promise.all([
@@ -154,7 +156,9 @@ async function loadHome() {
   const rows = cash.data || [];
   const tin = rows.filter((r) => r.direction === 'in').reduce((s, r) => s + Number(r.amount), 0);
   const tout = rows.filter((r) => r.direction === 'out').reduce((s, r) => s + Number(r.amount), 0);
-  $('#home-money').innerHTML = `<div class="tot in"><span>⬇️ आया · In</span><b>${rupee(tin)}</b></div><div class="tot out"><span>⬆️ गया · Out</span><b>${rupee(tout)}</b></div><div class="tot"><span>बचा · Left</span><b>${rupee(tin - tout)}</b></div>`;
+  $('#home-money').innerHTML = `<span class="lbl">💰 आज<small>Today</small></span><span class="in">⬇️ <b>${rupee(tin)}</b></span><span class="out">⬆️ <b>${rupee(tout)}</b></span><span>= <b>${rupee(tin - tout)}</b></span>`;
+  $('#home-money').onclick = () => showTab('cash');
+  const qb = $('#qa-pay'); qb.hidden = !pay.count; qb.textContent = pay.count || '';
   $('#orders-dot').hidden = !(pay.count || enq.count);
 }
 
@@ -618,16 +622,23 @@ $('#att-all-present').addEventListener('click', async () => {
 });
 
 // ---------- cash book ----------
+// How often each choice is used on this phone, so the most used ones come first.
+const useGet = (k) => { try { return JSON.parse(localStorage.getItem('rfm-use-' + k) || '{}'); } catch { return {}; } };
+const useAdd = (k, v) => { try { const m = useGet(k); m[v] = (m[v] || 0) + 1; localStorage.setItem('rfm-use-' + k, JSON.stringify(m)); } catch { /* storage off */ } };
 function fillCategories() {
   const f = $('#cash-form'); f.category.value = '';
-  $('#cat-tiles').innerHTML = CATS[attDir].map(([icon, hi, en]) => `<button type="button" class="tile" data-cat="${esc(hi)}"><span class="ic">${icon}</span>${esc(hi)}<small>${esc(en)}</small></button>`).join('');
-  $('#cat-tiles').querySelectorAll('.tile').forEach((t) => t.addEventListener('click', () => {
+  const used = useGet('cat-' + attDir);
+  const cats = CATS[attDir].map((c, i) => [c, used[c[1]] || 0, i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0]);
+  $('#cat-tiles').innerHTML = cats.map(([icon, hi, en]) => `<button type="button" class="cq-cat" data-cat="${esc(hi)}">${icon} ${esc(hi)}<small>${esc(en)}</small></button>`).join('');
+  $('#cat-tiles').querySelectorAll('.cq-cat').forEach((t) => t.addEventListener('click', () => {
     f.category.value = t.dataset.cat;
-    $('#cat-tiles').querySelectorAll('.tile').forEach((x) => x.classList.toggle('is-on', x === t));
-    cbPreview(); f.amount.focus();
+    $('#cat-tiles').querySelectorAll('.cq-cat').forEach((x) => x.classList.toggle('is-on', x === t));
+    cbPreview(); if (!f.amount.value) f.amount.focus();
   }));
-  $('#cb-cat-q').textContent = attDir === 'in' ? 'किस काम का पैसा आया?' : 'किस काम में पैसा गया?';
+  $('#cb-cat-q').innerHTML = attDir === 'in' ? 'किस काम का पैसा आया? <small>What for</small>' : 'किस काम में पैसा गया? <small>What for</small>';
   $('#cash-form').classList.toggle('is-out', attDir === 'out');
+  const parties = Object.entries(useGet('party')).sort((a, b) => b[1] - a[1]).slice(0, 30).map((x) => x[0]);
+  $('#cq-parties').innerHTML = parties.map((p) => `<option value="${esc(p)}">`).join('');
   cbPreview();
 }
 // One plain sentence of what will be saved, so the person can check before saving.
@@ -638,7 +649,7 @@ function cbPreview() {
   if (f.party.value.trim()) parts.push(`${inn ? 'से' : 'को'}: ${esc(f.party.value.trim())}`);
   $('#cb-preview').innerHTML = parts.join(' · ');
   const btn = $('#cb-save'); btn.className = `btn btn-big ${inn ? 'cb-in' : 'cb-out'}`;
-  btn.innerHTML = inn ? '✔ आया हुआ पैसा सेव करें<small>Save money in</small>' : '✔ गया हुआ पैसा सेव करें<small>Save money out</small>';
+  btn.innerHTML = inn ? '✔ आया — सेव करें<small>Save money in</small>' : '✔ गया — सेव करें<small>Save money out</small>';
 }
 async function loadCashToday() {
   const { data } = await supabase.from('shop_cashbook').select('direction,amount').eq('entry_date', todayISO());
@@ -774,9 +785,10 @@ function setupForms() {
     const { error } = await supabase.from('shop_cashbook').insert({ direction: attDir, category: cf.category.value, amount, mode: cashMode, entry_date: cf.entry_date.value || todayISO(), party: cf.party.value.trim() || null, note: cf.note.value.trim() || null });
     btn.disabled = false;
     if (error) { msg('#cash-msg', friendly(error)); return; }
-    msg('#cash-msg', `✅ सेव हो गया — ${attDir === 'in' ? 'आया' : 'गया'} ${rupee(amount)} · ${cf.category.value}`, true); toast('✅ सेव हो गया');
-    cf.amount.value = ''; cf.party.value = ''; cf.note.value = ''; fillCategories(); // date stays as chosen
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    msg('#cash-msg', `✅ सेव हो गया — ${attDir === 'in' ? 'आया' : 'गया'} ${rupee(amount)} · ${cf.category.value}. अगली एंट्री भरें 👇`, true); toast('✅ सेव हो गया');
+    useAdd('cat-' + attDir, cf.category.value); if (cf.party.value.trim()) useAdd('party', cf.party.value.trim());
+    cf.amount.value = ''; cf.party.value = ''; cf.note.value = ''; fillCategories(); // direction, mode and date stay for the next entry
+    cf.scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('#cash-month').value = cf.entry_date.value.slice(0, 7); loadCash();
   });
 
