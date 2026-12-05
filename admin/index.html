@@ -36,7 +36,8 @@
   <a href="../app/#gst" data-ext><span class="ic">🧾</span><span><b>GST सेटिंग</b><small>GST number &amp; rates</small></span></a>
   <a href="../app/#history" data-ext><span class="ic">📜</span><span><b>बदलाव का रिकॉर्ड</b><small>Change history</small></span></a>
   <a href="../app/#bin" data-ext><span class="ic">🗑️</span><span><b>रीसायकल बिन</b><small>Recycle bin</small></span></a>
-  <a href="../app/#more" data-ext><span class="ic">🔑</span><span><b>टीम लॉगिन</b><small>Team logins</small></span></a>
+  <a href="#sec-team"><span class="ic">🔑</span><span><b>टीम लॉगिन</b><small>Team logins</small></span></a>
+  <a href="#sec-accounts"><span class="ic">🙋</span><span><b>सारे खाते</b><small>All accounts</small></span></a>
   <h3>और <small>More</small></h3>
   <a href="../" data-ext><span class="ic">↗️</span><span><b>वेबसाइट देखें</b><small>View website</small></span></a>
   <button type="button" id="side-logout"><span class="ic">🚪</span><span><b>बाहर निकलें</b><small>Sign out</small></span></button>
@@ -89,6 +90,14 @@
       <section id="sec-reviews" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER VOICE</div><h2>⭐ ग्राहकों की राय <small class="en">Feedback & ratings</small></h2></div><div class="inquiry-controls"><button id="share-review-form" class="secondary-btn" type="button">राय वाला फ़ॉर्म शेयर करें <small class="en">Copy / share rating form</small></button><button id="add-review" class="primary-btn" type="button">राय जोड़ें <small class="en">Add customer rating</small></button><button id="refresh-reviews" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh feedback</small></button></div></div><div id="review-list" class="product-list"><p class="subtle">Loading customer feedback…</p></div></section>
       <section id="sec-feedback" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">TEAM OPERATIONS</div><h2>👷 कारीगरों की मासिक राय <small class="en">Monthly worker feedback</small></h2><p class="subtle">हर महीने नया लिंक बनाएँ और कारीगरों की राय देखें। <small class="en">Create a fresh survey link each month and review team responses.</small></p></div></div><form id="worker-month-form" class="settings-form"><label>महीना <small class="en">Month / survey title</small><input name="month_label" required placeholder="November 2026"></label><button class="primary-btn" type="submit">➕ इस महीने का लिंक बनाएँ <small class="en">Create monthly feedback link</small></button><p id="worker-month-message" class="message"></p></form><div id="worker-month-list" class="product-list">Loading monthly surveys…</div><div id="worker-response-list" class="product-list"></div></section>
       <section id="sec-payments" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">PAYMENT VERIFICATION</div><h2>💳 जाँच के लिए आए UPI भुगतान <small class="en">UPI payments awaiting verification</small></h2></div><button id="refresh-customer-payments" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh payments</small></button></div><div id="customer-payment-list" class="product-list">Loading payment submissions…</div></section><section id="sec-orders" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">SALES &amp; FULFILMENT</div><h2>🛒 ग्राहकों के ऑर्डर <small class="en">Customer orders</small></h2></div><button id="refresh-orders" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh orders</small></button></div><div id="order-list" class="product-list"><p class="subtle">Loading orders…</p></div></section>
+        <section id="sec-team" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">TEAM ACCESS · OWNER ONLY</div><h2>👥 टीम लॉगिन <small class="en">Team logins — create, password, remove</small></h2></div></div>
+          <p class="subtle">मैनेजर, सीनियर कारीगर या दूसरे मालिक का खाता यहाँ बनाएँ, पासवर्ड बदलें या हटाएँ। हटाया गया व्यक्ति तुरंत लॉग आउट हो जाता है।</p>
+          <div id="team-ui"></div>
+        </section>
+        <section id="sec-accounts" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">ALL ACCOUNTS · OWNER ONLY</div><h2>🙋 वेबसाइट के सारे खाते <small class="en">All website accounts — customers &amp; team</small></h2></div></div>
+          <p class="subtle">हर खाता यहाँ है: नाम/मोबाइल बदलें, पासवर्ड बदलें, खाता बंद/चालू करें या मिटाएँ। ग्राहक के ऑर्डर कभी नहीं मिटते।</p>
+          <div id="accounts-ui"></div>
+        </section>
     </section>
   </main>
   <footer>© <span id="year"></span> Rudra Furniture Mart</footer>
@@ -106,5 +115,19 @@ var links=[].slice.call(nav.querySelectorAll('a[href^="#"]'));
 var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(a){a.classList.toggle('is-on',a.getAttribute('href')==='#'+e.target.id)})}})},{rootMargin:'-20% 0px -70% 0px'});
 links.forEach(function(a){var t=document.querySelector(a.getAttribute('href'));if(t)io.observe(t)});
 })();
+</script>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
+import { mountTeam, mountAccounts } from '../shared/team-ui.js?v=2';
+const sb = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
+const dash = document.getElementById('dashboard'); let ui = null;
+async function check() {
+  if (dash.hidden) return;
+  const { data: { session } } = await sb.auth.getSession(); if (!session) return;
+  const { data: owner } = await sb.rpc('is_owner');
+  document.getElementById('sec-team').hidden = !owner; document.getElementById('sec-accounts').hidden = !owner;
+  if (owner && !ui) { ui = mountTeam(document.getElementById('team-ui'), sb, { myEmail: session.user.email }); mountAccounts(document.getElementById('accounts-ui'), sb, { myEmail: session.user.email }); }
+}
+new MutationObserver(check).observe(dash, { attributes: true, attributeFilter: ['hidden'] }); check();
 </script>
 </body></html>

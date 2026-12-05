@@ -86,13 +86,13 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst'];
+const loaders = { accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts'];
 const CARP_TABS = ['work', 'watt', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
-  if (!isOwner() && ['history', 'bin', 'gst'].includes(name)) name = 'more';
+  if (!isOwner() && ['history', 'bin', 'gst', 'accounts'].includes(name)) name = 'more';
   const tab = UNDER_MORE.includes(name) ? 'more' : name;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === tab));
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
@@ -324,34 +324,21 @@ $('#orders-refresh').addEventListener('click', loadOrders);
 window.addEventListener('hashchange', () => { if (!$('#app').hidden) showTab(location.hash.slice(1)); });
 
 // ---------- team logins (owner only) ----------
-let teamRole = 'staff';
+let teamUi = null;
 async function loadTeam() {
   if (myRole !== 'admin') return;
-  const box = $('#team-list');
-  const { data, error } = await supabase.rpc('team_list');
-  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
-  box.innerHTML = (data || []).map((m) => `<div class="item"><div class="item-top"><div>
-      <div class="item-name">${esc(m.email)}</div>
-      <div class="item-sub">${ROLE_NAME[m.role] || m.role} · ${m.status === 'active' ? '✅ चालू / Active' : '⏳ खाता बनना बाक़ी / Waiting for account'}</div></div>
-      ${m.email === myEmail ? '<span class="pill">आप / You</span>' : `<button type="button" class="btn btn-soft small" data-rm="${esc(m.email)}">🗑️ हटाएँ<small>Remove</small></button>`}</div></div>`).join('');
-  box.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm(`${b.dataset.rm} की पहुँच हटाएँ? / Remove access?`)) return;
-    const { error: e } = await supabase.rpc('team_remove', { p_email: b.dataset.rm });
-    if (e) { toast(/one owner/i.test(e.message) ? 'कम से कम एक मालिक ज़रूरी है।' : friendly(e)); return; }
-    toast('हटा दिया ✓'); loadTeam();
-  }));
+  if (teamUi) { teamUi.reload(); return; }
+  const { mountTeam } = await import('../shared/team-ui.js?v=2');
+  teamUi = mountTeam($('#team-ui'), supabase, { myEmail });
 }
-$('#team-role').querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () => { teamRole = b.dataset.role; $('#team-role').querySelectorAll('[data-role]').forEach((x) => x.classList.toggle('is-on', x === b)); }));
-$('#team-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const email = e.target.email.value.trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg('#team-msg', 'सही ईमेल लिखें। / Enter a valid email.'); e.target.email.focus(); return; }
-  if (teamRole === 'admin' && !confirm('इन्हें मालिक बनाएँ? मालिक सब कुछ बदल सकता है। / Make owner?')) return;
-  const { data, error } = await supabase.rpc('team_add', { p_email: email, p_role: teamRole });
-  if (error) { msg('#team-msg', friendly(error)); return; }
-  msg('#team-msg', data === 'active' ? `✅ ${email} अब ऐप खोल सकते हैं।` : `✅ जुड़ गया। अब Supabase में इस ईमेल को “Invite user” भेजें — ईमेल से पासवर्ड बनाते ही ऐप खुल जाएगा। / Now invite this email from Supabase.`, true);
-  e.target.email.value = ''; loadTeam();
-});
+
+let accountsUi = null;
+async function loadAccounts() {
+  if (myRole !== 'admin') return;
+  if (accountsUi) { accountsUi.reload(); return; }
+  const { mountAccounts } = await import('../shared/team-ui.js?v=2');
+  accountsUi = mountAccounts($('#accounts-ui'), supabase, { myEmail });
+}
 
 // ---------- export: downloads + live Google Sheet link ----------
 const DATASETS = [
