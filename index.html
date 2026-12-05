@@ -18,16 +18,24 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"FurnitureStore","name":"Rudra Furniture Mart","alternateName":"रुद्र फ़र्नीचर मार्ट","url":"https://rudrafurnituremart.com/","telephone":"+91-9451713626","email":"rudrafurnituremartsupport@gmail.com","foundingDate":"1999","description":"Furniture shop offering beds, sofas, dining furniture, wardrobes, doors and custom furniture.","address":{"@type":"PostalAddress","streetAddress":"Vishwakarmanagar, Bataubeer, Shahpur Badlapur","addressLocality":"Shahpur Badlapur","addressRegion":"Uttar Pradesh","postalCode":"222125","addressCountry":"IN"},"areaServed":["Jaunpur","Shahpur Badlapur","Uttar Pradesh"],"priceRange":"₹₹"}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=hindi1">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=hindi2">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर"></head>
 <body>
 
-  <!-- Top strip -->
+  <!-- Top utility strip -->
   <div class="strip">
     <div class="container strip__inner">
-      <span>🙏 1999 से आपकी सेवा में · मनचाहे साइज़ में फ़र्नीचर बनवाएँ <span class="en" lang="en">Serving you since 1999</span></span>
-      <span class="strip__links"><a class="strip-bill" href="#pay" data-quick-pay>💳 जल्दी भुगतान</a><a class="strip-bill" href="/order-bill.html">🧾 बिल डाउनलोड</a><a class="strip-phone" href="tel:+919451713626">📞 94517 13626 पर कॉल करें</a></span>
+      <span class="strip__heritage">1999 से आपकी सेवा में <span class="strip__dot" aria-hidden="true">·</span> शाहपुर बदलापुर, जौनपुर</span>
+      <span class="strip__links">
+        <a class="strip-bill" href="#pay" data-quick-pay>जल्दी भुगतान</a>
+        <span class="strip__dot" aria-hidden="true">·</span>
+        <a class="strip-bill" href="/order-bill.html#phone-search">ऑर्डर व बिल</a>
+        <span class="strip__dot nav-app" aria-hidden="true">·</span>
+        <a class="strip-bill nav-app" href="/get-app">ऐप डाउनलोड</a>
+        <span class="strip__dot" aria-hidden="true">·</span>
+        <a class="strip-phone" href="tel:+919451713626">94517 13626</a>
+      </span>
     </div>
   </div>
 
@@ -36,26 +44,28 @@
     <div class="container header__inner">
       <a href="#top" class="brand" aria-label="Rudra Furniture Mart — होम">
         <span class="brand__mark" aria-hidden="true">R</span>
-        <span class="brand__text">
-          <span class="brand__name">रुद्र</span>
-          <span class="brand__sub">फ़र्नीचर मार्ट<span lang="en"> · RUDRA FURNITURE MART</span></span>
-        </span>
+        <span class="brand__name">रुद्र फ़र्नीचर</span>
       </a>
-      <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-expanded="false" aria-controls="primary-navigation"><span class="mobile-menu-icon" aria-hidden="true">☰</span><span class="mobile-menu-label">मेनू</span></button>
+      <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-expanded="false" aria-controls="primary-navigation">
+        <span class="mobile-menu-icon" aria-hidden="true">☰</span>
+        <span class="mobile-menu-label">मेनू</span>
+      </button>
       <nav id="primary-navigation" aria-label="मुख्य मेनू" class="nav">
-        <a href="#products">फ़र्नीचर देखें <small lang="en">Products</small></a>
-        <a href="#collections">कमरे के अनुसार <small lang="en">By room</small></a>
-        <a href="#custom">ऑर्डर पर बनवाएँ <small lang="en">Custom</small></a>
-        <a href="#how">ऑर्डर कैसे करें <small lang="en">How to order</small></a>
-        <a href="#visit">दुकान का पता <small lang="en">Visit us</small></a>
-        <a href="#pay" class="nav-pay" data-quick-pay>💳 भुगतान करें <small lang="en">Quick pay</small></a>
-        <a href="/order-bill.html#phone-search">🧾 मेरा ऑर्डर / बिल <small lang="en">My order &amp; bill</small></a>
-        <a href="/get-app" class="nav-app">📲 ऐप डाउनलोड <small lang="en">Get the app</small></a>
+        <a href="#products">फ़र्नीचर</a>
+        <a href="#collections">कमरे के अनुसार</a>
+        <a href="#custom">ऑर्डर पर बनवाएँ</a>
+        <a href="#how">ऑर्डर प्रक्रिया</a>
+        <a href="#visit">संपर्क व पता</a>
+        <a href="#pay" class="nav-pay nav__mobile-only" data-quick-pay>जल्दी भुगतान</a>
+        <a href="/order-bill.html#phone-search" class="nav__mobile-only">मेरा ऑर्डर / बिल</a>
+        <a href="/get-app" class="nav-app nav__mobile-only">ऐप डाउनलोड</a>
       </nav>
       <div class="header-actions">
-        <a class="btn btn--call" href="tel:+919451713626">📞 कॉल करें</a>
-        <a class="btn btn--wa" href="https://wa.me/919451713626" target="_blank" rel="noopener" data-wa>💬 WhatsApp</a>
-        <button type="button" class="btn btn--outline cart-open" id="open-cart" hidden>Cart <span id="cart-count">0</span></button>
+        <button type="button" class="btn btn--header-cart cart-open" id="open-cart" hidden>कार्ट <span id="cart-count">0</span></button>
+        <a class="btn btn--header-cta" href="tel:+919451713626">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>कॉल करें</span>
+        </a>
       </div>
     </div>
   </header>
