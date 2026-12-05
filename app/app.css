@@ -223,3 +223,12 @@ body.signed-in .menu-btn{display:flex}
   body.signed-in .tabs{display:none}
   body.signed-in .bar{padding-left:20px}
 }
+
+/* receive money */
+body.role-carp .tabs{grid-template-columns:repeat(4,1fr)}
+.recv-qr{display:grid;place-items:center;padding:14px;background:#fff;border:2px dashed var(--gold);border-radius:18px;margin:10px 0}
+.recv-qr img{width:min(260px,70vw);height:auto;aspect-ratio:1;object-fit:contain}
+.recv-qr.big img{width:min(300px,78vw)}
+.recv-upi{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:18px}.recv-upi span{color:var(--muted);font-size:14px}
+.recv-amount{text-align:center;font-size:32px;font-weight:800;margin:4px 0;color:var(--walnut)}
+.recv-select{width:100%;min-height:54px;font-size:17px;border-radius:12px;border:1px solid var(--line);padding:8px;background:#fff;margin-top:4px}

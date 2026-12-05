@@ -86,9 +86,9 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const loaders = { recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
 const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts'];
-const CARP_TABS = ['work', 'watt', 'more'];
+const CARP_TABS = ['work', 'watt', 'recv', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
@@ -872,3 +872,92 @@ async function fillGst(onlyEmpty) {
 }
 $('#gst-fill-empty').addEventListener('click', () => fillGst(true));
 $('#gst-fill-all').addEventListener('click', () => fillGst(false));
+
+
+// ---------- receive money: shop QR / UPI ID, QR with amount, record the payment ----------
+let recvSet = null, recvOrders = [], recvMode2 = 'upi';
+const canVerify = () => myRole === 'admin' || myRole === 'staff';
+const upiLink = (amt, note) => `upi://pay?pa=${encodeURIComponent(recvSet.upi_id)}&pn=${encodeURIComponent(recvSet.upi_name || 'Rudra Furniture Mart')}${amt ? `&am=${Number(amt).toFixed(2)}` : ''}&cu=INR${note ? `&tn=${encodeURIComponent(note)}` : ''}`;
+const qrImg = (data, px = 300) => `https://api.qrserver.com/v1/create-qr-code/?size=${px}x${px}&margin=10&data=${encodeURIComponent(data)}`;
+async function loadRecv() {
+  if (!recvSet) {
+    const { data } = await supabase.rpc('get_public_payment_settings');
+    recvSet = data || {};
+    $('#recv-upi-id').textContent = recvSet.upi_id || '—';
+    $('#recv-upi-name').textContent = recvSet.upi_name ? `नाम / Name: ${recvSet.upi_name}` : '';
+    const qr = $('#recv-shop-qr');
+    qr.onerror = () => { if (recvSet.upi_id) qr.src = qrImg(upiLink()); };
+    qr.src = recvSet.upi_qr_url ? (recvSet.upi_qr_url.startsWith('http') ? recvSet.upi_qr_url : '..' + recvSet.upi_qr_url) : qrImg(upiLink());
+  }
+  $('#recv-who').innerHTML = canVerify()
+    ? 'दर्ज करते ही पैसा पक्का (वेरिफ़ाई) होगा, हिसाब में जुड़ेगा और पूरा पैसा मिलने पर बिल बन जाएगा। <span class="en">Saving verifies the payment, adds it to the cash book and makes the bill when fully paid.</span>'
+    : 'दर्ज करने पर मालिक/मैनेजर को ईमेल जाएगा। वे पैसे जाँचकर पक्का करेंगे। <span class="en">The owner/manager get an email and will verify it.</span>';
+  const sel = $('#recv-order');
+  const { data, error } = await supabase.rpc('receive_orders');
+  if (error) { sel.innerHTML = `<option value="">${esc(friendly(error))}</option>`; return; }
+  recvOrders = data || [];
+  sel.innerHTML = `<option value="">— ऑर्डर चुनें / Choose order (${recvOrders.length}) —</option>` + recvOrders.map((o) => `<option value="${o.id}">#${esc(o.order_number)} · ${esc(o.customer)} · बाक़ी ${rupee(o.balance)}</option>`).join('')
+    + (canVerify() ? '<option value="none">बिना ऑर्डर — सीधी बिक्री / No order (direct sale)</option>' : '');
+  recvPick();
+}
+function recvPick() {
+  const id = $('#recv-order').value; const o = recvOrders.find((x) => x.id === id);
+  $('#recv-amt-box').hidden = true;
+  if (o) {
+    $('#recv-bal').innerHTML = `कुल / Total ${rupee(o.total)} · मिला / Paid ${rupee(o.paid)}${Number(o.waiting) ? ` · जाँच में / Waiting ${rupee(o.waiting)}` : ''} · <b>बाक़ी / Balance ${rupee(o.balance)}</b>`;
+    $('#recv-amt').value = Math.round(o.balance);
+    const b = Math.round(o.balance);
+    $('#recv-quick').innerHTML = [b, Math.round(b / 2), 1000, 5000].filter((v, i, a) => v > 0 && v <= b && a.indexOf(v) === i).map((v) => `<button type="button" data-q="${v}">${v === b ? 'पूरा ' : ''}${rupee(v)}</button>`).join('');
+  } else {
+    $('#recv-bal').textContent = id === 'none' ? 'हिसाब में “बिक्री” के रूप में जुड़ेगा। / Added to the cash book as a sale.' : '';
+    $('#recv-quick').innerHTML = QUICK.map((v) => `<button type="button" data-q="${v}">${rupee(v)}</button>`).join('');
+  }
+  $('#recv-quick').querySelectorAll('[data-q]').forEach((q) => q.addEventListener('click', () => { $('#recv-amt').value = q.dataset.q; $('#recv-amt-box').hidden = true; }));
+}
+$('#recv-order').addEventListener('change', recvPick);
+$('#recv-amt').addEventListener('input', () => { $('#recv-amt-box').hidden = true; });
+$('#recv-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(recvSet?.upi_id || ''); toast('UPI ID कॉपी हो गई ✓'); } catch { prompt('UPI ID', recvSet?.upi_id || ''); } });
+$('#recv-make').addEventListener('click', () => {
+  const amt = Number($('#recv-amt').value);
+  if (!recvSet?.upi_id) { toast('UPI ID सेट नहीं है — एडमिन सेटिंग में डालें'); return; }
+  if (!(amt > 0)) { toast('पहले रक़म लिखें'); $('#recv-amt').focus(); return; }
+  const o = recvOrders.find((x) => x.id === $('#recv-order').value);
+  if (o && amt > Number(o.balance) + 0.01) { toast(`बाक़ी से ज़्यादा — बाक़ी ${rupee(o.balance)}`); return; }
+  $('#recv-amt-qr').src = qrImg(upiLink(amt, o ? `Order ${o.order_number}` : 'Rudra Furniture Mart'), 320);
+  $('#recv-amt-show').textContent = rupee(amt);
+  $('#recv-amt-box').hidden = false;
+  $('#recv-amt-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+$('#recv-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+  recvMode2 = b.dataset.mode; $('#recv-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x === b));
+  $('#recv-utr-row').hidden = recvMode2 === 'cash';
+}));
+$('#recv-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = $('#recv-order').value, amt = Number($('#recv-amt').value), utr = $('#recv-utr').value.trim();
+  if (!id) { msg('#recv-msg', 'पहले ऑर्डर चुनें। / Choose the order first.'); $('#recv-order').focus(); return; }
+  if (!(amt > 0)) { msg('#recv-msg', 'रक़म लिखें। / Enter the amount.'); $('#recv-amt').focus(); return; }
+  if (recvMode2 === 'upi' && !/^[A-Za-z0-9]{6,40}$/.test(utr)) { msg('#recv-msg', 'UPI का UTR नंबर लिखें (ग्राहक के फ़ोन में दिखेगा)। / Enter the UTR.'); $('#recv-utr').focus(); return; }
+  if (!confirm(`${rupee(amt)} (${MODE[recvMode2]}) सच में मिल गए?\nDid you really receive the money?`)) return;
+  const btn = $('#recv-save'); btn.disabled = true;
+  let res;
+  if (id === 'none') {
+    res = await supabase.from('shop_cashbook').insert({ entry_date: todayISO(), direction: 'in', category: 'बिक्री (सामान बिका)', amount: amt, mode: recvMode2, note: utr ? 'UTR ' + utr : null });
+    res = res.error ? { error: res.error } : { data: { ok: true, payment_status: 'cash' } };
+  } else if (canVerify()) {
+    res = await supabase.rpc('record_payment', { p_order_id: id, p_amount: amt, p_mode: recvMode2, p_ref: utr || null });
+  } else {
+    res = await supabase.rpc('staff_payment_submit', { p_order: id, p_amount: amt, p_mode: recvMode2, p_ref: utr || null });
+  }
+  btn.disabled = false;
+  if (res.error) { msg('#recv-msg', friendly(res.error)); return; }
+  const d = res.data;
+  if (!d?.ok) { msg('#recv-msg', /balance/i.test(d?.message || '') ? `बाक़ी से ज़्यादा — बाक़ी ${rupee(d.balance)} / More than balance` : (d?.message || 'सेव नहीं हुआ')); return; }
+  msg('#recv-msg', d.status === 'pending' ? '✅ भेज दिया — मालिक/मैनेजर जाँचकर पक्का करेंगे। / Sent for verification.'
+    : id === 'none' ? '✅ हिसाब में जुड़ गया। / Added to the cash book.'
+    : d.payment_status === 'paid' ? '✅ पूरा भुगतान — बिल बन गया, रसीद ईमेल हो रही है। / Fully paid, bill made.'
+    : `✅ दर्ज हो गया — बाक़ी ${rupee(d.balance)} / Recorded`, true);
+  toast('पैसे दर्ज ✓');
+  $('#recv-utr').value = ''; $('#recv-amt-box').hidden = true;
+  loadRecv();
+});

@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 </head>
 <body>
 <header class="bar">
@@ -52,11 +52,13 @@
     <button type="button" data-go="orders" data-seg="enq" class="only-mgr"><span class="ic">📝</span><span><b>पूछताछ</b><small>Enquiries</small></span></button>
     <button type="button" data-go="att"  class="only-mgr"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
     <button type="button" data-go="cash" data-dir="in" class="only-mgr"><span class="ic">⬇️</span><span><b>पैसा आया</b><small>Money in</small></span></button>
+    <button type="button" data-go="recv" class="only-mgr"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
     <button type="button" data-go="cash" data-dir="out" class="only-mgr"><span class="ic">⬆️</span><span><b>पैसा गया</b><small>Money out</small></span></button>
   </div>
   <div class="side-group only-carp"><h3>वर्कशॉप <small>Workshop</small></h3>
     <button type="button" data-go="work"  class="only-carp"><span class="ic">🔨</span><span><b>बनने वाला सामान</b><small>Workshop orders</small></span></button>
     <button type="button" data-go="watt"  class="only-carp"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
+    <button type="button" data-go="recv" class="only-carp"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
   </div>
   <div class="side-group only-mgr"><h3>कारीगर और हिसाब <small>Workers &amp; accounts</small></h3>
     <button type="button" data-go="wage"  class="only-mgr"><span class="ic">👷</span><span><b>मज़दूरी</b><small>Wages</small></span></button>
@@ -86,6 +88,7 @@
     <button type="button" data-tab="orders" class="only-mgr">🛒<span>ऑर्डर</span><em>Orders</em><b class="dot" id="orders-dot" hidden></b></button>
     <button type="button" data-tab="work" class="only-carp">🔨<span>काम</span><em>Work</em></button>
     <button type="button" data-tab="watt" class="only-carp">✅<span>हाज़िरी</span><em>Attendance</em></button>
+    <button type="button" data-tab="recv" class="only-carp">💰<span>पैसे लें</span><em>Receive</em></button>
     <button type="button" data-tab="more">☰<span>और</span><em>More</em></button>
   </nav>
 
@@ -100,6 +103,7 @@
       <button type="button" data-go="att">✅<b>हाज़िरी लगाएँ</b><small>Attendance</small></button>
       <button type="button" data-go="cash" data-dir="in" class="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
       <button type="button" data-go="cash" data-dir="out" class="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
+      <button type="button" data-go="recv" class="in">📲<b>QR से पैसे लें</b><small>Receive money</small></button>
       <button type="button" data-go="orders">🛒<b>ऑर्डर देखें</b><small>Orders</small></button>
       <button type="button" data-go="wage">👷<b>मज़दूरी दें</b><small>Pay wages</small></button>
       <button type="button" data-go="month">📊<b>महीने का हिसाब</b><small>Month</small></button>
@@ -123,6 +127,44 @@
     <div class="head"><h1>🔨 वर्कशॉप का काम <small class="en">Workshop orders</small></h1><button type="button" class="btn btn-soft small" id="work-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
     <p class="hint">जो सामान बन रहा है, उसका काम आगे बढ़ते ही बटन दबाएँ। मालिक और मैनेजर को तुरंत दिख जाएगा। <span class="en">Tap a step as the work moves forward. The owner and manager see it at once.</span></p>
     <div id="work-list" class="list"></div>
+  </section>
+
+  <!-- Receive money: shop QR / UPI, amount QR, record the payment -->
+  <section class="panel" id="tab-recv" hidden>
+    <div class="head"><h1>📲 पैसे लें <small class="en">Receive money</small></h1></div>
+    <div class="card recv-shop">
+      <h2>1️⃣ दुकान का QR / UPI <small class="en">Shop QR &amp; UPI ID</small></h2>
+      <p class="hint">ग्राहक को यह QR दिखाएँ — वह PhonePe / Google Pay / Paytm से स्कैन करके पैसे भेजेगा। <span class="en">Show this QR; the customer scans it with any UPI app.</span></p>
+      <div class="recv-qr"><img id="recv-shop-qr" alt="दुकान का UPI QR / Shop UPI QR" width="260" height="260"></div>
+      <div class="recv-upi"><span>UPI ID</span><b id="recv-upi-id" class="mono">—</b><button type="button" class="btn btn-soft small" id="recv-copy">📋 कॉपी<small>Copy</small></button></div>
+      <p class="hint" id="recv-upi-name"></p>
+    </div>
+    <div class="card form">
+      <h2>2️⃣ रक़म वाला QR <small class="en">QR with the amount filled in</small></h2>
+      <label>🛒 किस ऑर्डर का पैसा? <small>Which order?</small>
+        <select id="recv-order" class="recv-select"><option value="">लोड हो रहा है… / Loading…</option></select></label>
+      <p class="hint" id="recv-bal"></p>
+      <label>💰 कितने रुपये? <small>Amount</small><input id="recv-amt" class="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="₹"></label>
+      <div class="quick" id="recv-quick"></div>
+      <button type="button" class="btn btn-main btn-big" id="recv-make">🔳 QR बनाएँ<small>Make QR</small></button>
+      <div id="recv-amt-box" hidden>
+        <div class="recv-qr big"><img id="recv-amt-qr" alt="रक़म वाला QR / Amount QR" width="280" height="280"></div>
+        <p class="recv-amount" id="recv-amt-show"></p>
+        <p class="hint">ग्राहक स्कैन करेगा तो रक़म अपने आप भरी आएगी। पैसे आने पर उसके फ़ोन में UTR (12 अंक) दिखेगा — नीचे लिखें। <span class="en">The amount fills in by itself. After paying, note the 12-digit UTR from the customer's phone and enter it below.</span></p>
+      </div>
+    </div>
+    <form class="card form" id="recv-form" novalidate>
+      <h2>3️⃣ पैसे मिलने के बाद दर्ज करें <small class="en">After the money arrives, record it</small></h2>
+      <div class="toggle" id="recv-mode" role="group" aria-label="कैसे मिला">
+        <button type="button" data-mode="upi" class="is-on">📱 UPI<small>UPI / QR</small></button>
+        <button type="button" data-mode="cash">💵 नकद<small>Cash</small></button>
+        <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+      </div>
+      <label id="recv-utr-row">🔢 UTR / UPI नंबर <small>UTR number (12 digits)</small><input id="recv-utr" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="जैसे 612345678901"></label>
+      <p class="hint" id="recv-who"></p>
+      <button class="btn btn-main btn-big" type="submit" id="recv-save">✔ दर्ज करें<small>Record payment</small></button>
+      <p class="msg" id="recv-msg" role="status"></p>
+    </form>
   </section>
 
   <!-- Workshop attendance (senior carpenter) -->
@@ -389,6 +431,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
