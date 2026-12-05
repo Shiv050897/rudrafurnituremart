@@ -216,3 +216,33 @@ body[data-page] #dashboard .inquiry-panel{margin-top:22px}
 .att-table td.bad{color:#C2410C;font-weight:800}
 .score{padding:2px 8px;border-radius:999px}.score.hi{background:#DCFCE7;color:#15803D}.score.mid{background:#FEF3C7;color:#B45309}.score.lo{background:#FEE2E2;color:#B91C1C}
 @media(max-width:640px){.att-card{grid-template-columns:1fr}.att-bar .primary-btn{margin-left:0;width:100%}.att-times input{width:110px}}
+
+/* customers database */
+.cu-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0 0 12px}
+.cu-stats div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.cu-stats span{font-size:20px}.cu-stats b{display:block;font-size:22px}.cu-stats small{color:var(--muted);font-size:12px}
+.cu-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.cu-chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-weight:700;font-size:13px;cursor:pointer;color:var(--ink)}
+.cu-chips button.on{background:var(--green);border-color:var(--green);color:#fff}
+.cu-bulk{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.cu-add{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#FAF8F3;margin:0 0 12px}
+.cu-add input{min-height:42px;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.cu-add .primary-btn{grid-column:1/-1}
+.cu-wa{padding:12px;border:1px solid var(--line);border-radius:14px;background:#F0FDF4;margin:0 0 12px}
+.cu-wa label{display:block;font-weight:700}.cu-wa textarea{display:block;width:100%;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit}
+.cu-wa-list{display:grid;gap:6px;max-height:420px;overflow:auto}
+.cu-wa-list div{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.cu-wa-list div.sent{background:#DCFCE7;border-color:#86EFAC}.cu-wa-list div.sent .primary-btn{opacity:.6}
+.cu-list{display:grid;gap:8px}
+.cu-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.cu-card.off{opacity:.7;border-style:dashed}
+.cu-top{display:flex;justify-content:space-between;gap:10px}.cu-top b{font-size:16px}
+.cu-sub{color:var(--muted);font-size:13px;margin-top:2px}
+.cu-money{text-align:right}.cu-money b{display:block;font-size:17px;color:#15803D}.cu-money small{color:var(--muted)}
+.cu-off{font-size:12px;font-weight:700;color:#B91C1C;background:#FEE2E2;border-radius:999px;padding:2px 8px}
+.cu-meta{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 0;align-items:center}
+.cu-src,.cu-tag{font-size:12px;border-radius:999px;padding:2px 8px;background:#F1EEE7}.cu-tag{background:#FEF3C7;color:#92400E;font-weight:700}
+.cu-date{font-size:12px;color:var(--muted);margin-left:auto}
+.cu-note{margin:6px 0 0;font-size:13px;color:var(--ink)}
+.cu-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cu-actions .secondary-btn{padding:6px 12px;font-size:13px;min-height:36px;text-decoration:none}
+@media(max-width:900px){.cu-stats{grid-template-columns:repeat(3,1fr)}.cu-add{grid-template-columns:1fr}}
