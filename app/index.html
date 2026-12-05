@@ -139,7 +139,7 @@
   <!-- Workshop (senior carpenter) -->
   <section class="panel" id="tab-work" hidden>
     <div class="head"><h1>🔨 वर्कशॉप का काम <small class="en">Workshop orders</small></h1><button type="button" class="btn btn-soft small" id="work-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
-    <p class="hint">जो सामान बन रहा है, उसका काम आगे बढ़ते ही बटन दबाएँ। मालिक और मैनेजर को तुरंत दिख जाएगा। <span class="en">Tap a step as the work moves forward. The owner and manager see it at once.</span></p>
+    <p class="hint">जो सामान बन रहा है, उसका काम आगे बढ़ते ही बटन दबाएँ। कंपनी को तुरंत दिख जाएगा। <span class="en">Tap a step as the work moves forward. The company sees it at once.</span></p>
     <div id="work-list" class="list"></div>
   </section>
 
@@ -205,7 +205,7 @@
     </form>
   </section>
 
-  <!-- Assign work (manager) -->
+  <!-- Assign work (company staff) -->
   <section class="panel" id="tab-tasks" hidden>
     <div class="head"><h1>📋 काम सौंपें <small class="en">Assign work</small></h1></div>
     <form class="card form" id="task-form" novalidate>
@@ -295,10 +295,10 @@
     <div id="rem-list" class="list"></div>
   </section>
 
-  <!-- Bills (owner + manager) -->
+  <!-- Bills (owner + company staff) -->
   <section class="panel" id="tab-bills" hidden>
     <div class="head"><h1>🧾 बिल <small class="en">Bills</small></h1><button type="button" class="btn btn-main small" data-go="order">➕ नया बिल<small>New bill</small></button><button type="button" class="btn btn-soft small" id="bills-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
-    <p class="hint">पूरा पैसा मिलने पर बिल अपने आप बनता है। यहाँ से बिल बना सकते हैं या दोबारा भेज सकते हैं — ग्राहक, मैनेजर और मालिक तीनों को PDF के साथ ईमेल जाता है। <span class="en">Bills are made automatically when fully paid. Make or re-send a bill here — the customer, managers and owner all get it by email with the PDF.</span></p>
+    <p class="hint">पूरा पैसा मिलने पर बिल अपने आप बनता है। यहाँ से बिल बना सकते हैं या दोबारा भेज सकते हैं — ग्राहक और कंपनी दोनों को PDF के साथ ईमेल जाता है। <span class="en">Bills are made automatically when fully paid. Make or re-send a bill here — the customer and the company both get it by email with the PDF.</span></p>
     <div class="toggle seg" id="bills-seg" role="group" aria-label="बिल">
       <button type="button" data-b="todo" class="is-on">⏳ बनाने हैं<small>To make</small><b class="count" id="c-btodo"></b></button>
       <button type="button" data-b="done">✅ बने हुए<small>Made</small></button>
@@ -485,7 +485,7 @@
     </div>
     <div class="card team" id="team-card" hidden>
       <h2>👥 टीम लॉगिन <small class="en">Team logins (owner only)</small></h2>
-      <p class="hint">मैनेजर, सीनियर कारीगर या दूसरे मालिक का खाता यहीं बनाएँ, पासवर्ड बदलें या हटाएँ। <span class="en">Create, change the password of, or remove any team login here.</span></p>
+      <p class="hint">कंपनी स्टाफ़, सीनियर कारीगर या दूसरे मालिक का खाता यहीं बनाएँ, पासवर्ड बदलें या हटाएँ। <span class="en">Create, change the password of, or remove any team login here.</span></p>
       <div id="team-ui"></div>
     </div>
     <p class="who" id="who"></p>
@@ -581,7 +581,7 @@
       <input type="hidden" name="id">
       <div class="row">
         <label>👤 नाम <small>Name</small><input name="name" required maxlength="80" placeholder="जैसे: राजू"></label>
-        <label>🔨 काम <small>Work</small><select name="work_type"><option>बढ़ई</option><option>सहायक बढ़ई</option><option>पॉलिश</option><option>पेंटर</option><option>गद्दी / फोम</option><option>मज़दूर</option><option>डिलीवरी</option><option>सेल्समैन</option><option>मैनेजर</option><option>अन्य</option></select></label>
+        <label>🔨 काम <small>Work</small><select name="work_type"><option>बढ़ई</option><option>सहायक बढ़ई</option><option>पॉलिश</option><option>पेंटर</option><option>गद्दी / फोम</option><option>मज़दूर</option><option>डिलीवरी</option><option>सेल्समैन</option><option>ऑफ़िस / हिसाब</option><option>अन्य</option></select></label>
       </div>
       <div class="row">
         <label>💰 रोज़ की मज़दूरी ₹ <small>Daily wage</small><input name="daily_wage" type="number" inputmode="numeric" min="0" step="1" required placeholder="जैसे 600"></label>
@@ -639,6 +639,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>

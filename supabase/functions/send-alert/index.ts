@@ -90,7 +90,7 @@ async function build(kind: string, r: Record<string, any>) {
       const o = r.order || {};
       return {
         subject: `💳 UPI भुगतान जाँचें · ${rupee(r.amount ?? o.total)} — ${o.customer_name || r.phone || ""}`,
-        html: page("💳 ग्राहक ने UPI भुगतान भेजा · Payment to verify", "PhonePe / बैंक में देखें कि पैसे सच में आए हैं, फिर नीचे बटन दबाकर ऐप में ✅ पैसे आ गए दबाएँ। मालिक या मैनेजर — कोई भी जाँच सकता है।<br><span style='color:#6E5D4B;font-size:13px'>Check your PhonePe / bank, then open the app and tap ✅ Received. Owner or manager can verify.</span>", [
+        html: page("💳 ग्राहक ने UPI भुगतान भेजा · Payment to verify", "PhonePe / बैंक में देखें कि पैसे सच में आए हैं, फिर नीचे बटन दबाकर ऐप में ✅ पैसे आ गए दबाएँ। कंपनी में कोई भी जाँच सकता है।<br><span style='color:#6E5D4B;font-size:13px'>Check your PhonePe / bank, then open the app and tap ✅ Received. Anyone in the company can verify.</span>", [
           ["रक़म · Amount", rupee(r.amount ?? o.total)], ["UPI नंबर / UTR", r.transaction_reference], ["ऑर्डर · Order", o.order_number],
           ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", r.phone],
         ], r.phone, o.customer_name, ["✅ भुगतान जाँचें · Verify payment", `${SITE}/app/#pay-${r.id}`], ["🧾 एडमिन पैनल · Admin", `${SITE}/admin/`]),
@@ -303,7 +303,7 @@ async function sendCustomer(row: Record<string, any>) {
   const d2: any = isBill ? billData(b, shop) : receiptData(b, shop, row.payload?.payment_id);
   const byId = isBill ? row.payload?.by : (d2.verifiedBy || row.payload?.by);
   const by = t.list.find((m) => m.user_id === byId);
-  const ROLE_HI: Record<string, string> = { admin: "मालिक", staff: "मैनेजर", senior_carpenter: "सीनियर कारीगर" };
+  const ROLE_HI: Record<string, string> = { admin: "मालिक", staff: "कंपनी", senior_carpenter: "सीनियर कारीगर" };
   const byText = by ? `${ROLE_HI[by.role] || by.role} (${by.email})` : "वेबसाइट / सिस्टम";
   const forward = customerOk
     ? `✅ ग्राहक को रसीद ईमेल पर भेज दी गई (${esc(email)})।`

@@ -2,7 +2,7 @@
 // mountTeam(element, supabaseClient, { myEmail }) — add / remove logins, set passwords, change roles.
 // Everything goes through the "team-admin" function, which checks the caller is the owner.
 const FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/team-admin';
-const ROLE = { staff: ['🧑‍💼', 'मैनेजर', 'Manager'], senior_carpenter: ['🔨', 'सीनियर कारीगर', 'Senior carpenter'], admin: ['👑', 'मालिक', 'Owner'] };
+const ROLE = { staff: ['🏢', 'कंपनी स्टाफ़', 'Company staff'], senior_carpenter: ['🔨', 'सीनियर कारीगर', 'Senior carpenter'], admin: ['👑', 'मालिक', 'Owner'] };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (t) => t ? new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 const CSS = `

@@ -1,5 +1,5 @@
 // Admin overview: today's work, money, orders pipeline, sales chart, things that need attention.
-// Reads with the signed-in owner/manager's own permissions (database policies apply).
+// Reads with the signed-in owner's own permissions (database policies apply).
 import { sb } from './sb.js?v=1';
 
 const $ = (s) => document.querySelector(s);

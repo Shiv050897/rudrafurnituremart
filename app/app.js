@@ -35,7 +35,7 @@ function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.
 function msg(sel, text, ok) { const n = $(sel); n.textContent = text; n.className = 'msg ' + (ok ? 'ok' : 'bad'); }
 function friendly(error) {
   const m = String(error?.message || error || '');
-  if (/row-level security|permission|Not authorized/i.test(m)) return 'अनुमति नहीं है। मालिक या मैनेजर के खाते से लॉग इन करें।';
+  if (/row-level security|permission|Not authorized/i.test(m)) return 'अनुमति नहीं है। कंपनी के खाते से लॉग इन करें।';
   if (/phone/i.test(m)) return 'मोबाइल नंबर 10 अंकों का होना चाहिए।';
   if (/foreign key|violates.*restrict/i.test(m)) return 'इस कारीगर के भुगतान दर्ज हैं, इसलिए हटा नहीं सकते। “अभी काम कर रहा है” का निशान हटा दें।';
   if (/check constraint|violates|invalid input/i.test(m)) return 'सेव नहीं हुआ — कोई जानकारी सही नहीं है। नाम, मोबाइल, पता और दाम देखें। / Some detail is not valid — check name, mobile, address and price.';
@@ -45,7 +45,7 @@ function friendly(error) {
 // ---------- login ----------
 let started = false;
 let myRole = 'staff', myEmail = '';
-const ROLE_NAME = { admin: '👑 मालिक / Owner', staff: '🧑‍💼 मैनेजर / Manager', senior_carpenter: '🔨 सीनियर कारीगर / Senior carpenter' };
+const ROLE_NAME = { admin: '👑 मालिक / Owner', staff: '🏢 कंपनी स्टाफ़ / Company staff', senior_carpenter: '🔨 सीनियर कारीगर / Senior carpenter' };
 const isOwner = () => myRole === 'admin';
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
@@ -209,8 +209,8 @@ async function renderPayments() {
   const { data, error } = await supabase.rpc('payments_overview', { p_status: paySub });
   if (error) { box.innerHTML = tabs + `<div class="empty">${esc(friendly(error))}</div>`; bindPaySub(); return; }
   const rows = data || []; await upiId();
-  const WHO = { admin: 'मालिक', staff: 'मैनेजर', senior_carpenter: 'सीनियर कारीगर' };
-  const by = (p) => p.collected_by_role ? `👷 ${WHO[p.collected_by_role] || p.collected_by_role} ने लिया · collected by ${esc(p.collected_by_email)}` : '🌐 ग्राहक ने वेबसाइट से भेजा · sent by customer';
+  const WHO = { admin: 'मालिक', staff: 'कंपनी', senior_carpenter: 'सीनियर कारीगर' };
+  const by = (p) => p.collected_by_role ? `🏢 कंपनी को मिला · Received by the company <small>(${esc(p.collected_by_email)})</small>` : '🌐 ग्राहक ने वेबसाइट से भेजा · sent by customer';
   box.innerHTML = tabs + (rows.map((p) => {
     const after = paySub === 'pending' ? Number(p.paid) + Number(p.amount) : Number(p.paid); const bal = Math.max(0, Number(p.total) - after);
     return `<div class="item" data-pid="${p.id}">
@@ -231,7 +231,7 @@ async function renderPayments() {
     const { data: r, error: e } = await supabase.rpc('verify_payment', { p_id: b.dataset.verify, p_ok: true });
     if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
     const card = b.closest('.item'); const full = r.payment_status === 'paid';
-    card.querySelector('.row-btns.two').outerHTML = `<div class="card" style="background:#DCFCE7;border-color:#86EFAC"><b>✅ वेरिफ़ाई हो गया · Verified</b><br>मिला / Paid ${rupee(r.paid)} · बाक़ी / Balance <b>${rupee(r.balance)}</b><br>${full ? `🧾 बिल ${esc(r.invoice_number || '')} अपने आप बन गया — ग्राहक, मैनेजर और मालिक को ईमेल जा रहा है। <span class="en">Bill made automatically and emailed to all three.</span>` : 'रसीद ईमेल जा रही है। <span class="en">Receipt is being emailed.</span>'}
+    card.querySelector('.row-btns.two').outerHTML = `<div class="card" style="background:#DCFCE7;border-color:#86EFAC"><b>✅ वेरिफ़ाई हो गया · Verified</b><br>मिला / Paid ${rupee(r.paid)} · बाक़ी / Balance <b>${rupee(r.balance)}</b><br>${full ? `🧾 बिल ${esc(r.invoice_number || '')} अपने आप बन गया — ग्राहक और कंपनी को ईमेल जा रहा है। <span class="en">Bill made automatically and emailed to all three.</span>` : 'रसीद ईमेल जा रही है। <span class="en">Receipt is being emailed.</span>'}
       <div class="row-btns">${full ? '' : `<button type="button" class="btn btn-main" data-genbill="${b.dataset.order}" data-bal="${r.balance}">🧾 बिल बनाएँ (बाक़ी सहित)<small>Make bill with balance due</small></button>`}</div></div>`;
     bindGenBill(card); toast('✅ वेरिफ़ाई ✓'); loadOrdersBadges();
   }));
@@ -246,7 +246,7 @@ function bindPaySub() { document.querySelectorAll('[data-psub]').forEach((b) => 
 function bindGenBill(root) {
   root.querySelectorAll('[data-genbill]').forEach((b) => b.addEventListener('click', async () => {
     const bal = Number(b.dataset.bal) || 0;
-    if (!confirm(`${bal > 0.009 ? `बिल में बाक़ी ${rupee(bal)} दिखेगा।\nThe bill will show ${rupee(bal)} balance due.\n` : ''}बिल बनाकर ग्राहक, मैनेजर और मालिक को ईमेल करें?\nMake and email the bill?`)) return;
+    if (!confirm(`${bal > 0.009 ? `बिल में बाक़ी ${rupee(bal)} दिखेगा।\nThe bill will show ${rupee(bal)} balance due.\n` : ''}बिल बनाकर ग्राहक और कंपनी को ईमेल करें?\nMake and email the bill?`)) return;
     b.disabled = true;
     const { data: r, error: e } = await supabase.rpc('generate_bill', { p_order: b.dataset.genbill });
     if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
@@ -869,7 +869,7 @@ async function loadWatt() {
   const { data, error } = await supabase.rpc('workshop_attendance', { p_date: day });
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const list = data?.workers || [];
-  if (!list.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। मैनेजर से जुड़वाएँ।<br><small>No workers yet. Ask the manager to add them.</small></div>'; $('#watt-summary').innerHTML = ''; return; }
+  if (!list.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। कंपनी से जुड़वाएँ।<br><small>No workers yet. Ask the company to add them.</small></div>'; $('#watt-summary').innerHTML = ''; return; }
   box.innerHTML = list.map((w) => {
     const b = (s, label) => `<button type="button" data-ww="${w.id}" data-s="${s}" class="${w.status === s ? 'is-on' : ''}">${label}</button>`;
     return `<div class="item att-item ${a.status ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}</div></div></div>
@@ -890,7 +890,7 @@ $('#watt-day').querySelectorAll('[data-d]').forEach((b) => b.addEventListener('c
 // ---------- owner: change history ----------
 const TABLE_HI = { orders: '🛒 ऑर्डर', order_items: '🛋️ ऑर्डर का सामान', customer_payment_submissions: '💳 भुगतान', shop_cashbook: '💰 हिसाब', shop_workers: '👥 कारीगर', shop_worker_payments: '👷 मज़दूरी', shop_attendance: '✅ हाज़िरी', products: '🛋️ सामान', categories: '📂 श्रेणी', bill_requests: '🧾 बिल', admin_users: '🔑 टीम', staff_invites: '🔑 टीम न्योता', site_settings: '⚙️ सेटिंग', coupons: '🎟️ कूपन', banners: '🖼️ बैनर', custom_inquiries: '📝 पूछताछ', customer_reviews: '⭐ राय', testimonials: '💬 ग्राहक बोले', gallery_items: '📷 गैलरी' };
 const ACT_HI = { INSERT: ['➕', 'जोड़ा', 'Added'], UPDATE: ['✏️', 'बदला', 'Changed'], DELETE: ['🗑️', 'हटाया', 'Deleted'] };
-const WHO_HI = { admin: '👑 मालिक', staff: '🧑‍💼 मैनेजर', senior_carpenter: '🔨 सीनियर कारीगर', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
+const WHO_HI = { admin: '👑 मालिक', staff: '🏢 कंपनी', senior_carpenter: '🔨 सीनियर कारीगर', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
 const HIDE_KEYS = new Set(['id', 'created_at', 'updated_at', 'created_by', 'marked_by', 'user_id', 'search_vector']);
 let histBefore = null;
 const short = (v) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return esc(String(t ?? '—').slice(0, 80)); };
@@ -1053,14 +1053,14 @@ async function loadRecv() {
     qr.onerror = () => { if (recvSet.upi_id) qr.src = qrImg(upiLink()); };
     qr.src = recvSet.upi_qr_url ? (recvSet.upi_qr_url.startsWith('http') ? recvSet.upi_qr_url : '..' + recvSet.upi_qr_url) : qrImg(upiLink());
   }
-  $('#recv-step3').innerHTML = canVerify() ? '3️⃣ भुगतान वेरिफ़ाई करें <small class="en">Verify payment</small>' : '3️⃣ पैसे मिले — मैनेजर को भेजें <small class="en">Money collected — send for verification</small>';
+  $('#recv-step3').innerHTML = canVerify() ? '3️⃣ भुगतान वेरिफ़ाई करें <small class="en">Verify payment</small>' : '3️⃣ पैसे मिले — कंपनी को भेजें <small class="en">Money collected — send for verification</small>';
   $('#recv-check').innerHTML = canVerify()
     ? '📱 UPI: अपने PhonePe / बैंक ऐप में देखें कि पैसे सच में आ गए और UTR मिलाएँ। 💵 नकद: पैसे गिन लें। फिर नीचे बटन दबाएँ। <span class="en">UPI: check your PhonePe/bank that the money really arrived and match the UTR. Cash: count it. Then tap the button.</span>'
     : '';
   $('#recv-who').innerHTML = canVerify()
     ? 'वेरिफ़ाई करते ही पैसा हिसाब में जुड़ेगा और रसीद ईमेल होगी। फिर बिल बनाकर ग्राहक को ईमेल और WhatsApp से भेज सकते हैं। <span class="en">Verifying adds it to the cash book and emails the receipt. Then make the bill and send it to the customer by email and WhatsApp.</span>'
-    : 'भेजने पर मालिक/मैनेजर को सूचना जाएगी। वे पैसे जाँचकर वेरिफ़ाई करेंगे और बिल बनाएँगे। <span class="en">The owner/manager are told; they verify the money and make the bill.</span>';
-  $('#recv-save').innerHTML = canVerify() ? '✅ पैसे आ गए — वेरिफ़ाई करें<small>Money received — verify</small>' : '📤 मैनेजर को भेजें<small>Send for verification</small>';
+    : 'भेजने पर कंपनी को सूचना जाएगी। कंपनी पैसे जाँचकर वेरिफ़ाई करेगी और बिल बनाएगी। <span class="en">The company is told; it verifies the money and makes the bill.</span>';
+  $('#recv-save').innerHTML = canVerify() ? '✅ पैसे आ गए — वेरिफ़ाई करें<small>Money received — verify</small>' : '📤 कंपनी को भेजें<small>Send for verification</small>';
   const sel = $('#recv-order');
   const { data, error } = await supabase.rpc('receive_orders');
   if (error) { sel.innerHTML = `<option value="">${esc(friendly(error))}</option>`; return; }
@@ -1122,7 +1122,7 @@ $('#recv-form').addEventListener('submit', async (e) => {
   if (res.error) { msg('#recv-msg', friendly(res.error)); return; }
   const d = res.data;
   if (!d?.ok) { msg('#recv-msg', /balance/i.test(d?.message || '') ? `बाक़ी से ज़्यादा — बाक़ी ${rupee(d.balance)} / More than balance` : (d?.message || 'सेव नहीं हुआ')); return; }
-  msg('#recv-msg', d.status === 'pending' ? '✅ भेज दिया — मालिक/मैनेजर जाँचकर वेरिफ़ाई करेंगे। / Sent for verification.'
+  msg('#recv-msg', d.status === 'pending' ? '✅ भेज दिया — कंपनी जाँचकर वेरिफ़ाई करेगी। / Sent for verification.'
     : id === 'none' ? '✅ हिसाब में जुड़ गया। / Added to the cash book.' : '', true);
   toast(d.status === 'pending' ? 'भेज दिया ✓' : 'वेरिफ़ाई ✓');
   $('#recv-utr').value = ''; $('#recv-amt-box').hidden = true;
@@ -1131,7 +1131,7 @@ $('#recv-form').addEventListener('submit', async (e) => {
 });
 
 
-// ---------- bills (owner + manager): make / re-send, emailed to customer + managers + owner ----------
+// ---------- bills (owner + company staff): make / re-send, emailed to customer + company ----------
 let billSeg = 'todo';
 async function loadBills() {
   document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.classList.toggle('is-on', b.dataset.b === billSeg));
@@ -1158,7 +1158,7 @@ async function loadBills() {
       </div></div>`;
   }).join('');
   box.querySelectorAll('[data-bill]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm(`${b.dataset.name} का बिल बनाकर ईमेल करें? (ग्राहक, मैनेजर और मालिक को)\nMake and email the bill?`)) return;
+    if (!confirm(`${b.dataset.name} का बिल बनाकर ईमेल करें? (ग्राहक और कंपनी को)\nMake and email the bill?`)) return;
     b.disabled = true;
     const { data: r, error: e } = await supabase.rpc('generate_bill', { p_order: b.dataset.bill });
     b.disabled = false;
@@ -1172,7 +1172,7 @@ document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.addEventListen
 $('#bills-refresh').addEventListener('click', loadBills);
 
 
-// ---------- WhatsApp payment reminder from the manager's own phone ----------
+// ---------- WhatsApp payment reminder from the staff member's own phone ----------
 let shopUpi = null;
 async function upiId() { if (shopUpi === null) { const { data } = await supabase.rpc('get_public_payment_settings'); shopUpi = data?.upi_id || ''; } return shopUpi; }
 function reminderLink(o, upi) {
@@ -1272,7 +1272,7 @@ $('#ord-form').addEventListener('submit', async (e) => {
   msg('#ord-msg', `✅ सेव हो गया — ऑर्डर #${o.order_number} · ${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`, true);
   $('#ord-done').hidden = false;
   $('#ord-done').innerHTML = `<div class="card"><p class="ord-total">कुल ${rupee(o.total)} · मिला ${rupee(o.paid)} · <b>बाक़ी ${rupee(bal)}</b></p><div class="row-btns">
-      ${bal <= 0.009 ? `<button type="button" class="btn btn-main" id="ord-bill">🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill (customer + manager + owner)</small></button>` : `<a class="btn btn-main" href="${reminderLink({ ...o, customer_name: o.name }, upi)}" target="_blank" rel="noopener">💬 बाक़ी पैसे की याद दिलाएँ<small>WhatsApp reminder</small></a>`}
+      ${bal <= 0.009 ? `<button type="button" class="btn btn-main" id="ord-bill">🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill (customer + company)</small></button>` : `<a class="btn btn-main" href="${reminderLink({ ...o, customer_name: o.name }, upi)}" target="_blank" rel="noopener">💬 बाक़ी पैसे की याद दिलाएँ<small>WhatsApp reminder</small></a>`}
       <button type="button" class="btn btn-soft" id="ord-new">➕ एक और बिल<small>Another</small></button></div></div>`;
   $('#ord-new').addEventListener('click', () => { openOrderForm(); window.scrollTo({ top: 0 }); });
   $('#ord-bill')?.addEventListener('click', async (ev) => {
@@ -1284,7 +1284,7 @@ $('#ord-form').addEventListener('submit', async (e) => {
   $('#ord-done').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 
-// ---------- assign work (owner + manager) ----------
+// ---------- assign work (owner + company staff) ----------
 let taskSeg = 'new';
 const TSTAT = { new: ['🆕', 'नया', 'New'], in_progress: ['🔨', 'चल रहा', 'In progress'], done: ['✅', 'पूरा', 'Done'], cancelled: ['✖', 'रद्द', 'Cancelled'] };
 const dtt = (iso) => iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
@@ -1395,7 +1395,7 @@ async function loadMyTasks() {
   const box = $('#mt-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
   const { data, error } = await supabase.rpc('my_work');
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
-  if (!data.linked) { box.innerHTML = '<div class="empty">आपका खाता किसी कारीगर से जुड़ा नहीं है। मैनेजर से “कारीगर” में आपका ईमेल जुड़वाएँ।<br><small>Your login is not linked to a worker yet. Ask the manager to add your email in Workers.</small></div>'; return; }
+  if (!data.linked) { box.innerHTML = '<div class="empty">आपका खाता किसी कारीगर से जुड़ा नहीं है। कंपनी से “कारीगर” में आपका ईमेल जुड़वाएँ।<br><small>Your login is not linked to a worker yet. Ask the company to add your email in Workers.</small></div>'; return; }
   const all = data.tasks || []; const n = all.filter((t) => t.status === 'new').length; $('#c-mtnew').textContent = n || ''; $('#c-mtnew').hidden = !n;
   const rows = all.filter((t) => t.status === mtSeg);
   box.innerHTML = rows.map((t) => { const late = t.due_date && t.status !== 'done' && t.due_date < todayISO(); return `<div class="item">
@@ -1416,7 +1416,7 @@ async function loadMyTasks() {
     if (b.dataset.s === 'done') { note = prompt('काम के बारे में कुछ लिखना है? (ज़रूरी नहीं)\nAny note? (optional)', ''); if (note === null) return; }
     const { data: r, error: e } = await supabase.rpc('work_update', { p_id: b.dataset.mt, p_status: b.dataset.s, p_note: note });
     if (e || !r?.ok) { toast(e ? friendly(e) : r.message); return; }
-    toast(b.dataset.s === 'done' ? '✅ पूरा — मैनेजर को दिखेगा' : '▶ शुरू ✓'); mtSeg = b.dataset.s; loadMyTasks();
+    toast(b.dataset.s === 'done' ? '✅ पूरा — कंपनी को दिखेगा' : '▶ शुरू ✓'); mtSeg = b.dataset.s; loadMyTasks();
   }));
 }
 document.querySelectorAll('#mt-seg [data-t]').forEach((b) => b.addEventListener('click', () => { mtSeg = b.dataset.t; loadMyTasks(); }));
@@ -1428,7 +1428,7 @@ async function loadMyEarn() {
   const out = $('#me-out'); out.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
   const { data, error } = await supabase.rpc('my_worker_summary', { p_month: mi.value + '-01' });
   if (error) { out.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
-  if (!data.linked) { out.innerHTML = '<div class="empty">आपका खाता किसी कारीगर से जुड़ा नहीं है। मैनेजर से जुड़वाएँ।<br><small>Ask the manager to link your login in Workers.</small></div>'; return; }
+  if (!data.linked) { out.innerHTML = '<div class="empty">आपका खाता किसी कारीगर से जुड़ा नहीं है। कंपनी से जुड़वाएँ।<br><small>Ask the company to link your login in Workers.</small></div>'; return; }
   const m = data.money; const due = Number(m.earned) - Number(m.advance) - Number(m.paid);
   out.innerHTML = `<div class="card"><h2>👷 ${esc(data.name)} <small class="en">${rupee(data.daily_wage)} रोज़ / per day</small></h2>
     <div class="kpi-grid"><div>✅ पूरे दिन<small> Full</small><b>${m.full}</b></div><div>🌗 आधे दिन<small> Half</small><b>${m.half}</b></div><div>🏖️ छुट्टी<small> Leave</small><b>${m.leave}</b></div>
@@ -1594,9 +1594,9 @@ async function showVerifiedCard(orderId, d) {
   box.innerHTML = `<div class="card" style="background:#DCFCE7;border:2px solid #15803D">
     <h2>✅ भुगतान वेरिफ़ाई हो गया <small class="en">Payment verified</small></h2>
     <p>${esc(o.name)} · #${esc(o.order_number)}<br>कुल / Total ${rupee(o.total)} · मिला / Paid <b>${rupee(o.paid)}</b> · बाक़ी / Balance <b>${rupee(bal)}</b></p>
-    <p class="hint">🧾 रसीद ईमेल हो रही है${o.email ? ` — ग्राहक (${esc(o.email)}), मैनेजर और मालिक को` : ' — मैनेजर और मालिक को (ग्राहक का ईमेल नहीं है)'}। <span class="en">Receipt is being emailed.</span></p>
+    <p class="hint">🧾 रसीद ईमेल हो रही है${o.email ? ` — ग्राहक (${esc(o.email)}) और कंपनी को` : ' — कंपनी को (ग्राहक का ईमेल नहीं है)'}। <span class="en">Receipt is being emailed.</span></p>
     <div class="row-btns" id="recv-bill-btns">
-      ${inv ? `<span class="pill ok">🧾 ${esc(inv)} ✓</span>` : `<button type="button" class="btn btn-main btn-big" id="recv-genbill">🧾 बिल बनाएँ और ईमेल करें<small>${bal > 0.009 ? 'Make bill (shows balance due)' : 'Make &amp; email bill'} — customer + manager + owner</small></button>`}
+      ${inv ? `<span class="pill ok">🧾 ${esc(inv)} ✓</span>` : `<button type="button" class="btn btn-main btn-big" id="recv-genbill">🧾 बिल बनाएँ और ईमेल करें<small>${bal > 0.009 ? 'Make bill (shows balance due)' : 'Make &amp; email bill'} — customer + company</small></button>`}
       ${inv ? `<a class="btn btn-main" href="${billWaLink(order, inv, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>` : ''}
       ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(order, shopUpi || '')}" target="_blank" rel="noopener">💬 बाक़ी की याद<small>Balance reminder</small></a>` : ''}
     </div>
