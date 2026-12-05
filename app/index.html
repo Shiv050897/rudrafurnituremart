@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=9">
+<link rel="stylesheet" href="app.css?v=10">
 </head>
 <body>
 <header class="bar">
@@ -146,33 +146,59 @@
   <!-- New / edit bill -->
   <section class="panel" id="tab-order" hidden>
     <div class="head"><h1 id="ord-title">➕ नया बिल / ऑर्डर <small class="en">New bill / order</small></h1></div>
-    <form class="card form" id="ord-form" novalidate>
+    <form class="form ob" id="ord-form" novalidate>
       <input type="hidden" name="id">
-      <label>📅 तारीख़ <small>Date</small><input name="date" type="date"></label>
-      <h2>🙋 ग्राहक <small class="en">Customer</small></h2>
-      <label>नाम <small>Name</small><input name="name" maxlength="120" autocomplete="off"></label>
-      <label>📱 मोबाइल <small>Mobile</small><input name="phone" inputmode="numeric" maxlength="10" autocomplete="off"></label>
-      <label>📧 ईमेल (बिल ईमेल पर जाएगा) <small>Email, optional — the bill is emailed</small><input name="email" type="email" inputmode="email" autocomplete="off"></label>
-      <label>🏠 पता (ज़रूरी नहीं) <small>Address, optional</small><input name="address" maxlength="300" autocomplete="off"></label>
-      <h2>🛋️ सामान <small class="en">Items bought</small></h2>
-      <div id="ord-items"></div>
-      <button type="button" class="btn btn-soft" id="ord-add">➕ और सामान<small>Add item</small></button>
-      <p class="ord-total">कुल / Total: <b id="ord-total">₹0</b></p>
-      <h2>💰 भुगतान <small class="en">Payment</small></h2>
-      <p class="hint" id="ord-paid-before"></p>
-      <label>अभी कितने मिले? <small>Paid now</small><input name="paid" class="amount" type="number" inputmode="numeric" min="0" step="1" placeholder="₹ 0"></label>
-      <div class="quick" id="ord-quick"></div>
-      <div class="toggle" id="ord-mode" role="group" aria-label="कैसे">
-        <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
-        <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
-        <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+      <label class="ob-date">📅 तारीख़ <small>Date</small><input name="date" type="date"></label>
+
+      <div class="card ob-step">
+        <h2><span class="ob-n">1</span> 🙋 ग्राहक <small class="en">Customer</small></h2>
+        <label>नाम <small>Name</small><input name="name" maxlength="120" autocomplete="off" placeholder="जैसे: रमेश यादव"></label>
+        <label>📱 मोबाइल <small>Mobile (10 digits)</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="98XXXXXXXX"></label>
+        <label>📧 ईमेल <small>Email — optional, bill goes here</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="ज़रूरी नहीं / optional"></label>
+        <label>🏠 पता <small>Address — optional</small><input name="address" maxlength="300" autocomplete="off" placeholder="ज़रूरी नहीं / optional"></label>
       </div>
-      <label id="ord-ref-row" hidden>🔢 UTR / बैंक नंबर <small>Reference</small><input name="ref" maxlength="40" inputmode="numeric" autocomplete="off"></label>
-      <p class="ord-total">बाक़ी / Pending: <b id="ord-pending">₹0</b></p>
-      <label id="ord-status-row">📦 ऑर्डर कहाँ है? <small>Order stage</small>
-        <select name="status" class="recv-select"><option value="delivered">🏠 सामान दे दिया / Delivered</option><option value="confirmed">🤝 पक्का — बनना है / Confirmed</option><option value="manufacturing">🔨 बन रहा है / Making</option><option value="ready_for_delivery">📦 तैयार / Ready</option></select></label>
-      <label>📝 नोट <small>Note</small><input name="note" maxlength="300" autocomplete="off"></label>
-      <button class="btn btn-main btn-big" type="submit" id="ord-save">✔ सेव करें<small>Save</small></button>
+
+      <div class="card ob-step">
+        <h2><span class="ob-n">2</span> 🛋️ सामान <small class="en">Items</small></h2>
+        <div id="ord-items"></div>
+        <button type="button" class="btn btn-soft ob-add" id="ord-add">➕ और सामान जोड़ें<small>Add another item</small></button>
+      </div>
+
+      <div class="card ob-step">
+        <h2><span class="ob-n">3</span> 💰 पैसे <small class="en">Payment</small></h2>
+        <p class="hint" id="ord-paid-before"></p>
+        <p class="ob-q">ग्राहक ने अभी कितना दिया? <small class="en">How much did the customer pay now?</small></p>
+        <div class="ob-choice" id="ord-pay" role="group">
+          <button type="button" data-pay="full">✅ पूरा<small>Full</small></button>
+          <button type="button" data-pay="part">➗ कुछ<small>Part</small></button>
+          <button type="button" data-pay="none" class="is-on">⏳ कुछ नहीं<small>Nothing</small></button>
+        </div>
+        <label id="ord-paid-row" hidden>कितने रुपये मिले? <small>Amount received ₹</small><input name="paid" class="amount" type="number" inputmode="numeric" min="0" step="1" placeholder="₹"></label>
+        <div id="ord-mode-row" hidden>
+          <p class="ob-q">कैसे मिले? <small class="en">Paid by</small></p>
+          <div class="toggle" id="ord-mode" role="group" aria-label="कैसे">
+            <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
+            <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
+            <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+          </div>
+        </div>
+      </div>
+
+      <details class="card ob-more">
+        <summary>⚙️ और जानकारी <small class="en">More — order stage, note</small></summary>
+        <label id="ord-status-row">📦 ऑर्डर कहाँ है? <small>Order stage</small>
+          <select name="status" class="recv-select"><option value="delivered">🏠 सामान दे दिया / Delivered</option><option value="confirmed">🤝 पक्का — बनना है / Confirmed</option><option value="manufacturing">🔨 बन रहा है / Making</option><option value="ready_for_delivery">📦 तैयार / Ready</option></select></label>
+        <label>📝 नोट <small>Note</small><input name="note" maxlength="300" autocomplete="off"></label>
+      </details>
+
+      <div class="ob-bar">
+        <div class="ob-sum">
+          <span>कुल<small>Total</small><b id="ord-total">₹0</b></span>
+          <span class="ok">मिला<small>Paid</small><b id="ord-paid-sum">₹0</b></span>
+          <span class="due">बाक़ी<small>Pending</small><b id="ord-pending">₹0</b></span>
+        </div>
+        <button class="btn btn-main btn-big" type="submit" id="ord-save">✔ बिल सेव करें<small>Save bill</small></button>
+      </div>
       <p class="msg" id="ord-msg" role="status"></p>
       <div id="ord-done" hidden></div>
     </form>
@@ -587,6 +613,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>
