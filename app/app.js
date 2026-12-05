@@ -75,7 +75,19 @@ $('#login-form').addEventListener('submit', async (e) => {
   msg('#login-msg', '');
   start();
 });
-$('#logout').addEventListener('click', async () => { if (!confirm('बाहर निकलें? / Log out?')) return; await supabase.auth.signOut(); location.hash = ''; lock('आप बाहर निकल गए। / Logged out.'); });
+// Log out: works even without internet. Stops this phone's notifications for this person, clears the saved login, reloads.
+async function logOut() {
+  if (!confirm('बाहर निकलें? / Log out?')) return;
+  try { if (remTimer) clearInterval(remTimer); } catch { /* ignore */ }
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription();
+    if (sub) { await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+  } catch { /* ignore */ }
+  try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+  try { Object.keys(localStorage).filter((k) => k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k)); sessionStorage.clear(); } catch { /* ignore */ }
+  location.replace(location.pathname);
+}
+document.querySelectorAll('#logout, [data-logout]').forEach((b) => b.addEventListener('click', logOut));
 supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
 
 // ---------- side menu (all functions) ----------

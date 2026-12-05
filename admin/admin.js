@@ -58,7 +58,7 @@ $('#forgot-password').addEventListener('click',async()=>{
  const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/admin/'});
  message('#login-message',error?error.message:'If this email is registered, a password reset link has been sent.',!error);
 });
-$('#logout').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin();});
+$('#logout').addEventListener('click',async()=>{try{await supabase.auth.signOut({scope:'local'});}catch(e){}try{Object.keys(localStorage).filter(k=>k.startsWith('sb-')).forEach(k=>localStorage.removeItem(k));}catch(e){}showLogin();location.replace(location.pathname);});
 $('#refresh').addEventListener('click',loadDashboard);
 $('#filter-products').addEventListener('input',renderProducts);
 $('#reset-form').addEventListener('click',resetForm);
