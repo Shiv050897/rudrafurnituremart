@@ -51,7 +51,7 @@ async function start() {
   if (!session) return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
   const { data: role } = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
   if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। मालिक से बात करें। / This account is not allowed.'); }
-  $('#locked').hidden = true; $('#app').hidden = false;
+  $('#locked').hidden = true; $('#app').hidden = false; document.body.classList.add('signed-in');
   myRole = role.role; myEmail = session.user.email;
   document.body.classList.toggle('role-owner', myRole === 'admin');
   document.body.classList.toggle('role-carp', myRole === 'senior_carpenter');
@@ -61,7 +61,7 @@ async function start() {
   if (myRole !== 'senior_carpenter') await loadWorkers();
   showTab((location.hash || (myRole === 'senior_carpenter' ? '#work' : '#home')).slice(1));
 }
-function lock(text) { $('#locked-msg').textContent = text; $('#locked').hidden = false; $('#app').hidden = true; }
+function lock(text) { document.body.classList.remove('signed-in'); closeMenu(); $('#locked-msg').textContent = text; $('#locked').hidden = false; $('#app').hidden = true; }
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target; const email = f.email.value.trim(); const password = f.password.value;
@@ -77,6 +77,14 @@ $('#login-form').addEventListener('submit', async (e) => {
 $('#logout').addEventListener('click', async () => { if (!confirm('बाहर निकलें? / Log out?')) return; await supabase.auth.signOut(); location.hash = ''; lock('आप बाहर निकल गए। / Logged out.'); });
 supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
 
+// ---------- side menu (all functions) ----------
+function openMenu() { $('#side').classList.add('open'); $('#side-scrim').hidden = false; $('#menu-open').setAttribute('aria-expanded', 'true'); }
+function closeMenu() { $('#side')?.classList.remove('open'); if ($('#side-scrim')) $('#side-scrim').hidden = true; $('#menu-open')?.setAttribute('aria-expanded', 'false'); }
+$('#menu-open').addEventListener('click', openMenu);
+$('#menu-close').addEventListener('click', closeMenu);
+$('#side-scrim').addEventListener('click', closeMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
 // ---------- tabs ----------
 const loaders = { gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
 const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst'];
@@ -89,12 +97,14 @@ function showTab(name) {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === tab));
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
+  document.querySelectorAll('#side [data-go]').forEach((b) => b.classList.toggle('is-on', b.dataset.go === name && (name !== 'orders' || b.dataset.seg === ordSeg) && !b.dataset.team));
   loaders[name]?.();
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', (e) => {
-  e.preventDefault(); showTab(b.dataset.go);
+  e.preventDefault(); if (b.dataset.seg) ordSeg = b.dataset.seg; closeMenu(); showTab(b.dataset.go);
+  if (b.dataset.team) setTimeout(() => $('#team-card')?.scrollIntoView({ behavior: 'smooth' }), 150);
   if (b.dataset.dir) $(`#cash-form [data-dir="${b.dataset.dir}"]`)?.click();
 }));
 

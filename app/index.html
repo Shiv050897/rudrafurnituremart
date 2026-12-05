@@ -11,10 +11,11 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="app.css?v=4">
 </head>
 <body>
 <header class="bar">
+  <button type="button" class="menu-btn" id="menu-open" aria-label="मेनू खोलें / Open menu" aria-controls="side" aria-expanded="false">☰<small>मेनू</small></button>
   <a class="brand" href="#home" data-go="home"><span class="mark">R</span><span><b>रुद्र मैनेजमेंट</b><small>Rudra Management</small></span></a>
   <nav class="bar-links"><span id="net" class="net" hidden>📵 इंटरनेट नहीं <small>Offline</small></span><button type="button" id="install" class="install" hidden>📲 ऐप डालें <small>Install</small></button></nav>
 </header>
@@ -41,6 +42,42 @@
 </main>
 
 <main id="app" hidden>
+<div class="side-scrim" id="side-scrim" hidden></div>
+<aside class="side" id="side" aria-label="सारे काम / All functions">
+  <div class="side-head"><b>☰ सारे काम</b><small>All functions</small><button type="button" id="menu-close" aria-label="बंद करें / Close">✖</button></div>
+  <div class="side-group only-mgr"><h3>आज का काम <small>Daily</small></h3>
+    <button type="button" data-go="home"  class="only-mgr"><span class="ic">🏠</span><span><b>आज</b><small>Today</small></span></button>
+    <button type="button" data-go="orders" data-seg="pay" class="only-mgr"><span class="ic">💳</span><span><b>पैसे जाँचें</b><small>Check payments</small></span></button>
+    <button type="button" data-go="orders" data-seg="ord" class="only-mgr"><span class="ic">🛒</span><span><b>ऑर्डर</b><small>Orders</small></span></button>
+    <button type="button" data-go="orders" data-seg="enq" class="only-mgr"><span class="ic">📝</span><span><b>पूछताछ</b><small>Enquiries</small></span></button>
+    <button type="button" data-go="att"  class="only-mgr"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
+    <button type="button" data-go="cash" data-dir="in" class="only-mgr"><span class="ic">⬇️</span><span><b>पैसा आया</b><small>Money in</small></span></button>
+    <button type="button" data-go="cash" data-dir="out" class="only-mgr"><span class="ic">⬆️</span><span><b>पैसा गया</b><small>Money out</small></span></button>
+  </div>
+  <div class="side-group only-carp"><h3>वर्कशॉप <small>Workshop</small></h3>
+    <button type="button" data-go="work"  class="only-carp"><span class="ic">🔨</span><span><b>बनने वाला सामान</b><small>Workshop orders</small></span></button>
+    <button type="button" data-go="watt"  class="only-carp"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
+  </div>
+  <div class="side-group only-mgr"><h3>कारीगर और हिसाब <small>Workers &amp; accounts</small></h3>
+    <button type="button" data-go="wage"  class="only-mgr"><span class="ic">👷</span><span><b>मज़दूरी</b><small>Wages</small></span></button>
+    <button type="button" data-go="month"  class="only-mgr"><span class="ic">📊</span><span><b>महीने का हिसाब</b><small>Monthly summary</small></span></button>
+    <button type="button" data-go="workers"  class="only-mgr"><span class="ic">👥</span><span><b>कारीगर</b><small>Workers</small></span></button>
+    <button type="button" data-go="export"  class="only-mgr"><span class="ic">📤</span><span><b>डाउनलोड / Google Sheet</b><small>Export data</small></span></button>
+  </div>
+  <div class="side-group only-owner"><h3>👑 मालिक <small>Owner</small></h3>
+    <button type="button" data-go="gst"  class="only-owner"><span class="ic">🧾</span><span><b>GST सेटिंग</b><small>GST number &amp; rates</small></span></button>
+    <button type="button" data-go="history"  class="only-owner"><span class="ic">📜</span><span><b>बदलाव का रिकॉर्ड</b><small>Change history</small></span></button>
+    <button type="button" data-go="bin"  class="only-owner"><span class="ic">🗑️</span><span><b>रीसायकल बिन</b><small>Recycle bin</small></span></button>
+    <button type="button" data-go="more" data-team="1" class="only-owner"><span class="ic">🔑</span><span><b>टीम लॉगिन</b><small>Team logins</small></span></button>
+  </div>
+  <div class="side-group"><h3>और <small>More</small></h3>
+    <a href="../admin/" target="_blank" rel="noopener" class="only-mgr"><span class="ic">🛋️</span><span><b>सामान / बिल / सेटिंग</b><small>Products, bills (admin)</small></span></a>
+    <a href="../" target="_blank" rel="noopener" class=""><span class="ic">🌐</span><span><b>वेबसाइट</b><small>Website</small></span></a>
+    <a href="tel:9451713626" class=""><span class="ic">📞</span><span><b>दुकान का फ़ोन</b><small>Call shop</small></span></a>
+    <button type="button" data-go="more"  class=""><span class="ic">☰</span><span><b>और / बाहर निकलें</b><small>More / log out</small></span></button>
+  </div>
+</aside>
+
   <nav class="tabs" aria-label="हिस्से">
     <button type="button" data-tab="home" class="is-on only-mgr">🏠<span>आज</span><em>Today</em></button>
     <button type="button" data-tab="att" class="only-mgr">✅<span>हाज़िरी</span><em>Attendance</em></button>
@@ -353,6 +390,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

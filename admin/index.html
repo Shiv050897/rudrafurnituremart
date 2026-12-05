@@ -6,11 +6,43 @@
 <title>Rudra Furniture Mart | Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="admin.css?v=b2615524">
+<link rel="stylesheet" href="admin.css?v=side2">
 <style>.en{font-weight:500;opacity:.7;font-size:.8em;margin-left:4px}h1 .en,h2 .en{display:block;margin-left:0;font-size:.55em}</style></head>
 <body>
+<button type="button" class="side-toggle" id="side-toggle" aria-controls="side-nav" aria-expanded="false">☰ <span>मेनू <small>Menu</small></span></button>
+<div class="side-scrim" id="side-scrim" hidden></div>
+<nav class="side-nav" id="side-nav" aria-label="सारे काम / All functions">
+  <div class="side-title"><b>☰ सारे काम</b><small>All functions</small><button type="button" id="side-close" aria-label="Close">✖</button></div>
+  <h3>🌐 वेबसाइट <small>Website</small></h3>
+  <a href="#sec-top"><span class="ic">📊</span><span><b>डैशबोर्ड</b><small>Dashboard</small></span></a>
+  <a href="#sec-orders"><span class="ic">🛒</span><span><b>ग्राहकों के ऑर्डर</b><small>Customer orders</small></span></a>
+  <a href="#sec-payments"><span class="ic">💳</span><span><b>UPI भुगतान जाँचें</b><small>Verify payments</small></span></a>
+  <a href="#sec-bills"><span class="ic">🧾</span><span><b>बिल की माँग</b><small>Bill requests</small></span></a>
+  <a href="#sec-enquiries"><span class="ic">📝</span><span><b>पूछताछ</b><small>Enquiries</small></span></a>
+  <a href="#sec-add"><span class="ic">➕</span><span><b>नया सामान जोड़ें</b><small>Add product</small></span></a>
+  <a href="#sec-products"><span class="ic">🛋️</span><span><b>सारा सामान</b><small>All products</small></span></a>
+  <a href="#sec-reviews"><span class="ic">⭐</span><span><b>ग्राहकों की राय</b><small>Reviews</small></span></a>
+  <a href="#sec-feedback"><span class="ic">👷</span><span><b>कारीगरों की राय</b><small>Worker feedback</small></span></a>
+  <a href="#sec-settings"><span class="ic">⚙️</span><span><b>भुगतान और संपर्क</b><small>Payment &amp; contact settings</small></span></a>
+  <h3>📲 दुकान का ऐप <small>Shop app</small></h3>
+  <a href="../app/#home" data-ext><span class="ic">🏠</span><span><b>आज का काम</b><small>Today</small></span></a>
+  <a href="../app/#att" data-ext><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></a>
+  <a href="../app/#cash" data-ext><span class="ic">💰</span><span><b>रोज़ का हिसाब</b><small>Cash book</small></span></a>
+  <a href="../app/#wage" data-ext><span class="ic">👷</span><span><b>मज़दूरी</b><small>Wages</small></span></a>
+  <a href="../app/#month" data-ext><span class="ic">📈</span><span><b>महीने का हिसाब</b><small>Monthly summary</small></span></a>
+  <a href="../app/#workers" data-ext><span class="ic">👥</span><span><b>कारीगर</b><small>Workers</small></span></a>
+  <a href="../app/#export" data-ext><span class="ic">📤</span><span><b>डाउनलोड / Google Sheet</b><small>Export</small></span></a>
+  <h3>👑 मालिक <small>Owner</small></h3>
+  <a href="../app/#gst" data-ext><span class="ic">🧾</span><span><b>GST सेटिंग</b><small>GST number &amp; rates</small></span></a>
+  <a href="../app/#history" data-ext><span class="ic">📜</span><span><b>बदलाव का रिकॉर्ड</b><small>Change history</small></span></a>
+  <a href="../app/#bin" data-ext><span class="ic">🗑️</span><span><b>रीसायकल बिन</b><small>Recycle bin</small></span></a>
+  <a href="../app/#more" data-ext><span class="ic">🔑</span><span><b>टीम लॉगिन</b><small>Team logins</small></span></a>
+  <h3>और <small>More</small></h3>
+  <a href="../" data-ext><span class="ic">↗️</span><span><b>वेबसाइट देखें</b><small>View website</small></span></a>
+  <button type="button" id="side-logout"><span class="ic">🚪</span><span><b>बाहर निकलें</b><small>Sign out</small></span></button>
+</nav>
 <div class="admin-shell">
-  <header class="topbar"><a class="brand" href="../"><span class="brand-mark">R</span><span><b>Rudra</b><small>Furniture Mart · Admin</small></span></a><span class="top-links"><a href="../app/" class="site-link shop-link">📲 रुद्र मैनेजर ऐप</a> <a href="../app/#export" class="site-link shop-link">📤 डाउनलोड / Export</a> <a href="../" class="site-link">View website ↗</a></span></header>
+  <header class="topbar"><a class="brand" href="../"><span class="brand-mark">R</span><span><b>Rudra</b><small>Furniture Mart · Admin</small></span></a><span class="top-links"><a href="../app/" class="site-link shop-link">📲 रुद्र मैनेजमेंट ऐप</a> <a href="../app/#export" class="site-link shop-link">📤 डाउनलोड / Export</a> <a href="../" class="site-link">View website ↗</a></span></header>
   <main>
     <section id="login-panel" class="login-wrap">
       <div class="login-card">
@@ -25,10 +57,10 @@
       </div>
     </section>
     <section id="dashboard" hidden>
-      <div class="dashboard-head"><div><div class="kicker">STORE CONTROL</div><h1>दुकान का डैशबोर्ड <small class="en">Product dashboard</small></h1><p id="signed-in-as" class="subtle"></p></div><button id="logout" class="secondary-btn">बाहर निकलें <small class="en">Sign out</small></button></div>
+      <div class="dashboard-head" id="sec-top"><div><div class="kicker">STORE CONTROL</div><h1>दुकान का डैशबोर्ड <small class="en">Product dashboard</small></h1><p id="signed-in-as" class="subtle"></p></div><button id="logout" class="secondary-btn">बाहर निकलें <small class="en">Sign out</small></button></div>
       <div class="stats"><article><span>सामान <small class="en">Products</small></span><strong id="product-total">—</strong></article><article><span>वेबसाइट पर दिख रहे <small class="en">Active listings</small></span><strong id="active-total">—</strong></article><article><span>श्रेणियाँ <small class="en">Categories</small></span><strong id="category-total">—</strong></article></div>
       <div class="workspace">
-        <section class="panel editor"><div class="panel-head"><div><div class="kicker">CATALOGUE EDITOR</div><h2 id="editor-title">➕ नया सामान जोड़ें <small class="en">Add a product</small></h2></div><button id="reset-form" class="text-btn" type="button">फ़ॉर्म साफ़ करें <small class="en">Clear form</small></button></div>
+        <section id="sec-add" class="panel editor"><div class="panel-head"><div><div class="kicker">CATALOGUE EDITOR</div><h2 id="editor-title">➕ नया सामान जोड़ें <small class="en">Add a product</small></h2></div><button id="reset-form" class="text-btn" type="button">फ़ॉर्म साफ़ करें <small class="en">Clear form</small></button></div>
           <form id="product-form">
             <input type="hidden" name="id">
             <label>सामान का नाम <small class="en">Product name</small><input name="name" required maxlength="120" placeholder="e.g. Sheesham king-size bed"></label>
@@ -45,21 +77,34 @@
             <button class="primary-btn" id="save-product" type="submit">✔ सामान सेव करें <small class="en">Save product</small></button><p id="form-message" class="message" role="status"></p>
           </form>
         </section>
-        <section class="panel listings"><div class="panel-head"><div><div class="kicker">YOUR INVENTORY</div><h2>सारा सामान <small class="en">All products</small></h2></div><button id="refresh" class="secondary-btn">🔄 ताज़ा करें <small class="en">Refresh</small></button></div>
+        <section id="sec-products" class="panel listings"><div class="panel-head"><div><div class="kicker">YOUR INVENTORY</div><h2>सारा सामान <small class="en">All products</small></h2></div><button id="refresh" class="secondary-btn">🔄 ताज़ा करें <small class="en">Refresh</small></button></div>
           <div class="search-row"><input id="filter-products" type="search" placeholder="Search products…"><span id="list-count" class="subtle"></span></div>
           <div id="product-list" class="product-list"><p class="subtle">Loading products…</p></div>
         </section>
       </div>
       <p class="security-note">Admin access is verified by Supabase Auth and the database admin role. Never share your password or add secret keys to this website.</p>
-      <section class="panel inquiry-panel settings-panel"><div class="panel-head"><div><div class="kicker">STORE CONFIGURATION</div><h2>भुगतान और संपर्क सेटिंग <small class="en">Payment &amp; contact settings</small></h2></div></div><form id="store-settings-form" class="settings-form"><label>UPI ID <small class="en">UPI ID (VPA)</small><input name="upi_id" placeholder="yourname@bank" maxlength="100" required></label><label>UPI पर दिखने वाला नाम <small class="en">UPI display name</small><input name="upi_name" placeholder="Rudra Furniture Mart" maxlength="100" required></label><label>दुकान का फ़ोन <small class="en">Customer support phone</small><input name="phone" placeholder="9451713626" maxlength="20"></label><label>UPI QR फ़ोटो <small class="en">UPI QR image</small><input name="upi_qr" type="file" accept="image/png,image/jpeg,image/webp"></label><label>GST नंबर (न हो तो खाली छोड़ें) <small class="en">Business GSTIN (leave blank if not registered)</small><input name="business_gstin" maxlength="15" placeholder="15-character GSTIN"></label><label>दुकान का क़ानूनी नाम <small class="en">Legal business name</small><input name="business_legal_name" maxlength="160" value="Rudra Furniture Mart"></label><label>दुकान का पता <small class="en">Business address</small><input name="business_address" maxlength="250" value="Vishwakarmanagar, Bataubeer, Shahpur Badlapur, Jaunpur, Uttar Pradesh - 222125, India"></label><button class="primary-btn" type="submit">✔ सेटिंग सेव करें <small class="en">Save store settings</small></button><p id="settings-message" class="message" role="status"></p></form></section>
-      <section class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER LEADS</div><h2>📝 नई पूछताछ <small class="en">Recent enquiries</small></h2></div><button id="refresh-inquiries" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh enquiries</small></button></div><div id="inquiry-list" class="product-list"><p class="subtle">Loading enquiries…</p></div></section>
-      <section class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">BILLING CONTROL</div><h2>🧾 बिल की माँग <small class="en">Customer bill requests</small></h2></div><button id="refresh-bills" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh bill requests</small></button></div><div id="bill-request-list" class="product-list"><p class="subtle">Loading bill requests…</p></div></section>
-      <section class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER VOICE</div><h2>⭐ ग्राहकों की राय <small class="en">Feedback & ratings</small></h2></div><div class="inquiry-controls"><button id="share-review-form" class="secondary-btn" type="button">राय वाला फ़ॉर्म शेयर करें <small class="en">Copy / share rating form</small></button><button id="add-review" class="primary-btn" type="button">राय जोड़ें <small class="en">Add customer rating</small></button><button id="refresh-reviews" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh feedback</small></button></div></div><div id="review-list" class="product-list"><p class="subtle">Loading customer feedback…</p></div></section>
-      <section class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">TEAM OPERATIONS</div><h2>👷 कारीगरों की मासिक राय <small class="en">Monthly worker feedback</small></h2><p class="subtle">हर महीने नया लिंक बनाएँ और कारीगरों की राय देखें। <small class="en">Create a fresh survey link each month and review team responses.</small></p></div></div><form id="worker-month-form" class="settings-form"><label>महीना <small class="en">Month / survey title</small><input name="month_label" required placeholder="November 2026"></label><button class="primary-btn" type="submit">➕ इस महीने का लिंक बनाएँ <small class="en">Create monthly feedback link</small></button><p id="worker-month-message" class="message"></p></form><div id="worker-month-list" class="product-list">Loading monthly surveys…</div><div id="worker-response-list" class="product-list"></div></section>
-      <section class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">PAYMENT VERIFICATION</div><h2>💳 जाँच के लिए आए UPI भुगतान <small class="en">UPI payments awaiting verification</small></h2></div><button id="refresh-customer-payments" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh payments</small></button></div><div id="customer-payment-list" class="product-list">Loading payment submissions…</div></section><section class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">SALES &amp; FULFILMENT</div><h2>🛒 ग्राहकों के ऑर्डर <small class="en">Customer orders</small></h2></div><button id="refresh-orders" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh orders</small></button></div><div id="order-list" class="product-list"><p class="subtle">Loading orders…</p></div></section>
+      <section id="sec-settings" class="panel inquiry-panel settings-panel"><div class="panel-head"><div><div class="kicker">STORE CONFIGURATION</div><h2>भुगतान और संपर्क सेटिंग <small class="en">Payment &amp; contact settings</small></h2></div></div><form id="store-settings-form" class="settings-form"><label>UPI ID <small class="en">UPI ID (VPA)</small><input name="upi_id" placeholder="yourname@bank" maxlength="100" required></label><label>UPI पर दिखने वाला नाम <small class="en">UPI display name</small><input name="upi_name" placeholder="Rudra Furniture Mart" maxlength="100" required></label><label>दुकान का फ़ोन <small class="en">Customer support phone</small><input name="phone" placeholder="9451713626" maxlength="20"></label><label>UPI QR फ़ोटो <small class="en">UPI QR image</small><input name="upi_qr" type="file" accept="image/png,image/jpeg,image/webp"></label><label>GST नंबर (न हो तो खाली छोड़ें) <small class="en">Business GSTIN (leave blank if not registered)</small><input name="business_gstin" maxlength="15" placeholder="15-character GSTIN"></label><label>दुकान का क़ानूनी नाम <small class="en">Legal business name</small><input name="business_legal_name" maxlength="160" value="Rudra Furniture Mart"></label><label>दुकान का पता <small class="en">Business address</small><input name="business_address" maxlength="250" value="Vishwakarmanagar, Bataubeer, Shahpur Badlapur, Jaunpur, Uttar Pradesh - 222125, India"></label><button class="primary-btn" type="submit">✔ सेटिंग सेव करें <small class="en">Save store settings</small></button><p id="settings-message" class="message" role="status"></p></form></section>
+      <section id="sec-enquiries" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER LEADS</div><h2>📝 नई पूछताछ <small class="en">Recent enquiries</small></h2></div><button id="refresh-inquiries" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh enquiries</small></button></div><div id="inquiry-list" class="product-list"><p class="subtle">Loading enquiries…</p></div></section>
+      <section id="sec-bills" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">BILLING CONTROL</div><h2>🧾 बिल की माँग <small class="en">Customer bill requests</small></h2></div><button id="refresh-bills" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh bill requests</small></button></div><div id="bill-request-list" class="product-list"><p class="subtle">Loading bill requests…</p></div></section>
+      <section id="sec-reviews" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER VOICE</div><h2>⭐ ग्राहकों की राय <small class="en">Feedback & ratings</small></h2></div><div class="inquiry-controls"><button id="share-review-form" class="secondary-btn" type="button">राय वाला फ़ॉर्म शेयर करें <small class="en">Copy / share rating form</small></button><button id="add-review" class="primary-btn" type="button">राय जोड़ें <small class="en">Add customer rating</small></button><button id="refresh-reviews" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh feedback</small></button></div></div><div id="review-list" class="product-list"><p class="subtle">Loading customer feedback…</p></div></section>
+      <section id="sec-feedback" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">TEAM OPERATIONS</div><h2>👷 कारीगरों की मासिक राय <small class="en">Monthly worker feedback</small></h2><p class="subtle">हर महीने नया लिंक बनाएँ और कारीगरों की राय देखें। <small class="en">Create a fresh survey link each month and review team responses.</small></p></div></div><form id="worker-month-form" class="settings-form"><label>महीना <small class="en">Month / survey title</small><input name="month_label" required placeholder="November 2026"></label><button class="primary-btn" type="submit">➕ इस महीने का लिंक बनाएँ <small class="en">Create monthly feedback link</small></button><p id="worker-month-message" class="message"></p></form><div id="worker-month-list" class="product-list">Loading monthly surveys…</div><div id="worker-response-list" class="product-list"></div></section>
+      <section id="sec-payments" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">PAYMENT VERIFICATION</div><h2>💳 जाँच के लिए आए UPI भुगतान <small class="en">UPI payments awaiting verification</small></h2></div><button id="refresh-customer-payments" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh payments</small></button></div><div id="customer-payment-list" class="product-list">Loading payment submissions…</div></section><section id="sec-orders" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">SALES &amp; FULFILMENT</div><h2>🛒 ग्राहकों के ऑर्डर <small class="en">Customer orders</small></h2></div><button id="refresh-orders" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh orders</small></button></div><div id="order-list" class="product-list"><p class="subtle">Loading orders…</p></div></section>
     </section>
   </main>
   <footer>© <span id="year"></span> Rudra Furniture Mart</footer>
 </div>
 <script type="module" src="admin.js?v=b2615524"></script>
+<script>
+(function(){var nav=document.getElementById('side-nav'),scrim=document.getElementById('side-scrim'),tg=document.getElementById('side-toggle');
+function open(){nav.classList.add('open');scrim.hidden=false;tg.setAttribute('aria-expanded','true')}
+function close(){nav.classList.remove('open');scrim.hidden=true;tg.setAttribute('aria-expanded','false')}
+tg.addEventListener('click',open);scrim.addEventListener('click',close);document.getElementById('side-close').addEventListener('click',close);
+document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
+nav.querySelectorAll('a').forEach(function(a){a.addEventListener('click',function(){close()})});
+document.getElementById('side-logout').addEventListener('click',function(){close();document.getElementById('logout').click()});
+var links=[].slice.call(nav.querySelectorAll('a[href^="#"]'));
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(a){a.classList.toggle('is-on',a.getAttribute('href')==='#'+e.target.id)})}})},{rootMargin:'-20% 0px -70% 0px'});
+links.forEach(function(a){var t=document.querySelector(a.getAttribute('href'));if(t)io.observe(t)});
+})();
+</script>
 </body></html>
