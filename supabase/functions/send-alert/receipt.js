@@ -91,7 +91,7 @@ export async function buildReceipt(lib, d) {
   const col = (a) => rgb(a[0], a[1], a[2]);
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Receipt ${toLatin(d.receiptNo)} - Rudra Furniture Mart`);
-  pdf.setAuthor('Rudra Furniture Mart'); pdf.setCreator('rudrafurnituremart.com'); pdf.setSubject('Payment receipt');
+  pdf.setAuthor('Rudra Furniture Mart'); pdf.setCreator('rudrafurnituremart.com'); pdf.setSubject(d.docTitle ? 'Bill' : 'Payment receipt');
   const page = pdf.addPage([595.28, 841.89]);
   const W = 595.28, H = 841.89, M = 40;
   const R = await pdf.embedFont(StandardFonts.Helvetica);
@@ -120,8 +120,8 @@ export async function buildReceipt(lib, d) {
 
   // ---------- title row ----------
   let y = H - 160;
-  text(d.isPartial ? 'PAYMENT RECEIPT (PART PAYMENT)' : 'PAYMENT RECEIPT', M, y, { font: B, size: 17, color: C.walnut });
-  right(`Receipt No. ${d.receiptNo}`, W - M, y + 2, { font: B, size: 11, color: C.walnut });
+  text(d.docTitle || (d.isPartial ? 'PAYMENT RECEIPT (PART PAYMENT)' : 'PAYMENT RECEIPT'), M, y, { font: B, size: 17, color: C.walnut });
+  right(`${d.docTitle ? 'Bill' : 'Receipt'} No. ${d.receiptNo}`, W - M, y + 2, { font: B, size: 11, color: C.walnut });
   right(`Date: ${d.receiptDate}`, W - M, y - 13, { size: 9.5, color: C.muted });
   hline(M, W - M, y - 22, C.gold, 1.2);
 
@@ -178,7 +178,14 @@ export async function buildReceipt(lib, d) {
   if (Number(d.delivery)) trow('Delivery', money(d.delivery));
   if (Number(d.discount)) trow('Discount', '- ' + money(d.discount));
   hline(tx + 10, W - M - 10, ty + 8, C.line);
-  trow('Order total', money(d.total), { bold: true, size: 11, color: C.ink, gap: 22 });
+  if (d.gst && d.gst.length) {
+    for (const g of d.gst) {
+      trow(`Taxable value @${g.rate}%`, money(g.taxable), { size: 9 , gap: 13 });
+      trow(`CGST ${g.rate / 2}% + SGST ${g.rate / 2}%`, money(g.cgst + g.sgst), { size: 9, gap: 15 });
+    }
+    hline(tx + 10, W - M - 10, ty + 8, C.line);
+  }
+  trow(d.gst && d.gst.length ? 'Order total (incl. GST)' : 'Order total', money(d.total), { bold: true, size: 11, color: C.ink, gap: 22 });
   box(tx, ty - 8, tw, 28, { fill: C.greenBg, border: C.green, bw: 1 });
   text('AMOUNT PAID', tx + 10, ty + 2, { font: B, size: 10.5, color: C.green });
   right(money(d.paid), W - M - 10, ty + 1, { font: B, size: 14, color: C.green });

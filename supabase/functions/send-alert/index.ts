@@ -134,8 +134,8 @@ async function orderBundle(orderId: string) {
   if (!order) return null;
   const { data: items } = await db.from("order_items").select("product_name,quantity,unit_price,line_total,selected_size,custom_dimensions").eq("order_id", orderId);
   const { data: pays } = await db.from("customer_payment_submissions").select("id,amount,transaction_reference,status,mode,submitted_at,verified_at,verified_by").eq("order_id", orderId).eq("status", "verified").order("verified_at", { ascending: true, nullsFirst: true }).order("submitted_at", { ascending: true });
-  const { data: bill } = await db.from("bill_requests").select("invoice_number").eq("order_id", orderId).eq("request_status", "approved").order("approved_at", { ascending: false }).limit(1).maybeSingle();
-  return { order, items: items || [], pays: pays || [], invoice: bill?.invoice_number || "" };
+  const { data: bill } = await db.from("bill_requests").select("invoice_number,bill_data").eq("order_id", orderId).eq("request_status", "approved").order("approved_at", { ascending: false }).limit(1).maybeSingle();
+  return { order, items: items || [], pays: pays || [], invoice: bill?.invoice_number || "", billData: bill?.bill_data || null };
 }
 
 // One receipt per verified payment: "paid" = all verified payments up to and including this one.
@@ -161,6 +161,32 @@ function receiptData(b: any, shop: any, paymentId?: string) {
     paid: paidToDate, thisPayment: Number(thisPay?.amount || paidToDate), balance: Math.max(0, total - paidToDate), isPartial,
     verifiedBy: thisPay?.verified_by || null,
   };
+}
+// The bill (tax invoice when GST is on): full order, all payments, GST split per rate.
+function billData(b: any, shop: any) {
+  const d: any = receiptData(b, shop);
+  const bd = b.billData || {};
+  d.docTitle = bd.gst_applied ? "TAX INVOICE" : "BILL / INVOICE";
+  d.receiptNo = b.invoice || d.receiptNo; d.receiptDate = IST(new Date());
+  d.paid = b.pays.reduce((s: number, p: any) => s + Number(p.amount || 0), 0); d.thisPayment = 0;
+  d.balance = Math.max(0, d.total - d.paid); d.isPartial = d.balance > 0.009;
+  d.payMode = [...new Set(b.pays.map((p: any) => MODE_NAME[p.mode] || "UPI"))].join(" + ") || d.payMode;
+  if (bd.gst_applied) {
+    const by: Record<string, { taxable: number; tax: number }> = {};
+    for (const it of (bd.items || [])) {
+      const r = Number(it.gst_rate || 0); const q = Number(it.quantity || 1); const base = Number(it.unit_price || 0) * q;
+      by[r] = by[r] || { taxable: 0, tax: 0 }; by[r].taxable += base; by[r].tax += base * r / 100;
+    }
+    d.gst = Object.entries(by).filter(([r]) => Number(r) > 0).map(([r, v]) => ({ rate: Number(r), taxable: v.taxable, cgst: v.tax / 2, sgst: v.tax / 2 }));
+    d.items = (bd.items || []).map((it: any) => ({ name: it.name, detail: [it.selected_size || it.custom_dimensions, it.hsn_code ? "HSN " + it.hsn_code : "", it.gst_rate ? `GST ${Number(it.gst_rate)}% incl.` : ""].filter(Boolean).join(" · "), qty: it.quantity, rate: Number(it.mrp_incl_gst ?? it.unit_price), amount: Number(it.line_total ?? Number(it.mrp_incl_gst ?? it.unit_price) * it.quantity) }));
+    d.gstin = bd.gstin || d.gstin;
+  }
+  return d;
+}
+async function billPdf(b: any, shop: any) {
+  const d = billData(b, shop);
+  const pdf = await buildReceipt(pdfLib, d);
+  return { d, b64: btoa(Array.from(pdf, (c: number) => String.fromCharCode(c)).join("")), filename: `Rudra-Furniture-Bill-${d.receiptNo}.pdf` };
 }
 async function receiptPdf(b: any, shop: any, paymentId?: string) {
   const d = receiptData(b, shop, paymentId);
@@ -229,6 +255,16 @@ async function sendCustomer(row: Record<string, any>) {
       "रुद्र फ़र्नीचर मार्ट पर ऑर्डर करने के लिए धन्यवाद। हम जल्दी ही आपको कॉल करके ऑर्डर पक्का करेंगे। भुगतान होते ही आपकी रसीद (PDF) इसी ईमेल पर आ जाएगी।<br><span style='color:#6E5D4B;font-size:13px'>Thank you for your order. We will call you soon to confirm it. Your receipt (PDF) will be emailed as soon as payment is received.</span>",
       [["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ["कुल रक़म · Total", rupee(o.total)], ["डिलीवरी पता · Address", [o.address_line, o.city, o.pincode].filter(Boolean).join(", ")]],
       "", ["💳 भुगतान करें / बिल देखें · Pay or view bill", `${SITE}/order-bill.html`]);
+  } else if (row.kind === "customer_bill") {
+    if (!b.invoice) return { ok: false, error: "no approved bill for this order" };
+    const { d, b64, filename } = await billPdf(b, shop);
+    attachments = [{ filename, content: b64 }];
+    subject = `🧾 आपका बिल · Your bill ${d.receiptNo} — ${o.order_number}`;
+    html = customerPage("🧾 आपका बिल तैयार है", `नमस्ते ${esc(o.customer_name)} जी 🙏`,
+      `रुद्र फ़र्नीचर मार्ट से ख़रीदारी के लिए धन्यवाद। आपका बिल (PDF) इस ईमेल के साथ लगा है।<br><span style='color:#6E5D4B;font-size:13px'>Thank you for shopping with us. Your bill (PDF) is attached to this email.</span>`,
+      [["बिल नंबर · Bill no.", d.receiptNo], ["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ["कुल रक़म · Total", rupee(d.total)], ["मिला · Paid", rupee(d.paid)], ["बाक़ी · Balance", d.balance > 0 ? rupee(d.balance) : "कुछ बाक़ी नहीं ✓ · Nil"], ["GSTIN", d.gstin || ""]],
+      `<div style="margin:16px 0 0;background:#DCFCE7;border:1px solid #86EFAC;border-radius:12px;padding:12px 14px;color:#14532D">📎 <b>बिल PDF नीचे लगा है</b> · Bill PDF attached below<br><span style="font-size:13px">${esc(filename)}</span></div>`,
+      ["🧾 बिल ऑनलाइन देखें · View bill online", `${SITE}/order-bill.html`]);
   } else {
     if (!b.pays.length) return { ok: false, error: "no verified payment found for this order" };
     const { d, b64, filename } = await receiptPdf(b, shop, row.payload?.payment_id);
@@ -249,30 +285,31 @@ async function sendCustomer(row: Record<string, any>) {
   } else {
     customerNote = "customer gave no email";
   }
-  if (row.kind !== "customer_receipt") return customerOk ? { ok: true, to: "customer" } : { ok: false, error: customerNote, skip: !email };
+  if (row.kind !== "customer_receipt" && row.kind !== "customer_bill") return customerOk ? { ok: true, to: "customer" } : { ok: false, error: customerNote, skip: !email };
 
-  // Team email (owner + managers) on every payment confirmation, with the receipt attached.
+  // Team email (owner + managers) on every payment confirmation and every bill, with the PDF attached.
   const t = await team();
-  const d2 = receiptData(b, shop, row.payload?.payment_id);
-  const byId = d2.verifiedBy || row.payload?.by;
+  const isBill = row.kind === "customer_bill";
+  const d2: any = isBill ? billData(b, shop) : receiptData(b, shop, row.payload?.payment_id);
+  const byId = isBill ? row.payload?.by : (d2.verifiedBy || row.payload?.by);
   const by = t.list.find((m) => m.user_id === byId);
   const ROLE_HI: Record<string, string> = { admin: "मालिक", staff: "मैनेजर", senior_carpenter: "सीनियर कारीगर" };
   const byText = by ? `${ROLE_HI[by.role] || by.role} (${by.email})` : "वेबसाइट / सिस्टम";
   const forward = customerOk
     ? `✅ ग्राहक को रसीद ईमेल पर भेज दी गई (${esc(email)})।`
     : `📎 ${email ? "ग्राहक को ईमेल नहीं जा सका" : "ग्राहक ने ईमेल नहीं दिया"} — रसीद PDF डाउनलोड करके ग्राहक को WhatsApp पर भेज दें।<br><a href="https://wa.me/91${phone10(o.phone)}?text=${encodeURIComponent(`नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका भुगतान मिल गया, धन्यवाद! आपकी रसीद भेज रहे हैं।`)}" style="color:#128C7E;font-weight:800">💬 ग्राहक को WhatsApp खोलें</a>`;
-  const teamHtml = page(d2.isPartial ? "✅ आंशिक भुगतान पक्का हुआ · Part payment confirmed" : "✅ भुगतान पक्का हुआ · Payment confirmed",
+  const teamHtml = page(isBill ? `🧾 बिल बना · Bill generated — ${esc(d2.receiptNo)}` : d2.isPartial ? "✅ आंशिक भुगतान पक्का हुआ · Part payment confirmed" : "✅ भुगतान पक्का हुआ · Payment confirmed",
     `<b>${esc(o.customer_name)}</b> का भुगतान पक्का कर दिया गया। रसीद PDF साथ में लगी है।<br><span style="color:#6E5D4B;font-size:13px">Payment confirmed. Receipt PDF attached.</span>`,
-    [["ऑर्डर · Order", o.order_number], ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", o.phone], ["यह भुगतान · This payment", `${rupee(d2.thisPayment)} (${d2.payMode})`], ["अब तक मिला · Paid so far", rupee(d2.paid)], ["कुल · Total", rupee(d2.total)], ["बाक़ी · Balance", d2.balance > 0 ? rupee(d2.balance) : "—"], ["UPI नंबर / UTR", d2.payRef], ["किसने पक्का किया · Confirmed by", byText]],
+    [["बिल · Bill", isBill ? d2.receiptNo : ""], ["ऑर्डर · Order", o.order_number], ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", o.phone], ["यह भुगतान · This payment", isBill ? "" : `${rupee(d2.thisPayment)} (${d2.payMode})`], ["अब तक मिला · Paid so far", rupee(d2.paid)], ["कुल · Total", rupee(d2.total)], ["बाक़ी · Balance", d2.balance > 0 ? rupee(d2.balance) : "—"], ["UPI नंबर / UTR", d2.payRef], [isBill ? "किसने बनाया · Made by" : "किसने पक्का किया · Confirmed by", byText]],
     o.phone, o.customer_name, ["🛒 ऐप में ऑर्डर देखें · Open orders", `${SITE}/app/#orders`]).replace("</table>", `</table><div style="margin:14px 0 0;background:${customerOk ? "#DCFCE7" : "#FEF3C7"};border:1px solid ${customerOk ? "#86EFAC" : "#F59E0B"};border-radius:12px;padding:12px 14px;color:${customerOk ? "#14532D" : "#78350F"}">${forward}</div>`);
-  const r2 = await sendTeam({ subject: `✅ भुगतान पक्का · ${rupee(d2.thisPayment)} — ${o.customer_name} · ${o.order_number}`, html: teamHtml, attachments }, `rfm-team-${row.id}`);
+  const r2 = await sendTeam({ subject: isBill ? `🧾 बिल बना · ${d2.receiptNo} — ${o.customer_name} · ${rupee(d2.total)}` : `✅ भुगतान पक्का · ${rupee(d2.thisPayment)} — ${o.customer_name} · ${o.order_number}`, html: teamHtml, attachments }, `rfm-team-${row.id}`);
   const note = [customerOk ? "" : customerNote, r2.note].filter(Boolean).join("; ");
   if (r2.ok || customerOk) return { ok: true, to: customerOk ? "customer+team" : "team", note };
   return { ok: false, error: `${note}; team email failed: ${r2.status} ${r2.err}` };
 }
 
 async function sendOne(row: Record<string, any>) {
-  if (row.kind === "customer_order" || row.kind === "customer_receipt") {
+  if (row.kind === "customer_order" || row.kind === "customer_receipt" || row.kind === "customer_bill") {
     let r: any;
     try { r = await sendCustomer(row); } catch (e) { r = { ok: false, error: "receipt error: " + String(e?.message || e).slice(0, 200) }; }
     await db.from("alert_queue").update(r.ok || r.skip

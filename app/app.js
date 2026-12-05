@@ -86,8 +86,8 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts'];
+const loaders = { bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills'];
 const CARP_TABS = ['work', 'watt', 'recv', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
@@ -961,3 +961,40 @@ $('#recv-form').addEventListener('submit', async (e) => {
   $('#recv-utr').value = ''; $('#recv-amt-box').hidden = true;
   loadRecv();
 });
+
+
+// ---------- bills (owner + manager): make / re-send, emailed to customer + managers + owner ----------
+let billSeg = 'todo';
+async function loadBills() {
+  document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.classList.toggle('is-on', b.dataset.b === billSeg));
+  const box = $('#bills-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const { data, error } = await supabase.rpc('bills_overview');
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const all = data || [];
+  const full = (o) => Number(o.paid) >= Number(o.total) - 0.01;
+  const groups = { todo: all.filter((o) => full(o) && o.bill_status !== 'approved'), done: all.filter((o) => o.bill_status === 'approved'), unpaid: all.filter((o) => !full(o)) };
+  const n = groups.todo.length; $('#c-btodo').textContent = n || ''; $('#c-btodo').hidden = !n;
+  const rows = groups[billSeg];
+  if (!rows.length) { box.innerHTML = `<div class="empty">${billSeg === 'todo' ? '✅ कोई बिल बनाना बाक़ी नहीं।<br><small>No bills to make.</small>' : 'कुछ नहीं।<br><small>Nothing here.</small>'}</div>`; return; }
+  box.innerHTML = rows.map((o) => {
+    const made = o.bill_status === 'approved', bal = Math.max(0, Number(o.total) - Number(o.paid));
+    return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)}${made ? ' · 🧾 ' + esc(o.invoice_number) : o.bill_status === 'pending' ? ' · ⏳ ग्राहक ने बिल माँगा / Customer asked' : ''}</div></div><div class="amt">${rupee(o.total)}</div></div>
+      <div class="item-sub">💰 मिला / Paid ${rupee(o.paid)}${bal > 0.009 ? ` · बाक़ी / Balance <b>${rupee(bal)}</b>` : ' ✓'} · ${o.email ? '📧 ' + esc(o.email) : '📧 ईमेल नहीं — WhatsApp से भेजें / No email: send on WhatsApp'}</div>
+      <div class="row-btns">
+        ${bal > 0.009 ? `<button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पहले पैसे दर्ज करें<small>Record payment first</small></button>`
+          : `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर से भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill</small>'}</button>`}
+        ${made ? `<a class="btn btn-soft" href="https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका बिल ${o.invoice_number} तैयार है। यहाँ से डाउनलोड करें: https://rudrafurnituremart.com/order-bill.html (बिल नंबर: ${o.invoice_number})`)}" target="_blank" rel="noopener">💬 WhatsApp<small>Send to customer</small></a>` : ''}
+      </div></div>`;
+  }).join('');
+  box.querySelectorAll('[data-bill]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm(`${b.dataset.name} का बिल बनाकर ईमेल करें? (ग्राहक, मैनेजर और मालिक को)\nMake and email the bill?`)) return;
+    b.disabled = true;
+    const { data: r, error: e } = await supabase.rpc('generate_bill', { p_order: b.dataset.bill });
+    b.disabled = false;
+    if (e || !r?.ok) { toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
+    toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`); loadBills();
+  }));
+  box.querySelectorAll('[data-gorecv]').forEach((b) => b.addEventListener('click', () => { showTab('recv'); setTimeout(() => { const sel = $('#recv-order'); if ([...sel.options].some((x) => x.value === b.dataset.gorecv)) { sel.value = b.dataset.gorecv; sel.dispatchEvent(new Event('change')); } }, 700); }));
+}
+document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.addEventListener('click', () => { billSeg = b.dataset.b; loadBills(); }));
+$('#bills-refresh').addEventListener('click', loadBills);

@@ -14,7 +14,7 @@ const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'CODE', 'PRE']);
 const EN_HI = {
   'STORE CONTROL': 'दुकान नियंत्रण', 'CATALOGUE EDITOR': 'सामान संपादक', 'YOUR INVENTORY': 'आपका सामान', 'STORE CONFIGURATION': 'दुकान सेटिंग',
   'CUSTOMER LEADS': 'ग्राहक पूछताछ', 'BILLING CONTROL': 'बिल नियंत्रण', 'CUSTOMER VOICE': 'ग्राहकों की आवाज़', 'TEAM OPERATIONS': 'टीम का काम',
-  'PAYMENT VERIFICATION': 'भुगतान जाँच', 'SALES & FULFILMENT': 'बिक्री और डिलीवरी', 'SECURE ADMIN ACCESS': 'सुरक्षित एडमिन लॉगिन',
+  'PAYMENT VERIFICATION': 'भुगतान जाँच', 'SALES & FULFILMENT': 'बिक्री और डिलीवरी', 'SECURE ADMIN ACCESS': 'सुरक्षित एडमिन लॉगिन', 'SECURE ADMIN ACCESS · OWNER ONLY': 'सुरक्षित एडमिन लॉगिन · सिर्फ़ मालिक',
   'TEAM ACCESS · OWNER ONLY': 'टीम लॉगिन · सिर्फ़ मालिक', 'ALL ACCOUNTS · OWNER ONLY': 'सारे खाते · सिर्फ़ मालिक', 'OVERVIEW': 'एक नज़र में',
   'Search products...': 'सामान ढूँढें...', 'Loading products...': 'सामान लोड हो रहा है...', 'View website': 'वेबसाइट देखें', 'items': 'सामान',
 };

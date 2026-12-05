@@ -52,6 +52,7 @@
     <button type="button" data-go="orders" data-seg="enq" class="only-mgr"><span class="ic">📝</span><span><b>पूछताछ</b><small>Enquiries</small></span></button>
     <button type="button" data-go="att"  class="only-mgr"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
     <button type="button" data-go="cash" data-dir="in" class="only-mgr"><span class="ic">⬇️</span><span><b>पैसा आया</b><small>Money in</small></span></button>
+    <button type="button" data-go="bills" class="only-mgr"><span class="ic">🧾</span><span><b>बिल बनाएँ / भेजें</b><small>Bills</small></span></button>
     <button type="button" data-go="recv" class="only-mgr"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
     <button type="button" data-go="cash" data-dir="out" class="only-mgr"><span class="ic">⬆️</span><span><b>पैसा गया</b><small>Money out</small></span></button>
   </div>
@@ -74,7 +75,7 @@
     <button type="button" data-go="more" data-team="1" class="only-owner"><span class="ic">🔑</span><span><b>टीम लॉगिन</b><small>Team logins</small></span></button>
   </div>
   <div class="side-group"><h3>और <small>More</small></h3>
-    <a href="../admin/" target="_blank" rel="noopener" class="only-mgr"><span class="ic">🛋️</span><span><b>सामान / बिल / सेटिंग</b><small>Products, bills (admin)</small></span></a>
+    <a href="../admin/" target="_blank" rel="noopener" class="only-owner"><span class="ic">🛋️</span><span><b>एडमिन पोर्टल (मालिक)</b><small>Admin portal (owner)</small></span></a>
     <a href="../" target="_blank" rel="noopener" class=""><span class="ic">🌐</span><span><b>वेबसाइट</b><small>Website</small></span></a>
     <a href="tel:9451713626" class=""><span class="ic">📞</span><span><b>दुकान का फ़ोन</b><small>Call shop</small></span></a>
     <button type="button" data-go="more"  class=""><span class="ic">☰</span><span><b>और / बाहर निकलें</b><small>More / log out</small></span></button>
@@ -104,6 +105,7 @@
       <button type="button" data-go="cash" data-dir="in" class="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
       <button type="button" data-go="cash" data-dir="out" class="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
       <button type="button" data-go="recv" class="in">📲<b>QR से पैसे लें</b><small>Receive money</small></button>
+      <button type="button" data-go="bills">🧾<b>बिल बनाएँ</b><small>Bills</small></button>
       <button type="button" data-go="orders">🛒<b>ऑर्डर देखें</b><small>Orders</small></button>
       <button type="button" data-go="wage">👷<b>मज़दूरी दें</b><small>Pay wages</small></button>
       <button type="button" data-go="month">📊<b>महीने का हिसाब</b><small>Month</small></button>
@@ -127,6 +129,18 @@
     <div class="head"><h1>🔨 वर्कशॉप का काम <small class="en">Workshop orders</small></h1><button type="button" class="btn btn-soft small" id="work-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
     <p class="hint">जो सामान बन रहा है, उसका काम आगे बढ़ते ही बटन दबाएँ। मालिक और मैनेजर को तुरंत दिख जाएगा। <span class="en">Tap a step as the work moves forward. The owner and manager see it at once.</span></p>
     <div id="work-list" class="list"></div>
+  </section>
+
+  <!-- Bills (owner + manager) -->
+  <section class="panel" id="tab-bills" hidden>
+    <div class="head"><h1>🧾 बिल <small class="en">Bills</small></h1><button type="button" class="btn btn-soft small" id="bills-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
+    <p class="hint">पूरा पैसा मिलने पर बिल अपने आप बनता है। यहाँ से बिल बना सकते हैं या दोबारा भेज सकते हैं — ग्राहक, मैनेजर और मालिक तीनों को PDF के साथ ईमेल जाता है। <span class="en">Bills are made automatically when fully paid. Make or re-send a bill here — the customer, managers and owner all get it by email with the PDF.</span></p>
+    <div class="toggle seg" id="bills-seg" role="group" aria-label="बिल">
+      <button type="button" data-b="todo" class="is-on">⏳ बनाने हैं<small>To make</small><b class="count" id="c-btodo"></b></button>
+      <button type="button" data-b="done">✅ बने हुए<small>Made</small></button>
+      <button type="button" data-b="unpaid">💰 पैसे बाक़ी<small>Not fully paid</small></button>
+    </div>
+    <div id="bills-list" class="list"></div>
   </section>
 
   <!-- Receive money: shop QR / UPI, amount QR, record the payment -->
@@ -289,7 +303,8 @@
       <button type="button" data-go="history" class="only-owner">📜<b>बदलाव का रिकॉर्ड</b><small>Change history</small></button>
       <button type="button" data-go="bin" class="only-owner">🗑️<b>रीसायकल बिन</b><small>Recycle bin</small></button>
       <button type="button" data-go="accounts" class="only-owner">🙋<b>सारे खाते</b><small>All accounts</small></button>
-      <a href="../admin/" target="_blank" rel="noopener" class="only-mgr">🧾<b>बिल / सामान</b><small>Bills &amp; products (admin)</small></a>
+      <button type="button" data-go="bills" class="only-mgr">🧾<b>बिल बनाएँ</b><small>Bills</small></button>
+      <a href="../admin/" target="_blank" rel="noopener" class="only-owner">🛋️<b>एडमिन पोर्टल</b><small>Admin portal (owner)</small></a>
       <a href="../" target="_blank" rel="noopener">🌐<b>वेबसाइट</b><small>Website</small></a>
       <a href="tel:9451713626">📞<b>दुकान का फ़ोन</b><small>Call shop</small></a>
     </div>
@@ -431,6 +446,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>
