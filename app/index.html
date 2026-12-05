@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=11">
+<link rel="stylesheet" href="app.css?v=12">
 </head>
 <body>
 <header class="bar">
@@ -493,14 +493,29 @@
 
   <!-- Attendance -->
   <section class="panel" id="tab-att" hidden>
-    <div class="head">
-      <h1>हाज़िरी <small class="en">Attendance</small></h1><span class="today" id="att-day"></span>
-      <label class="date">📅 तारीख़ <small>Date</small> <input type="date" id="att-date"></label>
+    <div class="head"><h1>✅ हाज़िरी <small class="en">Attendance</small></h1></div>
+    <div class="toggle seg" id="att-view" role="group">
+      <button type="button" data-v="day" class="is-on">📅 एक दिन<small>Mark a day</small></button>
+      <button type="button" data-v="month">📊 महीने की रिपोर्ट<small>Month report</small></button>
     </div>
-    <p class="hint">👆 आते ही <b>⏱ आया</b>, जाते समय <b>⏱ गया</b> दबाएँ — समय अपने आप लिखा जाएगा (बदल भी सकते हैं)। <span class="en">Tap ⏱ In when a worker arrives and ⏱ Out when they leave; the time is saved (you can change it).</span></p>
-    <div id="att-summary" class="chips"></div>
-    <div id="att-list" class="list"></div>
-    <button type="button" class="btn btn-soft" id="att-all-present">✅ बाक़ी सबको हाज़िर लगाएँ <small>Mark rest present</small></button>
+    <div id="att-day-view">
+      <div class="att-nav">
+        <button type="button" data-step="-1" aria-label="पिछला दिन">◀</button>
+        <input type="date" id="att-date" aria-label="तारीख़ / Date">
+        <button type="button" data-step="1" aria-label="अगला दिन">▶</button>
+        <button type="button" id="att-today">आज<small>Today</small></button>
+      </div>
+      <p class="att-dayline" id="att-day"></p>
+      <div id="att-summary" class="chips"></div>
+      <button type="button" class="btn btn-main" id="att-all-present">✅ बाक़ी सबको हाज़िर लगाएँ <small>Mark everyone else present</small></button>
+      <p class="hint">👆 आते ही <b>⏱ आया</b>, जाते समय <b>⏱ गया</b> दबाएँ — समय अपने आप लिखा जाएगा (बदल भी सकते हैं)। <span class="en">Tap ⏱ In when a worker arrives and ⏱ Out when they leave.</span></p>
+      <div id="att-list" class="list"></div>
+    </div>
+    <div id="att-month-view" hidden>
+      <label class="date">📅 महीना <small>Month</small> <input type="month" id="att-month"></label>
+      <p class="hint" id="att-rule"></p>
+      <div id="att-month-list" class="list"></div>
+    </div>
   </section>
 
   <!-- Cash book -->
@@ -630,6 +645,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>

@@ -519,7 +519,7 @@ const DAY_HI = ['रविवार', 'सोमवार', 'मंगलवा�
 const dayName = (iso) => { const d = new Date(iso + 'T00:00'); return `${DAY_HI[d.getDay()]} · ${DAY_EN[d.getDay()]}`; };
 let workSet = null;
 async function getWorkSet() { if (!workSet) { const { data } = await supabase.rpc('work_settings'); workSet = data || { start: '09:00', end: '18:00', grace: 10 }; } return workSet; }
-const lateMark = (tin, ws) => { if (!tin) return ''; const [h, m] = ws.start.split(':').map(Number); const [a, b] = tin.split(':').map(Number); return (a * 60 + b) > (h * 60 + m + Number(ws.grace || 0)) ? '<span class="late">⏰ देर से · Late</span>' : '<span class="ontime">✔ समय पर · On time</span>'; };
+const lateMark = (tin, ws) => { if (!tin) return ''; const [h, m] = ws.start.split(':').map(Number); const [a, b] = tin.split(':').map(Number); const d = a * 60 + b - (h * 60 + m); return d > Number(ws.grace || 0) ? `<span class="late">⏰ ${d} मिनट देर · Late ${d} min</span>` : '<span class="ontime">✔ समय पर · On time</span>'; };
 function inoutHtml(wid, a, ws) {
   return `<div class="inout"><div class="io"><button type="button" data-io="in" data-w="${wid}" class="${a.check_in || a.in ? 'set' : ''}">⏱ आया<small> In</small></button><input type="time" data-iot="in" data-w="${wid}" value="${(a.check_in || a.in || '').slice(0, 5)}"></div>
     <div class="io"><button type="button" data-io="out" data-w="${wid}" class="${a.check_out || a.out ? 'set' : ''}">⏱ गया<small> Out</small></button><input type="time" data-iot="out" data-w="${wid}" value="${(a.check_out || a.out || '').slice(0, 5)}"></div></div>
@@ -538,8 +538,9 @@ function bindInOut(box, day, after) {
 }
 async function loadAttendance() {
   const day = $('#att-date').value;
-  $('#att-day').textContent = `${hiDate(day)} · ${dayName(day)}`;
   const ws = await getWorkSet();
+  const dd = new Date(day + 'T12:00:00');
+  $('#att-day').innerHTML = `📅 <b>${day === todayISO() ? 'आज · ' : ''}${dd.getDate()} ${dd.toLocaleDateString('hi-IN', { month: 'long' })} ${dd.getFullYear()} · ${DAY_HI[dd.getDay()]}</b><small>${DAY_EN[dd.getDay()]} · काम ${ws.start}–${ws.end} · ${ws.grace} मिनट बाद देर</small>`;
   const active = workers.filter((w) => w.is_active);
   const box = $('#att-list');
   if (!active.length) { box.innerHTML = '<div class="empty">👥 पहले “कारीगर” बटन दबाकर अपने कारीगर जोड़ें।<br><small>First add workers in the Workers tab.</small></div>'; $('#att-summary').innerHTML = ''; return; }
@@ -549,7 +550,7 @@ async function loadAttendance() {
   box.innerHTML = active.map((w) => {
     const a = map[w.id] || {};
     const b = (s, label) => `<button type="button" data-w="${w.id}" data-s="${s}" class="${a.status === s ? 'is-on' : ''}">${label}</button>`;
-    return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div></div>
+    return `<div class="item att-item ${a.status ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div></div>
       <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
       ${inoutHtml(w.id, a, ws)}
       <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label></div>`;
@@ -557,13 +558,36 @@ async function loadAttendance() {
   box.querySelectorAll('.att-btns button').forEach((btn) => btn.addEventListener('click', () => markAttendance(btn.dataset.w, btn.dataset.s)));
   box.querySelectorAll('[data-ot]').forEach((inp) => inp.addEventListener('change', () => saveOvertime(inp.dataset.ot, inp.value)));
   bindInOut(box, day, loadAttendance);
-  summariseAttendance(map, active.length);
+  summariseAttendance(map, active.length, ws);
 }
-function summariseAttendance(map, total) {
-  const c = { present: 0, half: 0, absent: 0, paid_leave: 0 };
-  Object.values(map).forEach((a) => { if (c[a.status] != null) c[a.status]++; });
+const lateMin = (tin, ws) => { if (!tin) return 0; const [h, m] = ws.start.split(':').map(Number); const [a, b] = tin.split(':').map(Number); const d = a * 60 + b - (h * 60 + m); return d > Number(ws.grace || 0) ? d : 0; };
+function summariseAttendance(map, total, ws) {
+  const c = { present: 0, half: 0, absent: 0, paid_leave: 0, late: 0 };
+  Object.values(map).forEach((a) => { if (c[a.status] != null) c[a.status]++; if (ws && lateMin((a.check_in || '').slice(0, 5), ws)) c.late++; });
   const left = total - Object.keys(map).filter((id) => workers.some((w) => w.id === id && w.is_active)).length;
-  $('#att-summary').innerHTML = `<span class="chip in">✅ ${c.present}</span><span class="chip half">🌗 ${c.half}</span><span class="chip out">❌ ${c.absent}</span><span class="chip leave">🏖️ ${c.paid_leave}</span>${left > 0 ? `<span class="chip">⏳ बाक़ी / Left ${left}</span>` : '<span class="chip in">सबकी हाज़िरी लग गई / All done</span>'}`;
+  $('#att-summary').innerHTML = `<span class="chip in">✅ ${c.present}</span><span class="chip half">🌗 ${c.half}</span><span class="chip out">❌ ${c.absent}</span><span class="chip leave">🏖️ ${c.paid_leave}</span><span class="chip late">⏰ देर ${c.late}</span>${left > 0 ? `<span class="chip">⏳ बाक़ी / Left ${left}</span>` : '<span class="chip in">सबकी हाज़िरी लग गई / All done</span>'}`;
+}
+// Month report: one card per worker with counts, late days, overtime, score and a calendar of icons.
+async function loadAttMonth() {
+  const m = $('#att-month').value || todayISO().slice(0, 7); const ws = await getWorkSet();
+  $('#att-rule').innerHTML = `⏰ देर = ${ws.start} + ${ws.grace} मिनट के बाद आना · स्कोर = 70% काम के दिन + 30% समय पर आना <span class="en">Late = in after ${ws.start} + ${ws.grace} min. Score = 70% days worked + 30% on time.</span>`;
+  const active = workers.filter((w) => w.is_active); const box = $('#att-month-list');
+  if (!active.length) { box.innerHTML = '<div class="empty">👥 पहले कारीगर जोड़ें।<br><small>Add workers first.</small></div>'; return; }
+  const { data, error } = await supabase.from('shop_attendance').select('worker_id,work_date,status,overtime_hours,check_in').gte('work_date', monthStart(m)).lte('work_date', monthEnd(m));
+  if (error) { toast(friendly(error)); return; }
+  const by = {}; (data || []).forEach((a) => { (by[a.worker_id] = by[a.worker_id] || {})[a.work_date] = a; });
+  const [y, mo] = m.split('-').map(Number); const last = new Date(y, mo, 0).getDate(); const first = new Date(y, mo - 1, 1).getDay();
+  const ICON = { present: '✅', half: '🌗', absent: '❌', paid_leave: '🏖️' };
+  box.innerHTML = active.map((w) => {
+    const r = by[w.id] || {}; const list = Object.values(r); const n = (st) => list.filter((a) => a.status === st).length;
+    const late = list.filter((a) => lateMin((a.check_in || '').slice(0, 5), ws)).length; const ot = list.reduce((x, a) => x + Number(a.overtime_hours || 0), 0);
+    const marked = list.length; const worked = n('present') + n('half') * 0.5 + n('paid_leave');
+    const score = marked ? Math.round((worked / marked) * 70 + (1 - late / Math.max(1, n('present') + n('half'))) * 30) : null;
+    const cells = Array.from({ length: first }, () => '<i></i>').concat(Array.from({ length: last }, (_, i) => { const d = `${m}-${String(i + 1).padStart(2, '0')}`; const a = r[d]; const lt = a && lateMin((a.check_in || '').slice(0, 5), ws); return `<i class="${a ? 'm-' + a.status : ''}${lt ? ' lt' : ''}${d === todayISO() ? ' td' : ''}"><b>${i + 1}</b>${a ? ICON[a.status] || '' : ''}</i>`; })).join('');
+    return `<div class="item am-card"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)}</div></div>${score == null ? '' : `<div class="am-score ${score >= 85 ? 'hi' : score >= 60 ? 'mid' : 'lo'}">${score}<small>स्कोर · Score</small></div>`}</div>
+      <div class="am-counts"><span class="in">✅ ${n('present')}<small>हाज़िर</small></span><span class="half">🌗 ${n('half')}<small>आधा</small></span><span class="out">❌ ${n('absent')}<small>नहीं आए</small></span><span class="leave">🏖️ ${n('paid_leave')}<small>छुट्टी</small></span><span class="late">⏰ ${late}<small>देर</small></span><span>➕ ${ot}<small>OT घंटे</small></span></div>
+      <div class="am-cal"><em>र</em><em>सो</em><em>मं</em><em>बु</em><em>गु</em><em>शु</em><em>श</em>${cells}</div></div>`;
+  }).join('');
 }
 async function markAttendance(workerId, status) {
   const day = $('#att-date').value;
@@ -662,7 +686,7 @@ async function loadWages() {
   else box.innerHTML = list.map((w) => {
     const due = Number(w.due); const cls = due > 0 ? 'pos' : due === 0 ? 'zero' : 'neg';
     const dueText = due > 0 ? `देना बाक़ी ${rupee(due)}<small>To pay</small>` : due === 0 ? 'हिसाब पूरा ✓<small>Settled</small>' : `ज़्यादा दिया ${rupee(-due)}<small>Overpaid</small>`;
-    return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div><div class="due ${cls}">${dueText}</div></div>
+    return `<div class="item att-item ${a.status ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div><div class="due ${cls}">${dueText}</div></div>
       <div class="wage-grid"><div>✅ पूरे दिन<small>Full days</small><b>${w.full_days}</b></div><div>🌗 आधे दिन<small>Half days</small><b>${w.half_days}</b></div><div>🏖️ छुट्टी · ⏱ OT<small>Leave · overtime</small><b>${w.leave_days} · ${Number(w.ot_hours)}घं</b></div><div>💰 कमाई<small>Earned</small><b>${rupee(w.earned)}</b></div><div>⏩ एडवांस<small>Advance</small><b>${rupee(w.advance)}</b></div><div>💵 मज़दूरी दी<small>Paid</small><b>${rupee(w.wage_paid)}</b></div></div>
       <div class="row-btns" style="margin-top:10px"><button type="button" class="btn btn-main btn-small" data-pay="${w.id}" data-name="${esc(w.name)}" data-due="${Math.max(0, due)}">💵 पैसे दें <small>Pay</small></button></div></div>`;
   }).join('');
@@ -721,6 +745,18 @@ function setupForms() {
   $('#att-date').max = todayISO();
   $('#cash-month').value = $('#wage-month').value = $('#sum-month').value = monthISO();
   $('#att-date').addEventListener('change', loadAttendance);
+  document.querySelectorAll('#tab-att [data-step]').forEach((b) => b.addEventListener('click', () => {
+    const d = new Date($('#att-date').value + 'T12:00:00'); d.setDate(d.getDate() + Number(b.dataset.step));
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (iso > todayISO()) { toast('आगे की तारीख़ नहीं'); return; } $('#att-date').value = iso; loadAttendance();
+  }));
+  $('#att-today').addEventListener('click', () => { $('#att-date').value = todayISO(); loadAttendance(); });
+  $('#att-month').value = todayISO().slice(0, 7); $('#att-month').addEventListener('change', loadAttMonth);
+  $('#att-view').querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => {
+    $('#att-view').querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('is-on', x === b));
+    $('#att-day-view').hidden = b.dataset.v !== 'day'; $('#att-month-view').hidden = b.dataset.v !== 'month';
+    b.dataset.v === 'day' ? loadAttendance() : loadAttMonth();
+  }));
   $('#cash-month').addEventListener('change', loadCash);
   $('#wage-month').addEventListener('change', loadWages);
   $('#sum-month').addEventListener('change', loadMonth);
@@ -824,7 +860,7 @@ async function loadWatt() {
   if (!list.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। मैनेजर से जुड़वाएँ।<br><small>No workers yet. Ask the manager to add them.</small></div>'; $('#watt-summary').innerHTML = ''; return; }
   box.innerHTML = list.map((w) => {
     const b = (s, label) => `<button type="button" data-ww="${w.id}" data-s="${s}" class="${w.status === s ? 'is-on' : ''}">${label}</button>`;
-    return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}</div></div></div>
+    return `<div class="item att-item ${a.status ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}</div></div></div>
       <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div>${inoutHtml(w.id, w, ws)}</div>`;
   }).join('');
   const c = { present: 0, half: 0, absent: 0, paid_leave: 0 }; let left = 0;
