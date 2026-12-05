@@ -305,7 +305,8 @@
       </div>
     </div>
     <form class="card form" id="recv-form" novalidate>
-      <h2>3️⃣ पैसे मिलने के बाद दर्ज करें <small class="en">After the money arrives, record it</small></h2>
+      <h2 id="recv-step3">3️⃣ भुगतान वेरिफ़ाई करें <small class="en">Verify payment</small></h2>
+      <p class="hint" id="recv-check"></p>
       <div class="toggle" id="recv-mode" role="group" aria-label="कैसे मिला">
         <button type="button" data-mode="upi" class="is-on">📱 UPI<small>UPI / QR</small></button>
         <button type="button" data-mode="cash">💵 नकद<small>Cash</small></button>
@@ -313,8 +314,9 @@
       </div>
       <label id="recv-utr-row">🔢 UTR / UPI नंबर <small>UTR number (12 digits)</small><input id="recv-utr" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="जैसे 612345678901"></label>
       <p class="hint" id="recv-who"></p>
-      <button class="btn btn-main btn-big" type="submit" id="recv-save">✔ दर्ज करें<small>Record payment</small></button>
+      <button class="btn btn-main btn-big" type="submit" id="recv-save">✅ पैसे आ गए — वेरिफ़ाई करें<small>Money received — verify</small></button>
       <p class="msg" id="recv-msg" role="status"></p>
+      <div id="recv-done" hidden></div>
     </form>
   </section>
 
@@ -585,6 +587,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>

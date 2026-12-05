@@ -217,7 +217,7 @@ async function renderPayments() {
     <div class="row-btns">${callBtns(p.phone, 'नमस्ते, रुद्र फ़र्नीचर मार्ट से। आपके भुगतान के बारे में।')}</div>
     ${paySub === 'pending'
       ? `<div class="row-btns two"><button type="button" class="btn btn-main" data-verify="${p.id}" data-amt="${p.amount}" data-order="${p.order_id}">✅ पैसे आ गए — वेरिफ़ाई<small>Verify payment</small></button><button type="button" class="btn btn-danger" data-reject="${p.id}">❌ नहीं आए<small>Not received</small></button></div>`
-      : `<div class="row-btns"><button type="button" class="btn btn-main" data-genbill="${p.order_id}" data-bal="${bal}" data-name="${esc(p.customer_name)}">${p.invoice ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : `🧾 बिल बनाएँ और भेजें<small>${bal > 0.009 ? 'Make bill (with balance due)' : 'Make &amp; send bill'}</small>`}</button>${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink({ order_number: p.order_number, customer_name: p.customer_name, phone: p.phone, total: p.total, paid: p.paid, created_at: p.order_created }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>`}
+      : `<div class="row-btns">${p.invoice ? `<a class="btn btn-soft" href="${billWaLink({ customer_name: p.customer_name, phone: p.phone, order_number: p.order_number, total: p.total, paid: p.paid }, p.invoice, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल<small>Share bill</small></a>` : ''}<button type="button" class="btn btn-main" data-genbill="${p.order_id}" data-bal="${bal}" data-name="${esc(p.customer_name)}">${p.invoice ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : `🧾 बिल बनाएँ और भेजें<small>${bal > 0.009 ? 'Make bill (with balance due)' : 'Make &amp; send bill'}</small>`}</button>${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink({ order_number: p.order_number, customer_name: p.customer_name, phone: p.phone, total: p.total, paid: p.paid, created_at: p.order_created }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>`}
     <div class="pay-result"></div></div>`; }).join('') || `<div class="empty">${paySub === 'pending' ? '✅ कोई भुगतान जाँचना बाक़ी नहीं।<br><small>Nothing to verify.</small>' : 'पिछले 45 दिन में कोई पक्का भुगतान नहीं।<br><small>No verified payments in 45 days.</small>'}</div>`);
   bindPaySub();
   box.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', async () => {
@@ -245,7 +245,9 @@ function bindGenBill(root) {
     b.disabled = true;
     const { data: r, error: e } = await supabase.rpc('generate_bill', { p_order: b.dataset.genbill });
     if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
-    b.outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓ ${r.email ? '📧' : ''}</span>`;
+    const { data: od } = await supabase.rpc('staff_order_detail', { p_order: b.dataset.genbill });
+    const od2 = { ...od, customer_name: od?.name };
+    b.outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓ ${r.email ? '📧' : ''}</span>${od ? `<a class="btn btn-main" href="${billWaLink(od2, r.invoice_number, Math.max(0, Number(od.total) - Number(od.paid)))}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>` : ''}`;
     toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`);
   }));
 }
@@ -975,9 +977,14 @@ async function loadRecv() {
     qr.onerror = () => { if (recvSet.upi_id) qr.src = qrImg(upiLink()); };
     qr.src = recvSet.upi_qr_url ? (recvSet.upi_qr_url.startsWith('http') ? recvSet.upi_qr_url : '..' + recvSet.upi_qr_url) : qrImg(upiLink());
   }
+  $('#recv-step3').innerHTML = canVerify() ? '3️⃣ भुगतान वेरिफ़ाई करें <small class="en">Verify payment</small>' : '3️⃣ पैसे मिले — मैनेजर को भेजें <small class="en">Money collected — send for verification</small>';
+  $('#recv-check').innerHTML = canVerify()
+    ? '📱 UPI: अपने PhonePe / बैंक ऐप में देखें कि पैसे सच में आ गए और UTR मिलाएँ। 💵 नकद: पैसे गिन लें। फिर नीचे बटन दबाएँ। <span class="en">UPI: check your PhonePe/bank that the money really arrived and match the UTR. Cash: count it. Then tap the button.</span>'
+    : '';
   $('#recv-who').innerHTML = canVerify()
-    ? 'दर्ज करते ही पैसा पक्का (वेरिफ़ाई) होगा, हिसाब में जुड़ेगा और पूरा पैसा मिलने पर बिल बन जाएगा। <span class="en">Saving verifies the payment, adds it to the cash book and makes the bill when fully paid.</span>'
-    : 'दर्ज करने पर मालिक/मैनेजर को ईमेल जाएगा। वे पैसे जाँचकर पक्का करेंगे। <span class="en">The owner/manager get an email and will verify it.</span>';
+    ? 'वेरिफ़ाई करते ही पैसा हिसाब में जुड़ेगा और रसीद ईमेल होगी। फिर बिल बनाकर ग्राहक को ईमेल और WhatsApp से भेज सकते हैं। <span class="en">Verifying adds it to the cash book and emails the receipt. Then make the bill and send it to the customer by email and WhatsApp.</span>'
+    : 'भेजने पर मालिक/मैनेजर को सूचना जाएगी। वे पैसे जाँचकर वेरिफ़ाई करेंगे और बिल बनाएँगे। <span class="en">The owner/manager are told; they verify the money and make the bill.</span>';
+  $('#recv-save').innerHTML = canVerify() ? '✅ पैसे आ गए — वेरिफ़ाई करें<small>Money received — verify</small>' : '📤 मैनेजर को भेजें<small>Send for verification</small>';
   const sel = $('#recv-order');
   const { data, error } = await supabase.rpc('receive_orders');
   if (error) { sel.innerHTML = `<option value="">${esc(friendly(error))}</option>`; return; }
@@ -1039,13 +1046,12 @@ $('#recv-form').addEventListener('submit', async (e) => {
   if (res.error) { msg('#recv-msg', friendly(res.error)); return; }
   const d = res.data;
   if (!d?.ok) { msg('#recv-msg', /balance/i.test(d?.message || '') ? `बाक़ी से ज़्यादा — बाक़ी ${rupee(d.balance)} / More than balance` : (d?.message || 'सेव नहीं हुआ')); return; }
-  msg('#recv-msg', d.status === 'pending' ? '✅ भेज दिया — मालिक/मैनेजर जाँचकर पक्का करेंगे। / Sent for verification.'
-    : id === 'none' ? '✅ हिसाब में जुड़ गया। / Added to the cash book.'
-    : d.payment_status === 'paid' ? '✅ पूरा भुगतान — बिल बन गया, रसीद ईमेल हो रही है। / Fully paid, bill made.'
-    : `✅ दर्ज हो गया — बाक़ी ${rupee(d.balance)} / Recorded`, true);
-  toast('पैसे दर्ज ✓');
+  msg('#recv-msg', d.status === 'pending' ? '✅ भेज दिया — मालिक/मैनेजर जाँचकर वेरिफ़ाई करेंगे। / Sent for verification.'
+    : id === 'none' ? '✅ हिसाब में जुड़ गया। / Added to the cash book.' : '', true);
+  toast(d.status === 'pending' ? 'भेज दिया ✓' : 'वेरिफ़ाई ✓');
   $('#recv-utr').value = ''; $('#recv-amt-box').hidden = true;
-  loadRecv();
+  if (id !== 'none' && d.status !== 'pending') showVerifiedCard(id, d);
+  else loadRecv();
 });
 
 
@@ -1072,7 +1078,7 @@ async function loadBills() {
         ${!made ? `<button type="button" class="btn btn-soft" data-edit-ord="${o.order_id}">✏️ बदलें<small>Edit details / items</small></button>` : ''}
         ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(o, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>WhatsApp reminder</small></a><button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पैसे दर्ज करें<small>Record payment</small></button>${Number(o.paid) > 0 ? `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ (बाक़ी सहित)<small>Bill with balance due</small>'}</button>` : ''}`
           : `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर से भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill</small>'}</button>`}
-        ${made ? `<a class="btn btn-soft" href="https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका बिल ${o.invoice_number} तैयार है। यहाँ से डाउनलोड करें: https://rudrafurnituremart.com/order-bill.html (बिल नंबर: ${o.invoice_number})`)}" target="_blank" rel="noopener">💬 WhatsApp<small>Send to customer</small></a>` : ''}
+        ${made ? `<a class="btn btn-soft" href="${billWaLink(o, o.invoice_number, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल<small>Share bill on WhatsApp</small></a>` : ''}
       </div></div>`;
   }).join('');
   box.querySelectorAll('[data-bill]').forEach((b) => b.addEventListener('click', async () => {
@@ -1479,3 +1485,40 @@ async function showPushStatus() {
 // keep this phone linked to whoever is logged in (e.g. after logging in as a different person)
 async function refreshPushSub() { try { if (!(await pushIsOn())) return; const reg = await navigator.serviceWorker.getRegistration(); const sub = await reg.pushManager.getSubscription(); if (sub) await savePushSub(sub); } catch { /* ignore */ } }
 function startReminderWatch() { refreshPushSub(); if (remTimer) return; checkReminders(); remTimer = setInterval(checkReminders, 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); }); }
+
+
+// ---------- after verifying: make the bill, email it, share on WhatsApp ----------
+function billWaLink(o, invoice, bal) {
+  const text = `नमस्ते ${o.customer_name || o.name || ''} जी 🙏\nरुद्र फ़र्नीचर मार्ट से आपका बिल *${invoice}* तैयार है।\nऑर्डर: ${o.order_number}\nकुल: ₹${Math.round(o.total).toLocaleString('en-IN')} · मिला: ₹${Math.round(o.paid).toLocaleString('en-IN')}${bal > 0.009 ? ` · बाक़ी: ₹${Math.round(bal).toLocaleString('en-IN')}` : ' ✓'}\nबिल डाउनलोड करें: https://rudrafurnituremart.com/order-bill.html\n(बिल नंबर: ${invoice}, अपना नाम और मोबाइल डालें)\nधन्यवाद! 📞 94517 13626`;
+  return `https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
+}
+async function showVerifiedCard(orderId, d) {
+  const box = $('#recv-done');
+  const { data: o } = await supabase.rpc('staff_order_detail', { p_order: orderId });
+  const bal = Math.max(0, Number(o.total) - Number(o.paid));
+  const { data: bill } = await supabase.from('bill_requests').select('invoice_number').eq('order_id', orderId).eq('request_status', 'approved').maybeSingle();
+  const inv = bill?.invoice_number || d.invoice_number || '';
+  const order = { ...o, customer_name: o.name };
+  box.hidden = false;
+  box.innerHTML = `<div class="card" style="background:#DCFCE7;border:2px solid #15803D">
+    <h2>✅ भुगतान वेरिफ़ाई हो गया <small class="en">Payment verified</small></h2>
+    <p>${esc(o.name)} · #${esc(o.order_number)}<br>कुल / Total ${rupee(o.total)} · मिला / Paid <b>${rupee(o.paid)}</b> · बाक़ी / Balance <b>${rupee(bal)}</b></p>
+    <p class="hint">🧾 रसीद ईमेल हो रही है${o.email ? ` — ग्राहक (${esc(o.email)}), मैनेजर और मालिक को` : ' — मैनेजर और मालिक को (ग्राहक का ईमेल नहीं है)'}। <span class="en">Receipt is being emailed.</span></p>
+    <div class="row-btns" id="recv-bill-btns">
+      ${inv ? `<span class="pill ok">🧾 ${esc(inv)} ✓</span>` : `<button type="button" class="btn btn-main btn-big" id="recv-genbill">🧾 बिल बनाएँ और ईमेल करें<small>${bal > 0.009 ? 'Make bill (shows balance due)' : 'Make &amp; email bill'} — customer + manager + owner</small></button>`}
+      ${inv ? `<a class="btn btn-main" href="${billWaLink(order, inv, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>` : ''}
+      ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(order, shopUpi || '')}" target="_blank" rel="noopener">💬 बाक़ी की याद<small>Balance reminder</small></a>` : ''}
+    </div>
+    <button type="button" class="btn btn-soft" id="recv-next">➕ अगला भुगतान<small>Next payment</small></button></div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('#recv-next').addEventListener('click', () => { box.hidden = true; box.innerHTML = ''; msg('#recv-msg', ''); loadRecv(); window.scrollTo({ top: 0 }); });
+  $('#recv-genbill')?.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button'); b.disabled = true;
+    const { data: r, error: e } = await supabase.rpc('generate_bill', { p_order: orderId });
+    if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : r.message); return; }
+    toast(`🧾 बिल ${r.invoice_number} बना — ईमेल जा रहा है`);
+    $('#recv-bill-btns').innerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓ 📧</span>
+      <a class="btn btn-main btn-big" href="${billWaLink(order, r.invoice_number, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>
+      ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(order, shopUpi || '')}" target="_blank" rel="noopener">💬 बाक़ी की याद<small>Balance reminder</small></a>` : ''}`;
+  });
+}
