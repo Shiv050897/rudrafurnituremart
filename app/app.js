@@ -156,7 +156,7 @@ const STEP = Object.fromEntries(ORDER_STEPS.map((s) => [s[0], s]));
 const ENQ = { new: ['🆕', 'नई', 'New'], contacted: ['📞', 'बात हुई', 'Called'], quoted: ['💬', 'दाम बताया', 'Price told'], in_progress: ['🔨', 'काम चल रहा', 'In progress'], completed: ['✅', 'पूरा', 'Done'], closed: ['🔒', 'बंद', 'Closed'] };
 const PAYST = { pending: '⏳ पैसे बाक़ी', paid: '✅ पैसे मिले', partial: '🌗 आधे पैसे', refunded: '↩️ लौटाए' };
 const SEG_HINT = {
-  pay: '👆 ग्राहक ने UPI से पैसे भेजे हैं। फ़ोन/बैंक में देखें कि पैसे सच में आए — फिर ✅ या ❌ दबाएँ। <span class="en">Check your bank/PhonePe, then tap ✅ received or ❌ not received.</span>',
+  pay: '👆 ग्राहक (वेबसाइट से) या सीनियर कारीगर ने जो पैसे दर्ज किए हैं, वे यहाँ हैं। फ़ोन/बैंक या हाथ में पैसे देखकर ✅ या ❌ दबाएँ। फिर “✅ पक्के हुए” में बिल बनाएँ। <span class="en">Payments sent by customers or collected by the senior carpenter. Check the money, tap ✅ or ❌, then make the bill under Verified.</span>',
   enq: '👆 ग्राहक को कॉल या WhatsApp करें, फिर बटन से बताएँ क्या हुआ। <span class="en">Call or WhatsApp, then tap what happened.</span>',
   ord: '👆 काम आगे बढ़े तो “अगला कदम” दबाएँ। <span class="en">Tap Next step as work moves forward.</span>',
 };
@@ -180,32 +180,66 @@ async function loadOrders() {
   const ordOpen = (ord.data || []).filter((o) => ACTIVE_ORDER.includes(o.status));
   const badge = (id, n) => { $(id).textContent = n || ''; $(id).hidden = !n; };
   badge('#c-pay', pay.data.length); badge('#c-enq', enqOpen.filter((e) => e.status === 'new').length); badge('#c-ord', ordOpen.length);
-  if (ordSeg === 'pay') renderPayments(pay.data);
+  if (ordSeg === 'pay') renderPayments();
   else if (ordSeg === 'enq') renderEnquiries(enq.data);
   else renderOrders(ord.data);
 }
 
-function renderPayments(rows) {
+let paySub = 'pending';
+async function renderPayments() {
   const box = $('#orders-list');
-  if (!rows.length) { box.innerHTML = '<div class="empty">✅ कोई भुगतान जाँचना बाक़ी नहीं।<br><small>Nothing to check.</small></div>'; return; }
-  box.innerHTML = rows.map((p) => `<div class="item">
-    <div class="item-top"><div><div class="item-name">${esc(p.orders?.customer_name || 'ग्राहक')}</div><div class="item-sub">ऑर्डर ${esc(p.orders?.order_number || '')} · ${ago(p.submitted_at)}</div></div><div class="amt in">${rupee(p.amount ?? p.orders?.total)}</div></div>
-    <div class="item-sub">🔢 UPI नंबर / UTR: <b class="mono">${esc(p.transaction_reference || '—')}</b></div>
+  const tabs = `<div class="toggle seg" role="group" style="margin-bottom:10px"><button type="button" data-psub="pending" class="${paySub === 'pending' ? 'is-on' : ''}">⏳ जाँचने हैं<small>To verify</small></button><button type="button" data-psub="verified" class="${paySub === 'verified' ? 'is-on' : ''}">✅ पक्के हुए<small>Verified · bills</small></button></div>`;
+  const { data, error } = await supabase.rpc('payments_overview', { p_status: paySub });
+  if (error) { box.innerHTML = tabs + `<div class="empty">${esc(friendly(error))}</div>`; bindPaySub(); return; }
+  const rows = data || []; await upiId();
+  const WHO = { admin: 'मालिक', staff: 'मैनेजर', senior_carpenter: 'सीनियर कारीगर' };
+  const by = (p) => p.collected_by_role ? `👷 ${WHO[p.collected_by_role] || p.collected_by_role} ने लिया · collected by ${esc(p.collected_by_email)}` : '🌐 ग्राहक ने वेबसाइट से भेजा · sent by customer';
+  box.innerHTML = tabs + (rows.map((p) => {
+    const after = paySub === 'pending' ? Number(p.paid) + Number(p.amount) : Number(p.paid); const bal = Math.max(0, Number(p.total) - after);
+    return `<div class="item" data-pid="${p.id}">
+    <div class="item-top"><div><div class="item-name">${esc(p.customer_name)}</div><div class="item-sub">🛒 #${esc(p.order_number)} · ${ago(paySub === 'pending' ? p.submitted_at : p.verified_at)}</div></div><div class="amt in">${rupee(p.amount)}</div></div>
+    <div class="item-sub">${MODE[p.mode] || p.mode}${p.ref ? ` · 🔢 <b class="mono">${esc(p.ref)}</b>` : ''}</div>
+    <div class="item-sub">${by(p)}</div>
+    <div class="item-sub">कुल / Total ${rupee(p.total)} · ${paySub === 'pending' ? `पहले मिला / Paid before ${rupee(p.paid)} · इसके बाद बाक़ी / Balance after this <b>${rupee(bal)}</b>` : `मिला / Paid ${rupee(p.paid)} · बाक़ी / Balance <b>${rupee(bal)}</b>`}</div>
+    ${paySub === 'verified' ? `<div class="item-sub">✅ ${p.verified_by_email ? esc(p.verified_by_email) : ''} ${p.invoice ? ` · 🧾 बिल / Bill <b>${esc(p.invoice)}</b>` : ' · 🧾 बिल नहीं बना / No bill yet'}</div>` : ''}
     <div class="row-btns">${callBtns(p.phone, 'नमस्ते, रुद्र फ़र्नीचर मार्ट से। आपके भुगतान के बारे में।')}</div>
-    <div class="row-btns two"><button type="button" class="btn btn-main" data-verify="${p.id}" data-order="${p.order_id}" data-amt="${Number(p.amount ?? p.orders?.total) || 0}" data-name="${esc(p.orders?.customer_name || '')}">✅ वेरिफ़ाई करें — बिल बनाएँ<small>Verify &amp; make bill</small></button><button type="button" class="btn btn-danger" data-reject="${p.id}">❌ नहीं आए<small>Not received</small></button></div>
-  </div>`).join('');
+    ${paySub === 'pending'
+      ? `<div class="row-btns two"><button type="button" class="btn btn-main" data-verify="${p.id}" data-amt="${p.amount}" data-order="${p.order_id}">✅ पैसे आ गए — वेरिफ़ाई<small>Verify payment</small></button><button type="button" class="btn btn-danger" data-reject="${p.id}">❌ नहीं आए<small>Not received</small></button></div>`
+      : `<div class="row-btns"><button type="button" class="btn btn-main" data-genbill="${p.order_id}" data-bal="${bal}" data-name="${esc(p.customer_name)}">${p.invoice ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : `🧾 बिल बनाएँ और भेजें<small>${bal > 0.009 ? 'Make bill (with balance due)' : 'Make &amp; send bill'}</small>`}</button>${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink({ order_number: p.order_number, customer_name: p.customer_name, phone: p.phone, total: p.total, paid: p.paid, created_at: p.order_created }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>`}
+    <div class="pay-result"></div></div>`; }).join('') || `<div class="empty">${paySub === 'pending' ? '✅ कोई भुगतान जाँचना बाक़ी नहीं।<br><small>Nothing to verify.</small>' : 'पिछले 45 दिन में कोई पक्का भुगतान नहीं।<br><small>No verified payments in 45 days.</small>'}</div>`);
+  bindPaySub();
   box.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm(`क्या ${rupee(b.dataset.amt)} सच में आपके खाते में आ गए?\nDid the money really arrive?`)) return;
+    if (!confirm(`क्या ${rupee(b.dataset.amt)} सच में आपके खाते/हाथ में आ गए?\nDid the money really arrive?`)) return;
     b.disabled = true;
-    const { data, error } = await supabase.rpc('verify_payment', { p_id: b.dataset.verify, p_ok: true });
-    if (error || !data?.ok) { b.disabled = false; toast(error ? friendly(error) : (data?.message || 'नहीं हुआ')); return; }
-    toast(data.payment_status === 'paid' ? '✅ वेरिफ़ाई हो गया — बिल बन गया, रसीद ईमेल हो रही है' : `✅ वेरिफ़ाई — बाक़ी ${rupee(data.balance)}`); loadOrders();
+    const { data: r, error: e } = await supabase.rpc('verify_payment', { p_id: b.dataset.verify, p_ok: true });
+    if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
+    const card = b.closest('.item'); const full = r.payment_status === 'paid';
+    card.querySelector('.row-btns.two').outerHTML = `<div class="card" style="background:#DCFCE7;border-color:#86EFAC"><b>✅ वेरिफ़ाई हो गया · Verified</b><br>मिला / Paid ${rupee(r.paid)} · बाक़ी / Balance <b>${rupee(r.balance)}</b><br>${full ? `🧾 बिल ${esc(r.invoice_number || '')} अपने आप बन गया — ग्राहक, मैनेजर और मालिक को ईमेल जा रहा है। <span class="en">Bill made automatically and emailed to all three.</span>` : 'रसीद ईमेल जा रही है। <span class="en">Receipt is being emailed.</span>'}
+      <div class="row-btns">${full ? '' : `<button type="button" class="btn btn-main" data-genbill="${b.dataset.order}" data-bal="${r.balance}">🧾 बिल बनाएँ (बाक़ी सहित)<small>Make bill with balance due</small></button>`}</div></div>`;
+    bindGenBill(card); toast('✅ वेरिफ़ाई ✓'); loadOrdersBadges();
   }));
   box.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('पैसे नहीं आए — ग्राहक को बताएँगे? / Mark as not received?')) return;
-    const { data, error } = await supabase.rpc('verify_payment', { p_id: b.dataset.reject, p_ok: false });
-    if (error || !data?.ok) { toast(error ? friendly(error) : (data?.message || 'नहीं हुआ')); return; } toast('❌ नामंज़ूर किया'); loadOrders();
+    if (!confirm('पैसे नहीं आए — नामंज़ूर करें? / Mark as not received?')) return;
+    const { data: r, error: e } = await supabase.rpc('verify_payment', { p_id: b.dataset.reject, p_ok: false });
+    if (e || !r?.ok) { toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; } toast('❌ नामंज़ूर किया'); loadOrders();
   }));
+  bindGenBill(box);
+}
+function bindPaySub() { document.querySelectorAll('[data-psub]').forEach((b) => b.addEventListener('click', () => { paySub = b.dataset.psub; renderPayments(); })); }
+function bindGenBill(root) {
+  root.querySelectorAll('[data-genbill]').forEach((b) => b.addEventListener('click', async () => {
+    const bal = Number(b.dataset.bal) || 0;
+    if (!confirm(`${bal > 0.009 ? `बिल में बाक़ी ${rupee(bal)} दिखेगा।\nThe bill will show ${rupee(bal)} balance due.\n` : ''}बिल बनाकर ग्राहक, मैनेजर और मालिक को ईमेल करें?\nMake and email the bill?`)) return;
+    b.disabled = true;
+    const { data: r, error: e } = await supabase.rpc('generate_bill', { p_order: b.dataset.genbill });
+    if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
+    b.outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓ ${r.email ? '📧' : ''}</span>`;
+    toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`);
+  }));
+}
+async function loadOrdersBadges() {
+  const { count } = await supabase.from('customer_payment_submissions').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  const el = $('#c-pay'); if (el) { el.textContent = count || ''; el.hidden = !count; }
 }
 
 function renderEnquiries(rows) {
@@ -1024,7 +1058,7 @@ async function loadBills() {
       <div class="item-sub">💰 मिला / Paid ${rupee(o.paid)}${bal > 0.009 ? ` · बाक़ी / Balance <b>${rupee(bal)}</b>` : ' ✓'} · ${o.email ? '📧 ' + esc(o.email) : '📧 ईमेल नहीं — WhatsApp से भेजें / No email: send on WhatsApp'}</div>
       <div class="row-btns">
         ${!made ? `<button type="button" class="btn btn-soft" data-edit-ord="${o.order_id}">✏️ बदलें<small>Edit details / items</small></button>` : ''}
-        ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(o, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>WhatsApp reminder</small></a><button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पहले पैसे दर्ज करें<small>Record payment first</small></button>`
+        ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(o, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>WhatsApp reminder</small></a><button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पैसे दर्ज करें<small>Record payment</small></button>${Number(o.paid) > 0 ? `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ (बाक़ी सहित)<small>Bill with balance due</small>'}</button>` : ''}`
           : `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर से भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill</small>'}</button>`}
         ${made ? `<a class="btn btn-soft" href="https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका बिल ${o.invoice_number} तैयार है। यहाँ से डाउनलोड करें: https://rudrafurnituremart.com/order-bill.html (बिल नंबर: ${o.invoice_number})`)}" target="_blank" rel="noopener">💬 WhatsApp<small>Send to customer</small></a>` : ''}
       </div></div>`;
