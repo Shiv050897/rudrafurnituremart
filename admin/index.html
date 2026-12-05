@@ -1,20 +1,22 @@
 <!doctype html>
-<html lang="hi">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Rudra Furniture Mart | Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="admin.css?v=side2">
+<link rel="stylesheet" href="admin.css?v=pro2">
 <style>.en{font-weight:500;opacity:.7;font-size:.8em;margin-left:4px}h1 .en,h2 .en{display:block;margin-left:0;font-size:.55em}</style></head>
 <body>
 <button type="button" class="side-toggle" id="side-toggle" aria-controls="side-nav" aria-expanded="false">☰ <span>मेनू <small>Menu</small></span></button>
 <div class="side-scrim" id="side-scrim" hidden></div>
 <nav class="side-nav" id="side-nav" aria-label="सारे काम / All functions">
   <div class="side-title"><b>☰ सारे काम</b><small>All functions</small><button type="button" id="side-close" aria-label="Close">✖</button></div>
+  <div class="side-lang lang-switch" role="group" aria-label="Language"><button type="button" data-lang-btn="en">English</button><button type="button" data-lang-btn="hi">हिंदी</button></div>
+  <a href="#sec-overview"><span class="ic">🏠</span><span><b>एक नज़र में</b><small>Overview</small></span></a>
   <h3>🌐 वेबसाइट <small>Website</small></h3>
-  <a href="#sec-top"><span class="ic">📊</span><span><b>डैशबोर्ड</b><small>Dashboard</small></span></a>
+  <a href="#sec-top"><span class="ic">📊</span><span><b>सामान के आँकड़े</b><small>Catalogue stats</small></span></a>
   <a href="#sec-orders"><span class="ic">🛒</span><span><b>ग्राहकों के ऑर्डर</b><small>Customer orders</small></span></a>
   <a href="#sec-payments"><span class="ic">💳</span><span><b>UPI भुगतान जाँचें</b><small>Verify payments</small></span></a>
   <a href="#sec-bills"><span class="ic">🧾</span><span><b>बिल की माँग</b><small>Bill requests</small></span></a>
@@ -43,7 +45,14 @@
   <button type="button" id="side-logout"><span class="ic">🚪</span><span><b>बाहर निकलें</b><small>Sign out</small></span></button>
 </nav>
 <div class="admin-shell">
-  <header class="topbar"><a class="brand" href="../"><span class="brand-mark">R</span><span><b>Rudra</b><small>Furniture Mart · Admin</small></span></a><span class="top-links"><a href="../app/" class="site-link shop-link">📲 रुद्र मैनेजमेंट ऐप</a> <a href="../app/#export" class="site-link shop-link">📤 डाउनलोड / Export</a> <a href="../" class="site-link">View website ↗</a></span></header>
+  <header class="topbar">
+    <a class="brand" href="../"><span class="brand-mark">R</span><span><b>Rudra Furniture Mart</b><small><span class="L-en">Admin portal</span><span class="L-hi">एडमिन पोर्टल</span></small></span></a>
+    <span class="top-links">
+      <span class="lang-switch" role="group" aria-label="Language / भाषा"><button type="button" data-lang-btn="en">EN</button><button type="button" data-lang-btn="hi">हिंदी</button></span>
+      <a href="../app/" class="top-btn dark" target="_blank" rel="noopener">📲 <span class="L-en">Shop app</span><span class="L-hi">दुकान का ऐप</span></a>
+      <a href="../" class="top-btn" target="_blank" rel="noopener">↗ <span class="L-en">Website</span><span class="L-hi">वेबसाइट</span></a>
+    </span>
+  </header>
   <main>
     <section id="login-panel" class="login-wrap">
       <div class="login-card">
@@ -58,6 +67,7 @@
       </div>
     </section>
     <section id="dashboard" hidden>
+      <section id="sec-overview" class="overview"></section>
       <div class="dashboard-head" id="sec-top"><div><div class="kicker">STORE CONTROL</div><h1>दुकान का डैशबोर्ड <small class="en">Product dashboard</small></h1><p id="signed-in-as" class="subtle"></p></div><button id="logout" class="secondary-btn">बाहर निकलें <small class="en">Sign out</small></button></div>
       <div class="stats"><article><span>सामान <small class="en">Products</small></span><strong id="product-total">—</strong></article><article><span>वेबसाइट पर दिख रहे <small class="en">Active listings</small></span><strong id="active-total">—</strong></article><article><span>श्रेणियाँ <small class="en">Categories</small></span><strong id="category-total">—</strong></article></div>
       <div class="workspace">
@@ -91,11 +101,11 @@
       <section id="sec-feedback" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">TEAM OPERATIONS</div><h2>👷 कारीगरों की मासिक राय <small class="en">Monthly worker feedback</small></h2><p class="subtle">हर महीने नया लिंक बनाएँ और कारीगरों की राय देखें। <small class="en">Create a fresh survey link each month and review team responses.</small></p></div></div><form id="worker-month-form" class="settings-form"><label>महीना <small class="en">Month / survey title</small><input name="month_label" required placeholder="November 2026"></label><button class="primary-btn" type="submit">➕ इस महीने का लिंक बनाएँ <small class="en">Create monthly feedback link</small></button><p id="worker-month-message" class="message"></p></form><div id="worker-month-list" class="product-list">Loading monthly surveys…</div><div id="worker-response-list" class="product-list"></div></section>
       <section id="sec-payments" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">PAYMENT VERIFICATION</div><h2>💳 जाँच के लिए आए UPI भुगतान <small class="en">UPI payments awaiting verification</small></h2></div><button id="refresh-customer-payments" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh payments</small></button></div><div id="customer-payment-list" class="product-list">Loading payment submissions…</div></section><section id="sec-orders" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">SALES &amp; FULFILMENT</div><h2>🛒 ग्राहकों के ऑर्डर <small class="en">Customer orders</small></h2></div><button id="refresh-orders" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh orders</small></button></div><div id="order-list" class="product-list"><p class="subtle">Loading orders…</p></div></section>
         <section id="sec-team" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">TEAM ACCESS · OWNER ONLY</div><h2>👥 टीम लॉगिन <small class="en">Team logins — create, password, remove</small></h2></div></div>
-          <p class="subtle">मैनेजर, सीनियर कारीगर या दूसरे मालिक का खाता यहाँ बनाएँ, पासवर्ड बदलें या हटाएँ। हटाया गया व्यक्ति तुरंत लॉग आउट हो जाता है।</p>
+          <p class="subtle">मैनेजर, सीनियर कारीगर या दूसरे मालिक का खाता यहाँ बनाएँ, पासवर्ड बदलें या हटाएँ। हटाया गया व्यक्ति तुरंत लॉग आउट हो जाता है। <span class="en">Create logins for managers, senior carpenters or another owner, change passwords or remove access. A removed person is signed out at once.</span></p>
           <div id="team-ui"></div>
         </section>
         <section id="sec-accounts" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">ALL ACCOUNTS · OWNER ONLY</div><h2>🙋 वेबसाइट के सारे खाते <small class="en">All website accounts — customers &amp; team</small></h2></div></div>
-          <p class="subtle">हर खाता यहाँ है: नाम/मोबाइल बदलें, पासवर्ड बदलें, खाता बंद/चालू करें या मिटाएँ। ग्राहक के ऑर्डर कभी नहीं मिटते।</p>
+          <p class="subtle">हर खाता यहाँ है: नाम/मोबाइल बदलें, पासवर्ड बदलें, खाता बंद/चालू करें या मिटाएँ। ग्राहक के ऑर्डर कभी नहीं मिटते। <span class="en">Every account is here: edit name and mobile, set a password, block, unblock or delete. Customer orders are never deleted.</span></p>
           <div id="accounts-ui"></div>
         </section>
     </section>
@@ -117,9 +127,8 @@ links.forEach(function(a){var t=document.querySelector(a.getAttribute('href'));i
 })();
 </script>
 <script type="module">
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { mountTeam, mountAccounts } from '../shared/team-ui.js?v=2';
-const sb = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
+import { sb } from './sb.js?v=1';
+import { mountTeam, mountAccounts } from '../shared/team-ui.js?v=3';
 const dash = document.getElementById('dashboard'); let ui = null;
 async function check() {
   if (dash.hidden) return;
@@ -130,4 +139,6 @@ async function check() {
 }
 new MutationObserver(check).observe(dash, { attributes: true, attributeFilter: ['hidden'] }); check();
 </script>
+<script type="module" src="i18n.js?v=2"></script>
+<script type="module" src="overview.js?v=1"></script>
 </body></html>

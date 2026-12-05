@@ -33,7 +33,7 @@ export function mountTeam(el, supabase, opts = {}) {
   el.innerHTML = `
     <h3>➕ नया खाता बनाएँ <small>Create a login</small></h3>
     <form data-f="new" novalidate>
-      <label>📧 ईमेल <small>Email</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="जैसे: rfmart.work@gmail.com"></label>
+      <label>📧 ईमेल <small>Email</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="e.g. rfmart.work@gmail.com / जैसे: rfmart.work@gmail.com"></label>
       <label>🔑 पासवर्ड <small>Password — at least 8, letters and numbers</small></label>
       <div class="pw"><input name="password" type="password" autocomplete="new-password" minlength="8"><button type="button" data-eye>👁<small>दिखाएँ</small></button></div>
       <label>पद <small>Role</small></label>
@@ -122,7 +122,7 @@ export function mountAccounts(el, supabase, opts = {}) {
   let q = '', offset = 0, timer = null;
   el.classList.add('rt-team');
   el.innerHTML = `
-    <input data-q type="search" placeholder="🔎 ईमेल, नाम या मोबाइल से ढूँढें / Search email, name or mobile">
+    <input data-q type="search" placeholder="🔎 ईमेल, नाम या मोबाइल से ढूँढें / 🔎 Search email, name or mobile">
     <p class="hint" data-count></p>
     <div data-list></div>
     <button type="button" data-more hidden>⬇️ और दिखाएँ<small>Show more</small></button>
