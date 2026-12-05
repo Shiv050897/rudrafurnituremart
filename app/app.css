@@ -248,10 +248,10 @@ body.role-carp .tabs{grid-template-columns:repeat(5,1fr)}
 .ord-item .rm small{display:block;font-size:11px;font-weight:600}
 .oi-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 .oi-qty span{display:block;font-weight:700;margin-bottom:4px}
-.step{display:grid;grid-template-columns:48px 1fr 48px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
-.step button{border:0;background:#EFE3CB;font-size:26px;font-weight:800;color:var(--walnut);cursor:pointer;min-height:52px}
-.step input{border:0!important;border-radius:0!important;margin:0!important;text-align:center;font-weight:800;min-height:52px;-moz-appearance:textfield}
-.step input::-webkit-inner-spin-button,.step input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.qstep{display:grid;grid-template-columns:48px 1fr 48px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.qstep button{border:0;background:#EFE3CB;font-size:26px;font-weight:800;color:var(--walnut);cursor:pointer;min-height:52px}
+.qstep input{border:0!important;border-radius:0!important;margin:0!important;text-align:center;font-weight:800;min-height:52px;-moz-appearance:textfield}
+.qstep input::-webkit-inner-spin-button,.qstep input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .oi-rate{margin:0!important}
 .ord-item .ln{margin:8px 0 0;text-align:right;font-size:20px;font-weight:800;color:var(--walnut)}
 .ob-add{width:100%;min-height:56px;border:2px dashed var(--gold)!important}
@@ -299,3 +299,32 @@ body.role-carp .tabs{grid-template-columns:repeat(5,1fr)}
 .rem-banner b{display:block;font-size:17px}.rem-banner button{min-height:44px;border-radius:10px;border:0;padding:0 12px;font-weight:800;cursor:pointer}
 
 .cash-date{display:block;margin:0 0 12px;font-weight:700}.cash-date input{display:block;width:100%;min-height:52px;font-size:18px;margin-top:4px;border:2px solid var(--gold);border-radius:12px;padding:6px 12px;box-sizing:border-box;background:#fff}
+
+/* daily cash book */
+.cb-today{background:linear-gradient(105deg,#291A12,#4A2F1E);color:#FFF3DC;border-radius:18px;padding:12px 14px;margin:0 0 12px}
+.cb-today p{margin:0 0 8px;font-weight:800}.cb-today p small{color:var(--gold-l);font-weight:600;margin-left:6px}
+.cb-today div{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cb-today div span{background:rgba(255,255,255,.08);border:1px solid rgba(235,203,140,.35);border-radius:12px;padding:6px;text-align:center;font-size:14px;font-weight:700}
+.cb-today b{display:block;font-size:20px;color:#fff}.cb-today .in b{color:#86EFAC}.cb-today .out b{color:#FCA5A5}
+.cb-dir{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.cb-dir button{min-height:96px;border:3px solid var(--line);border-radius:16px;background:#fff;font-weight:800;font-size:20px;color:var(--ink2);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.cb-dir button span{font-size:28px;line-height:1}.cb-dir button small{font-size:12px;font-weight:600;color:var(--muted)}
+.cb-dir button.in.is-on{background:var(--in);border-color:var(--in);color:#fff}
+.cb-dir button.out.is-on{background:var(--out);border-color:var(--out);color:#fff}
+.cb-dir button.is-on small{color:#fff;opacity:.9}
+.cb.is-out .tile.is-on{border-color:var(--out);background:var(--out-bg);box-shadow:none}
+.cb:not(.is-out) .tile.is-on{border-color:var(--in);background:var(--in-bg);box-shadow:none}
+.cb .tile{min-height:84px}
+.cb .amount{width:100%;border:2px solid var(--line);border-radius:14px;margin-bottom:6px}
+.cb-preview{margin:0 0 8px;font-size:15px;text-align:center;color:var(--ink2);line-height:1.4}.cb-preview b{font-size:18px;color:var(--ink)}
+.btn.cb-in{background:var(--in);color:#fff;width:100%;margin:0}.btn.cb-out{background:var(--out);color:#fff;width:100%;margin:0}
+.btn.cb-in small,.btn.cb-out small{color:#fff;opacity:.9}
+.cb-month-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px}
+.cb-month-head h2{margin:0;font-size:19px}
+.cb-day{background:var(--paper);border:1px solid var(--line);border-radius:16px;margin:0 0 10px;overflow:hidden}
+.cb-day-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:#F2E6D0;font-size:15px}
+.cb-day-head .amt-in,.cb-day-head .amt-out{font-size:15px}
+.cb-row{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid #F0E4CF}
+.cb-arrow{font-size:20px}.cb-what b{display:block;line-height:1.25}.cb-what small{color:var(--muted);font-size:13px}
+.cb-amt{text-align:right}.cb-amt small{color:var(--muted);font-size:12px}
+.cb-row.in{border-left:4px solid var(--in)}.cb-row.out{border-left:4px solid var(--out)}

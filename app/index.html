@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=10">
+<link rel="stylesheet" href="app.css?v=11">
 </head>
 <body>
 <header class="bar">
@@ -505,30 +505,47 @@
 
   <!-- Cash book -->
   <section class="panel" id="tab-cash" hidden>
-    <div class="head"><h1>रोज़ का हिसाब <small class="en">Daily cash book</small></h1><label class="date">📅 महीना <small>Month</small> <input type="month" id="cash-month"></label></div>
-    <form id="cash-form" class="card form" novalidate>
-      <label class="cash-date">📅 तारीख़ <small>Date</small><input name="entry_date" type="date"></label>
-      <div class="toggle big" role="group" aria-label="पैसा आया या गया">
-        <button type="button" data-dir="in" class="in is-on">⬇️ पैसा आया<small>Money in</small></button>
-        <button type="button" data-dir="out" class="out">⬆️ पैसा गया<small>Money out</small></button>
+    <div class="head"><h1>💰 रोज़ का हिसाब <small class="en">Daily cash book</small></h1></div>
+    <div id="cash-today" class="cb-today"></div>
+    <form id="cash-form" class="form ob cb" novalidate>
+      <div class="card ob-step">
+        <h2><span class="ob-n">1</span> पैसा आया या गया? <small class="en">Money in or out?</small></h2>
+        <div class="cb-dir" role="group" aria-label="पैसा आया या गया">
+          <button type="button" data-dir="in" class="in is-on"><span>⬇️</span>पैसा आया<small>Money IN · मिला</small></button>
+          <button type="button" data-dir="out" class="out"><span>⬆️</span>पैसा गया<small>Money OUT · ख़र्च</small></button>
+        </div>
+        <label class="cash-date">📅 किस दिन? <small>Date</small><input name="entry_date" type="date"></label>
       </div>
-      <div class="step">1. किस काम का? <small>What for?</small></div>
-      <div class="tiles" id="cat-tiles" role="group" aria-label="किस काम का"></div>
-      <input type="hidden" name="category">
-      <div class="step">2. कितने रुपये? <small>How much?</small></div>
-      <input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="₹" aria-label="रक़म">
-      <div class="step">3. कैसे मिला / दिया? <small>Paid how?</small></div>
-      <div class="toggle" id="cash-mode" role="group" aria-label="कैसे">
-        <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
-        <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
-        <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+      <div class="card ob-step">
+        <h2><span class="ob-n">2</span> <span id="cb-cat-q">किस काम का पैसा आया?</span> <small class="en">What for?</small></h2>
+        <div class="tiles" id="cat-tiles" role="group" aria-label="किस काम का"></div>
+        <input type="hidden" name="category">
       </div>
-      <div class="step">4. और जानकारी <small>More details</small></div>
-      <label>👤 किससे / किसको <small>Person</small><input name="party" maxlength="120" placeholder="जैसे: रमेश जी"></label>
-      <label>📝 नोट <small>Note</small><input name="note" maxlength="300" placeholder="जैसे: पलंग का एडवांस"></label>
-      <button class="btn btn-main btn-big" type="submit">✔ सेव करें <small>Save</small></button>
+      <div class="card ob-step">
+        <h2><span class="ob-n">3</span> कितने रुपये? <small class="en">How much?</small></h2>
+        <input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="₹ 0" aria-label="रक़म">
+        <p class="ob-q">कैसे? <small class="en">Paid how?</small></p>
+        <div class="toggle" id="cash-mode" role="group" aria-label="कैसे">
+          <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
+          <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
+          <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+        </div>
+      </div>
+      <div class="card ob-step">
+        <h2><span class="ob-n">4</span> नाम और नोट <small class="en">Optional</small></h2>
+        <label>👤 नाम <small>Person / shop</small><input name="party" maxlength="120" placeholder="जैसे: रमेश जी / शर्मा टिम्बर"></label>
+        <label>📝 नोट <small>Note</small><input name="note" maxlength="300" placeholder="जैसे: पलंग का एडवांस"></label>
+      </div>
+      <div class="ob-bar cb-bar">
+        <p class="cb-preview" id="cb-preview">👆 ऊपर भरें · Fill the steps above</p>
+        <button class="btn btn-main btn-big" type="submit" id="cb-save">✔ सेव करें<small>Save</small></button>
+      </div>
       <p class="msg" id="cash-msg" role="status"></p>
     </form>
+    <div class="cb-month-head">
+      <h2>📒 इस महीने का हिसाब <small class="en">This month</small></h2>
+      <label class="date">📅 <input type="month" id="cash-month" aria-label="महीना / Month"></label>
+    </div>
     <div id="cash-totals" class="totals"></div>
     <div id="cash-list" class="list"></div>
   </section>
@@ -613,6 +630,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 </body>
 </html>

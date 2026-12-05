@@ -600,8 +600,27 @@ function fillCategories() {
   $('#cat-tiles').querySelectorAll('.tile').forEach((t) => t.addEventListener('click', () => {
     f.category.value = t.dataset.cat;
     $('#cat-tiles').querySelectorAll('.tile').forEach((x) => x.classList.toggle('is-on', x === t));
-    f.amount.focus();
+    cbPreview(); f.amount.focus();
   }));
+  $('#cb-cat-q').textContent = attDir === 'in' ? 'किस काम का पैसा आया?' : 'किस काम में पैसा गया?';
+  $('#cash-form').classList.toggle('is-out', attDir === 'out');
+  cbPreview();
+}
+// One plain sentence of what will be saved, so the person can check before saving.
+function cbPreview() {
+  const f = $('#cash-form'); const amt = Number(f.amount.value) || 0; const inn = attDir === 'in';
+  const day = !f.entry_date.value ? '📅 ?' : f.entry_date.value === todayISO() ? 'आज' : hiDate(f.entry_date.value);
+  const parts = [day, `${inn ? '⬇️ आया' : '⬆️ गया'} <b>${amt ? rupee(amt) : '₹ ?'}</b>`, f.category.value ? esc(f.category.value) : '<i>किस काम का?</i>', `${MODE_ICON[cashMode]} ${MODE[cashMode]}`];
+  if (f.party.value.trim()) parts.push(`${inn ? 'से' : 'को'}: ${esc(f.party.value.trim())}`);
+  $('#cb-preview').innerHTML = parts.join(' · ');
+  const btn = $('#cb-save'); btn.className = `btn btn-big ${inn ? 'cb-in' : 'cb-out'}`;
+  btn.innerHTML = inn ? '✔ आया हुआ पैसा सेव करें<small>Save money in</small>' : '✔ गया हुआ पैसा सेव करें<small>Save money out</small>';
+}
+async function loadCashToday() {
+  const { data } = await supabase.from('shop_cashbook').select('direction,amount').eq('entry_date', todayISO());
+  const rows = data || [];
+  const ti = rows.filter((r) => r.direction === 'in').reduce((x, r) => x + Number(r.amount), 0), to = rows.filter((r) => r.direction === 'out').reduce((x, r) => x + Number(r.amount), 0);
+  $('#cash-today').innerHTML = `<p>📅 आज का हिसाब <small>Today · ${hiDate(todayISO())}</small></p><div><span class="in">⬇️ आया<b>${rupee(ti)}</b></span><span class="out">⬆️ गया<b>${rupee(to)}</b></span><span>💰 बचा<b>${rupee(ti - to)}</b></span></div>`;
 }
 async function loadCash() {
   const m = $('#cash-month').value;
@@ -610,10 +629,16 @@ async function loadCash() {
   const rows = data || [];
   const tin = rows.filter((r) => r.direction === 'in').reduce((s, r) => s + Number(r.amount), 0);
   const tout = rows.filter((r) => r.direction === 'out').reduce((s, r) => s + Number(r.amount), 0);
-  $('#cash-totals').innerHTML = `<div class="tot in"><span>⬇️ आया · In</span><b>${rupee(tin)}</b></div><div class="tot out"><span>⬆️ गया · Out</span><b>${rupee(tout)}</b></div><div class="tot"><span>बचा · Left</span><b>${rupee(tin - tout)}</b></div>`;
+  $('#cash-totals').innerHTML = `<div class="tot in"><span>⬇️ आया · In</span><b>${rupee(tin)}</b></div><div class="tot out"><span>⬆️ गया · Out</span><b>${rupee(tout)}</b></div><div class="tot"><span>💰 बचा · Left</span><b>${rupee(tin - tout)}</b></div>`;
+  loadCashToday();
   const box = $('#cash-list');
   if (!rows.length) { box.innerHTML = '<div class="empty">इस महीने अभी कोई हिसाब नहीं लिखा।<br><small>No entries this month.</small></div>'; return; }
-  box.innerHTML = rows.map((r) => `<div class="item"><div class="item-top"><div><div class="item-name">${esc(r.category)}</div><div class="item-sub">${hiDate(r.entry_date)} · ${MODE_ICON[r.mode] || ''} ${MODE[r.mode] || r.mode}${r.party ? ' · ' + esc(r.party) : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></div><div style="text-align:right"><div class="${r.direction === 'in' ? 'amt-in' : 'amt-out'}">${r.direction === 'in' ? '+' : '−'}${rupee(r.amount)}</div>${r.worker_payment_id ? '<span class="item-sub">मज़दूरी से</span>' : r.order_id ? '<span class="item-sub">ऑर्डर से</span>' : `<button type="button" class="del" data-del="${r.id}" data-cat="${esc(r.category)}">🗑 हटाएँ</button>`}</div></div></div>`).join('');
+  const days = {}; rows.forEach((r) => { (days[r.entry_date] = days[r.entry_date] || []).push(r); });
+  box.innerHTML = Object.entries(days).map(([d, list]) => {
+    const di = list.filter((r) => r.direction === 'in').reduce((x, r) => x + Number(r.amount), 0), dout = list.filter((r) => r.direction === 'out').reduce((x, r) => x + Number(r.amount), 0);
+    return `<div class="cb-day"><div class="cb-day-head"><b>📅 ${d === todayISO() ? 'आज · ' : ''}${hiDate(d)}</b><span><span class="amt-in">+${rupee(di)}</span> <span class="amt-out">−${rupee(dout)}</span></span></div>
+      ${list.map((r) => `<div class="cb-row ${r.direction}"><span class="cb-arrow">${r.direction === 'in' ? '⬇️' : '⬆️'}</span><div class="cb-what"><b>${esc(r.category)}</b><small>${MODE_ICON[r.mode] || ''} ${MODE[r.mode] || r.mode}${r.party ? ' · ' + esc(r.party) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div><div class="cb-amt"><div class="${r.direction === 'in' ? 'amt-in' : 'amt-out'}">${r.direction === 'in' ? '+' : '−'}${rupee(r.amount)}</div>${r.worker_payment_id ? '<small>मज़दूरी से</small>' : r.order_id ? '<small>ऑर्डर से</small>' : `<button type="button" class="del" data-del="${r.id}" data-cat="${esc(r.category)}">🗑 हटाएँ</button>`}</div></div>`).join('')}</div>`;
+  }).join('');
   box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (isOwner()) return ownerDelete('shop_cashbook', b.dataset.del, b.dataset.cat, loadCash);
     if (!confirm('यह एंट्री हटा दें? मालिक को “बदलाव का रिकॉर्ड” में दिखेगा।\nDelete? The owner will see it in the change history.')) return;
@@ -701,7 +726,8 @@ function setupForms() {
   $('#sum-month').addEventListener('change', loadMonth);
 
   const cf = $('#cash-form'); cf.entry_date.value = todayISO(); cf.entry_date.max = todayISO(); fillCategories();
-  $('#cash-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { cashMode = b.dataset.mode; $('#cash-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x === b)); }));
+  $('#cash-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { cashMode = b.dataset.mode; $('#cash-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x === b)); cbPreview(); }));
+  ['amount', 'party', 'entry_date'].forEach((n) => cf[n].addEventListener('input', cbPreview));
   cf.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => { attDir = b.dataset.dir; cf.querySelectorAll('[data-dir]').forEach((x) => x.classList.toggle('is-on', x === b)); fillCategories(); }));
   cf.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -712,8 +738,9 @@ function setupForms() {
     const { error } = await supabase.from('shop_cashbook').insert({ direction: attDir, category: cf.category.value, amount, mode: cashMode, entry_date: cf.entry_date.value || todayISO(), party: cf.party.value.trim() || null, note: cf.note.value.trim() || null });
     btn.disabled = false;
     if (error) { msg('#cash-msg', friendly(error)); return; }
-    msg('#cash-msg', `सेव हो गया ✓ ${attDir === 'in' ? 'आया' : 'गया'} ${rupee(amount)}`, true);
+    msg('#cash-msg', `✅ सेव हो गया — ${attDir === 'in' ? 'आया' : 'गया'} ${rupee(amount)} · ${cf.category.value}`, true); toast('✅ सेव हो गया');
     cf.amount.value = ''; cf.party.value = ''; cf.note.value = ''; fillCategories(); // date stays as chosen
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     $('#cash-month').value = cf.entry_date.value.slice(0, 7); loadCash();
   });
 
@@ -1115,7 +1142,7 @@ function ordItemRow(it = {}) {
     <label>सामान का नाम <small>Item</small><input class="nm" data-f="name" maxlength="160" placeholder="जैसे: शीशम पलंग" value="${esc(it.name || '')}"></label>
     <label>साइज़ / रंग <small>Size — optional</small><input data-f="size" maxlength="120" placeholder="जैसे: 6x6" value="${esc(it.size || '')}"></label>
     <div class="oi-row">
-      <div class="oi-qty"><span>नग <small>Qty</small></span><div class="step"><button type="button" data-d="-1" aria-label="कम">−</button><input data-f="qty" type="number" inputmode="numeric" min="1" step="1" value="${it.qty || 1}"><button type="button" data-d="1" aria-label="ज़्यादा">+</button></div></div>
+      <div class="oi-qty"><span>नग <small>Qty</small></span><div class="qstep"><button type="button" data-d="-1" aria-label="कम">−</button><input data-f="qty" type="number" inputmode="numeric" min="1" step="1" value="${it.qty || 1}"><button type="button" data-d="1" aria-label="ज़्यादा">+</button></div></div>
       <label class="oi-rate">दाम ₹ <small>Price</small><input data-f="rate" type="number" inputmode="numeric" min="0" step="1" placeholder="₹" value="${it.rate != null ? Math.round(it.rate) : ''}"></label>
     </div>
     <p class="ln">= ₹0</p>`;
