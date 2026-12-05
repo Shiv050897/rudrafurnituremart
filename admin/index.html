@@ -35,7 +35,7 @@
   <a href="../app/#month" data-ext><span class="ic">📈</span><span><b>महीने का हिसाब</b><small>Monthly summary</small></span></a>
   <a href="../app/#workers" data-ext><span class="ic">👥</span><span><b>कारीगर</b><small>Workers</small></span></a>
   <a href="../app/#export" data-ext><span class="ic">📤</span><span><b>डाउनलोड / Google Sheet</b><small>Export</small></span></a>
-  <h3>👑 मालिक <small>Owner</small></h3>
+  <h3>👑 एडमिन <small>Admin</small></h3>
   <a href="../app/#gst" data-ext><span class="ic">🧾</span><span><b>GST सेटिंग</b><small>GST number &amp; rates</small></span></a>
   <a href="../app/#history" data-ext><span class="ic">📜</span><span><b>बदलाव का रिकॉर्ड</b><small>Change history</small></span></a>
   <a href="#sec-team" class="owner-link" hidden><span class="ic">🔑</span><span><b>टीम लॉगिन</b><small>Team logins</small></span></a>
@@ -57,9 +57,9 @@
   <main>
     <section id="login-panel" class="login-wrap">
       <div class="login-card">
-        <div class="kicker">SECURE ADMIN ACCESS · OWNER ONLY</div><h1>नमस्ते 🙏 <small class="en">Welcome back.</small></h1><p>दुकान संभालने के लिए लॉग इन करें <small class="en">Sign in to manage your furniture catalogue.</small></p>
+        <div class="kicker">SECURE ADMIN ACCESS · ADMIN ONLY</div><h1>नमस्ते 🙏 <small class="en">Welcome back.</small></h1><p>दुकान संभालने के लिए लॉग इन करें <small class="en">Sign in to manage your furniture catalogue.</small></p>
         <form id="login-form">
-          <label>ईमेल <small class="en">Email address</small><input name="email" type="email" autocomplete="username" placeholder="owner@email.com" required></label>
+          <label>ईमेल <small class="en">Email address</small><input name="email" type="email" autocomplete="username" placeholder="admin@email.com" required></label>
           <label>पासवर्ड <small class="en">Password</small><input name="password" type="password" autocomplete="current-password" required></label>
           <button class="primary-btn" type="submit">🔑 लॉग इन <small class="en">Sign in to dashboard</small></button>
           <p id="login-message" class="message" role="status"></p>
@@ -101,11 +101,11 @@
       <section id="sec-reviews" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER VOICE</div><h2>⭐ ग्राहकों की राय <small class="en">Feedback & ratings</small></h2></div><div class="inquiry-controls"><button id="share-review-form" class="secondary-btn" type="button">राय वाला फ़ॉर्म शेयर करें <small class="en">Copy / share rating form</small></button><button id="add-review" class="primary-btn" type="button">राय जोड़ें <small class="en">Add customer rating</small></button><button id="refresh-reviews" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh feedback</small></button></div></div><div id="review-list" class="product-list"><p class="subtle">Loading customer feedback…</p></div></section>
       <section id="sec-feedback" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">TEAM OPERATIONS</div><h2>👷 कारीगरों की मासिक राय <small class="en">Monthly worker feedback</small></h2><p class="subtle">हर महीने नया लिंक बनाएँ और कारीगरों की राय देखें। <small class="en">Create a fresh survey link each month and review team responses.</small></p></div></div><form id="worker-month-form" class="settings-form"><label>महीना <small class="en">Month / survey title</small><input name="month_label" required placeholder="November 2026"></label><button class="primary-btn" type="submit">➕ इस महीने का लिंक बनाएँ <small class="en">Create monthly feedback link</small></button><p id="worker-month-message" class="message"></p></form><div id="worker-month-list" class="product-list">Loading monthly surveys…</div><div id="worker-response-list" class="product-list"></div></section>
       <section id="sec-payments" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">PAYMENT VERIFICATION</div><h2>💳 जाँच के लिए आए UPI भुगतान <small class="en">UPI payments awaiting verification</small></h2></div><button id="refresh-customer-payments" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh payments</small></button></div><div id="customer-payment-list" class="product-list">Loading payment submissions…</div></section><section id="sec-orders" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">SALES &amp; FULFILMENT</div><h2>🛒 ग्राहकों के ऑर्डर <small class="en">Customer orders</small></h2></div><button id="refresh-orders" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh orders</small></button></div><div id="order-list" class="product-list"><p class="subtle">Loading orders…</p></div></section>
-        <section id="sec-team" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">TEAM ACCESS · OWNER ONLY</div><h2>👥 टीम लॉगिन <small class="en">Team logins — create, password, remove</small></h2></div></div>
-          <p class="subtle">MD, सीनियर कारीगर या दूसरे मालिक का खाता यहाँ बनाएँ, पासवर्ड बदलें या हटाएँ। हटाया गया व्यक्ति तुरंत लॉग आउट हो जाता है। <span class="en">Create logins for MD, senior carpenters or another owner, change passwords or remove access. A removed person is signed out at once.</span></p>
+        <section id="sec-team" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">TEAM ACCESS · ADMIN ONLY</div><h2>👥 टीम लॉगिन <small class="en">Team logins — create, password, remove</small></h2></div></div>
+          <p class="subtle">MD, सीनियर कारीगर या दूसरे एडमिन का खाता यहाँ बनाएँ, पासवर्ड बदलें या हटाएँ। हटाया गया व्यक्ति तुरंत लॉग आउट हो जाता है। <span class="en">Create logins for MD, senior carpenters or another admin, change passwords or remove access. A removed person is signed out at once.</span></p>
           <div id="team-ui"></div>
         </section>
-        <section id="sec-accounts" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">ALL ACCOUNTS · OWNER ONLY</div><h2>🙋 वेबसाइट के सारे खाते <small class="en">All website accounts — customers &amp; team</small></h2></div></div>
+        <section id="sec-accounts" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">ALL ACCOUNTS · ADMIN ONLY</div><h2>🙋 वेबसाइट के सारे खाते <small class="en">All website accounts — customers &amp; team</small></h2></div></div>
           <p class="subtle">हर खाता यहाँ है: नाम/मोबाइल बदलें, पासवर्ड बदलें, खाता बंद/चालू करें या मिटाएँ। ग्राहक के ऑर्डर कभी नहीं मिटते। <span class="en">Every account is here: edit name and mobile, set a password, block, unblock or delete. Customer orders are never deleted.</span></p>
           <div id="accounts-ui"></div>
         </section>
@@ -141,11 +141,11 @@ async function check() {
 }
 new MutationObserver(check).observe(dash, { attributes: true, attributeFilter: ['hidden'] }); check();
 </script>
-<script type="module" src="i18n.js?v=4"></script>
+<script type="module" src="i18n.js?v=5"></script>
 <script type="module" src="overview.js?v=2"></script>
 <script type="module" src="router.js?v=4"></script>
 <script type="module" src="page-tools.js?v=1"></script>
-<script type="module" src="apps.js?v=1"></script>
-<script type="module" src="delete.js?v=2"></script>
+<script type="module" src="apps.js?v=2"></script>
+<script type="module" src="delete.js?v=3"></script>
 <script type="module" src="attendance.js?v=1"></script>
 </body></html>

@@ -74,7 +74,7 @@
     <button type="button" data-go="workers"  class="only-mgr"><span class="ic">👥</span><span><b>कारीगर</b><small>Workers</small></span></button>
     <button type="button" data-go="export"  class="only-mgr"><span class="ic">📤</span><span><b>डाउनलोड / Google Sheet</b><small>Export data</small></span></button>
   </div>
-  <div class="side-group only-owner"><h3>👑 मालिक <small>Owner</small></h3>
+  <div class="side-group only-owner"><h3>👑 एडमिन <small>Admin</small></h3>
     <button type="button" data-go="gst"  class="only-owner"><span class="ic">🧾</span><span><b>GST सेटिंग</b><small>GST number &amp; rates</small></span></button>
     <button type="button" data-go="history"  class="only-owner"><span class="ic">📜</span><span><b>बदलाव का रिकॉर्ड</b><small>Change history</small></span></button>
     <button type="button" data-go="bin"  class="only-owner"><span class="ic">🗑️</span><span><b>रीसायकल बिन</b><small>Recycle bin</small></span></button>
@@ -82,7 +82,7 @@
     <button type="button" data-go="more" data-team="1" class="only-owner"><span class="ic">🔑</span><span><b>टीम लॉगिन</b><small>Team logins</small></span></button>
   </div>
   <div class="side-group"><h3>और <small>More</small></h3>
-    <a href="../admin/" target="_blank" rel="noopener" class="only-owner"><span class="ic">🛋️</span><span><b>एडमिन पोर्टल (मालिक)</b><small>Admin portal (owner)</small></span></a>
+    <a href="../admin/" target="_blank" rel="noopener" class="only-owner"><span class="ic">🛋️</span><span><b>एडमिन पोर्टल</b><small>Admin portal (owner)</small></span></a>
     <button type="button" data-go="remind" class=""><span class="ic">⏰</span><span><b>रिमाइंडर</b><small>Reminders</small></span></button>
     <a href="../" target="_blank" rel="noopener" class=""><span class="ic">🌐</span><span><b>वेबसाइट</b><small>Website</small></span></a>
     <a href="tel:9451713626" class=""><span class="ic">📞</span><span><b>दुकान का फ़ोन</b><small>Call shop</small></span></a>
@@ -477,7 +477,7 @@
     </div>
 
     <div class="card team" id="sheet-card" hidden>
-      <h2>3️⃣ 🔗 Google Sheet से लाइव जोड़ें <small class="en">Live Google Sheet link (owner only)</small></h2>
+      <h2>3️⃣ 🔗 Google Sheet से लाइव जोड़ें <small class="en">Live Google Sheet link (admin only)</small></h2>
       <p class="hint">एक बार जोड़ने पर Google Sheet अपने आप हर घंटे नई जानकारी ले लेगी। <span class="en">Once connected, Google Sheets refreshes by itself about every hour.</span></p>
       <button type="button" class="btn btn-main btn-big" id="sheet-new">➕ नया लिंक बनाएँ<small>Make a new link</small></button>
       <div id="sheet-made" hidden></div>
@@ -514,8 +514,8 @@
       <ol><li>Chrome में यह पेज खोलें <small class="en">Open in Chrome</small></li><li>ऊपर <b>⋮</b> दबाएँ <small class="en">Tap the ⋮ menu</small></li><li><b>“ऐप इंस्टॉल करें” / “होम स्क्रीन में जोड़ें”</b> दबाएँ <small class="en">Tap Install app / Add to Home screen</small></li></ol>
     </div>
     <div class="card team" id="team-card" hidden>
-      <h2>👥 टीम लॉगिन <small class="en">Team logins (owner only)</small></h2>
-      <p class="hint">MD, सीनियर कारीगर या दूसरे मालिक का खाता यहीं बनाएँ, पासवर्ड बदलें या हटाएँ। <span class="en">Create, change the password of, or remove any team login here.</span></p>
+      <h2>👥 टीम लॉगिन <small class="en">Team logins (admin only)</small></h2>
+      <p class="hint">MD, सीनियर कारीगर या दूसरे एडमिन का खाता यहीं बनाएँ, पासवर्ड बदलें या हटाएँ। <span class="en">Create, change the password of, or remove any team login here.</span></p>
       <div id="team-ui"></div>
     </div>
     <p class="who" id="who"></p>
@@ -669,6 +669,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 </body>
 </html>

@@ -303,7 +303,7 @@ async function sendCustomer(row: Record<string, any>) {
   const d2: any = isBill ? billData(b, shop) : receiptData(b, shop, row.payload?.payment_id);
   const byId = isBill ? row.payload?.by : (d2.verifiedBy || row.payload?.by);
   const by = t.list.find((m) => m.user_id === byId);
-  const ROLE_HI: Record<string, string> = { admin: "मालिक", staff: "MD", senior_carpenter: "सीनियर कारीगर" };
+  const ROLE_HI: Record<string, string> = { admin: "एडमिन", staff: "MD", senior_carpenter: "सीनियर कारीगर" };
   const byText = by ? `${ROLE_HI[by.role] || by.role} (${by.email})` : "वेबसाइट / सिस्टम";
   const forward = customerOk
     ? `✅ ग्राहक को रसीद ईमेल पर भेज दी गई (${esc(email)})।`

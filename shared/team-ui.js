@@ -2,7 +2,7 @@
 // mountTeam(element, supabaseClient, { myEmail }) — add / remove logins, set passwords, change roles.
 // Everything goes through the "team-admin" function, which checks the caller is the owner.
 const FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/team-admin';
-const ROLE = { staff: ['👔', 'MD', 'MD'], senior_carpenter: ['🔨', 'सीनियर कारीगर', 'Senior carpenter'], admin: ['👑', 'मालिक', 'Owner'] };
+const ROLE = { staff: ['👔', 'MD', 'MD'], senior_carpenter: ['🔨', 'सीनियर कारीगर', 'Senior carpenter'], admin: ['👑', 'एडमिन', 'Admin'] };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (t) => t ? new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 const CSS = `
@@ -89,7 +89,7 @@ export function mountTeam(el, supabase, opts = {}) {
       say(m, r.message, r.ok); if (r.ok) box.querySelector('input').value = ''; return;
     }
     if (t.dataset.setrole) {
-      const nr = t.dataset.setrole; if (nr === 'admin' && !confirm('इन्हें मालिक बनाएँ? मालिक सब कुछ बदल सकता है।\nMake owner? An owner can change everything.')) return;
+      const nr = t.dataset.setrole; if (nr === 'admin' && !confirm('इन्हें एडमिन बनाएँ? एडमिन सब कुछ बदल सकता है।\nMake admin? An admin can change everything.')) return;
       const r = await call({ action: 'role', email, role: nr }); if (r.ok) draw(r.team); else say(card.querySelector('[data-rolebox] .msg'), r.message, false); return;
     }
     if (t.hasAttribute('data-rm')) {
@@ -104,7 +104,7 @@ export function mountTeam(el, supabase, opts = {}) {
     const email = f.email.value.trim().toLowerCase(), pw = f.password.value, m = f.querySelector('[data-msg]');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say(m, 'सही ईमेल लिखें · Enter a valid email'); f.email.focus(); return; }
     if (pw.length < 8 || !/[0-9]/.test(pw) || !/[A-Za-z]/.test(pw)) { say(m, 'पासवर्ड कम से कम 8 अक्षर, अक्षर और अंक दोनों · At least 8, letters and numbers'); f.password.focus(); return; }
-    if (role === 'admin' && !confirm('इन्हें मालिक बनाएँ? / Make owner?')) return;
+    if (role === 'admin' && !confirm('इन्हें एडमिन बनाएँ? / Make admin?')) return;
     const btn = f.querySelector('[type=submit]'); btn.disabled = true; say(m, 'रुकिए… Please wait…', true);
     const r = await call({ action: 'create', email, password: pw, role }); btn.disabled = false;
     say(m, r.ok ? `${r.message} — ${email}` : r.message, r.ok);

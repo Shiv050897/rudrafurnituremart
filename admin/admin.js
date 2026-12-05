@@ -19,7 +19,7 @@ async function checkAdmin(){
  const {data:userData,error:userError}=await supabase.auth.getUser();
  if(userError||!userData.user){showLogin();return;}
  const {data:role,error}=await supabase.from('admin_users').select('role').eq('user_id',userData.user.id).maybeSingle();
- if(!error&&role&&['staff','senior_carpenter'].includes(role.role)){showLogin();message('#login-message','यह पोर्टल सिर्फ़ मालिक के लिए है। MD और कारीगर रुद्र मैनेजमेंट ऐप इस्तेमाल करें: rudrafurnituremart.com/app / This portal is only for the owner. MD and carpenters use the Rudra Management app: rudrafurnituremart.com/app');return;}
+ if(!error&&role&&['staff','senior_carpenter'].includes(role.role)){showLogin();message('#login-message','यह पोर्टल सिर्फ़ एडमिन के लिए है। MD और कारीगर रुद्र मैनेजमेंट ऐप इस्तेमाल करें: rudrafurnituremart.com/app / This portal is only for the admin. MD and carpenters use the Rudra Management app: rudrafurnituremart.com/app');return;}
   if(error||!role||role.role!=='admin'){await supabase.auth.signOut();showLogin();message('#login-message','इस खाते को एडमिन पोर्टल की अनुमति नहीं है। / This account does not have access to the admin portal.');return;}
  $('#login-panel').hidden=true;$('#dashboard').hidden=false;$('#signed-in-as').textContent=userData.user.email;
  await loadDashboard();

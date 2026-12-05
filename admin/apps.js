@@ -3,7 +3,7 @@ const T = (en, hi) => `<span class="L-en">${en}</span><span class="L-hi">${hi}</
 const SITE = 'https://rudrafurnituremart.com';
 const APPS = [
   { key: 'mgmt', url: `${SITE}/app/`, icon: '../app/icon-192.png', name: ['Rudra Management', 'रुद्र मैनेजमेंट'],
-    who: ['For the owner, MD and senior carpenter — one login, screens change by role.', 'मालिक, MD और सीनियर कारीगर के लिए — एक लॉगिन, पद के हिसाब से पेज।'],
+    who: ['For the admin, MD and senior carpenter — one login, screens change by role.', 'एडमिन, MD और सीनियर कारीगर के लिए — एक लॉगिन, पद के हिसाब से पेज।'],
     does: ['Attendance, cash book, orders, payments, wages, workshop, GST, team', 'हाज़िरी, हिसाब, ऑर्डर, भुगतान, मज़दूरी, वर्कशॉप, GST, टीम'],
     share: 'रुद्र फ़र्नीचर मार्ट का टीम ऐप (Rudra Management) — इस लिंक को Chrome में खोलें और “ऐप इंस्टॉल करें” दबाएँ: ' },
   { key: 'cust', url: `${SITE}/get-app.html`, icon: '../icons/rudra-192.png', name: ['Rudra Customer app', 'रुद्र ग्राहक ऐप'],
@@ -11,7 +11,7 @@ const APPS = [
     does: ['Browse furniture, ask prices, order, pay by UPI, track order, download bill', 'फ़र्नीचर देखें, दाम पूछें, ऑर्डर करें, UPI से भुगतान, ऑर्डर ट्रैक, बिल डाउनलोड'],
     share: 'नमस्ते 🙏 रुद्र फ़र्नीचर मार्ट (जौनपुर) का ऐप अपने फ़ोन में डालें — फ़र्नीचर देखें, ऑर्डर करें, बिल पाएँ: ' },
   { key: 'admin', url: `${SITE}/admin/`, icon: 'icon-192.png', name: ['Rudra Admin', 'रुद्र एडमिन'],
-    who: ['For the owner — this portal as an app on phone or computer.', 'मालिक के लिए — यही पोर्टल फ़ोन या कंप्यूटर पर ऐप की तरह।'],
+    who: ['For the admin — this portal as an app on phone or computer.', 'एडमिन के लिए — यही पोर्टल फ़ोन या कंप्यूटर पर ऐप की तरह।'],
     does: ['Overview, orders, payments, bills, products, settings, team logins, all accounts', 'एक नज़र में, ऑर्डर, भुगतान, बिल, सामान, सेटिंग, टीम लॉगिन, सारे खाते'],
     share: 'रुद्र फ़र्नीचर मार्ट एडमिन पोर्टल: ' },
 ];

@@ -13,7 +13,7 @@ const NAME = Object.fromEntries(TYPES.map((t) => [t[0], t]));
 const sec = document.getElementById('sec-delete');
 let type = 'orders', timer = null;
 function shell() {
-  sec.innerHTML = `<div class="panel-head"><div><div class="kicker">${T('DELETE DATA · OWNER ONLY', 'डेटा हटाएँ · सिर्फ़ मालिक')}</div><h2>🗑️ ${T('Delete data', 'डेटा हटाएँ')}</h2></div></div>
+  sec.innerHTML = `<div class="panel-head"><div><div class="kicker">${T('DELETE DATA · ADMIN ONLY', 'डेटा हटाएँ · सिर्फ़ एडमिन')}</div><h2>🗑️ ${T('Delete data', 'डेटा हटाएँ')}</h2></div></div>
     <p class="subtle">${T('Choose what to delete, search, and tap Delete. Anything can be deleted — even orders with verified payments; their payments, bills and cash entries go with them. Deleted items stay in the recycle bin below for 90 days and can be restored together.', 'क्या हटाना है चुनें, खोजें और “हटाएँ” दबाएँ। कुछ भी हट सकता है — पक्के भुगतान वाले ऑर्डर भी; उनके भुगतान, बिल और हिसाब की एंट्री साथ में हटती हैं। हटाई चीज़ें नीचे रीसायकल बिन में 90 दिन रहती हैं और सब एक साथ वापस आ सकती हैं।')}</p>
     <div class="del-types">${TYPES.map(([k, ic, en, hi]) => `<button type="button" data-type="${k}" class="${k === type ? 'on' : ''}">${ic} ${T(en, hi)}</button>`).join('')}</div>
     <div class="page-tools"><input type="search" id="del-q" placeholder="🔎 Search name, mobile, order no., date / 🔎 नाम, मोबाइल, ऑर्डर नंबर, तारीख़ खोजें"><span class="count" id="del-count"></span></div>

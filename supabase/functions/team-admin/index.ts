@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
   const { data: me } = token ? await db.auth.getUser(token) : { data: null as any };
   if (!me?.user) return out({ ok: false, message: "लॉग इन करें · Login required" }, 401);
   const { data: myRole } = await db.from("admin_users").select("role").eq("user_id", me.user.id).maybeSingle();
-  if (myRole?.role !== "admin") return out({ ok: false, message: "सिर्फ़ मालिक · Owner only" }, 403);
+  if (myRole?.role !== "admin") return out({ ok: false, message: "सिर्फ़ एडमिन · Admin only" }, 403);
 
   let b: Record<string, any> = {};
   try { b = await req.json(); } catch { /* empty */ }
@@ -133,7 +133,7 @@ Deno.serve(async (req) => {
     if (b.action === "remove") {
       if (isMe) return out({ ok: false, message: "अपना खाता ख़ुद नहीं हटा सकते · You cannot remove yourself" });
       const { error } = await db.rpc("team_admin_remove", { p_user: u.id, p_email: email });
-      if (error) return out({ ok: false, message: /one owner/i.test(error.message) ? "कम से कम एक मालिक ज़रूरी है · Keep at least one owner" : error.message });
+      if (error) return out({ ok: false, message: /one owner/i.test(error.message) ? "कम से कम एक एडमिन ज़रूरी है · Keep at least one admin" : error.message });
       await db.auth.admin.updateUserById(u.id, { ban_duration: BAN });
       return out({ ok: true, message: "🚫 खाता बंद कर दिया · Login removed", team: await list() });
     }

@@ -22,7 +22,7 @@ const MODE_ICON = { cash: '💵', upi: '📱', bank: '🏦' };
 // Each category: [icon, Hindi (saved), English helper]
 const CATS = {
   in: [['🛋️', 'बिक्री (सामान बिका)', 'Sale'], ['⏩', 'ग्राहक एडवांस', 'Customer advance'], ['💵', 'बाक़ी पैसा मिला', 'Balance received'], ['🔧', 'मरम्मत का काम', 'Repair work'], ['➕', 'अन्य आमदनी', 'Other income']],
-  out: [['🪵', 'लकड़ी / प्लाई', 'Wood / ply'], ['🔩', 'हार्डवेयर / कील-पेंच', 'Hardware'], ['🎨', 'पॉलिश / पेंट', 'Polish / paint'], ['🧵', 'फोम / कपड़ा', 'Foam / cloth'], ['🚚', 'ढुलाई / डीज़ल', 'Transport'], ['💡', 'बिजली', 'Electricity'], ['🏠', 'किराया', 'Rent'], ['🛠️', 'औज़ार / मशीन मरम्मत', 'Tools / repair'], ['☕', 'चाय-नाश्ता', 'Tea / snacks'], ['👪', 'घर ख़र्च (मालिक)', 'Owner home use'], ['➖', 'अन्य ख़र्च', 'Other expense']],
+  out: [['🪵', 'लकड़ी / प्लाई', 'Wood / ply'], ['🔩', 'हार्डवेयर / कील-पेंच', 'Hardware'], ['🎨', 'पॉलिश / पेंट', 'Polish / paint'], ['🧵', 'फोम / कपड़ा', 'Foam / cloth'], ['🚚', 'ढुलाई / डीज़ल', 'Transport'], ['💡', 'बिजली', 'Electricity'], ['🏠', 'किराया', 'Rent'], ['🛠️', 'औज़ार / मशीन मरम्मत', 'Tools / repair'], ['☕', 'चाय-नाश्ता', 'Tea / snacks'], ['👪', 'घर ख़र्च (एडमिन)', 'Admin home use'], ['➖', 'अन्य ख़र्च', 'Other expense']],
 };
 const QUICK = [100, 500, 1000, 2000, 5000, 10000];
 let cashMode = 'cash';
@@ -45,13 +45,13 @@ function friendly(error) {
 // ---------- login ----------
 let started = false;
 let myRole = 'staff', myEmail = '';
-const ROLE_NAME = { admin: '👑 मालिक / Owner', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर / Senior carpenter' };
+const ROLE_NAME = { admin: '👑 एडमिन / Admin', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर / Senior carpenter' };
 const isOwner = () => myRole === 'admin';
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
   const { data: role } = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
-  if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। मालिक से बात करें। / This account is not allowed.'); }
+  if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। एडमिन से बात करें। / This account is not allowed.'); }
   $('#locked').hidden = true; $('#app').hidden = false; document.body.classList.add('signed-in');
   myRole = role.role; myEmail = session.user.email;
   document.body.classList.toggle('role-owner', myRole === 'admin');
@@ -218,7 +218,7 @@ async function renderPayments() {
   const { data, error } = await supabase.rpc('payments_overview', { p_status: paySub });
   if (error) { box.innerHTML = tabs + `<div class="empty">${esc(friendly(error))}</div>`; bindPaySub(); return; }
   const rows = data || []; await upiId();
-  const WHO = { admin: 'मालिक', staff: 'MD', senior_carpenter: 'सीनियर कारीगर' };
+  const WHO = { admin: 'एडमिन', staff: 'MD', senior_carpenter: 'सीनियर कारीगर' };
   const by = (p) => p.collected_by_role ? `🏢 कंपनी को मिला · Received by the company <small>(${esc(p.collected_by_email)})</small>` : '🌐 ग्राहक ने वेबसाइट से भेजा · sent by customer';
   box.innerHTML = tabs + (rows.map((p) => {
     const after = paySub === 'pending' ? Number(p.paid) + Number(p.amount) : Number(p.paid); const bal = Math.max(0, Number(p.total) - after);
@@ -345,7 +345,7 @@ function renderOrders(rows) {
 // Owner-only tools inside an order: reverse a verified payment, move the order to the recycle bin.
 function ownerZone(o) {
   const paid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified');
-  return `<div class="owner-zone"><h3>👑 मालिक के लिए <small class="en">Owner only</small></h3>
+  return `<div class="owner-zone"><h3>👑 एडमिन के लिए <small class="en">Admin only</small></h3>
     ${paid.map((p) => `<button type="button" class="btn btn-soft btn-danger-soft" data-reverse="${p.id}" data-amt="${rupee(p.amount)}">↩️ ${rupee(p.amount)} (${MODE[p.mode] || p.mode}) वापस करें<small>Reverse this payment</small></button>`).join('')}
     <button type="button" class="btn btn-soft btn-danger-soft" data-delorder="${o.id}" data-no="${esc(o.order_number)}">🗑️ ऑर्डर हटाएँ (90 दिन बिन में)<small>Delete order — kept 90 days in the bin</small></button>
   </div>`;
@@ -685,7 +685,7 @@ async function loadCash() {
   }).join('');
   box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (isOwner()) return ownerDelete('shop_cashbook', b.dataset.del, b.dataset.cat, loadCash);
-    if (!confirm('यह एंट्री हटा दें? मालिक को “बदलाव का रिकॉर्ड” में दिखेगा।\nDelete? The owner will see it in the change history.')) return;
+    if (!confirm('यह एंट्री हटा दें? एडमिन को “बदलाव का रिकॉर्ड” में दिखेगा।\nDelete? The admin will see it in the change history.')) return;
     const { error: e } = await supabase.from('shop_cashbook').delete().eq('id', b.dataset.del);
     if (e) { toast(friendly(e)); return; }
     toast('हटा दिया'); loadCash();
@@ -899,7 +899,7 @@ $('#watt-day').querySelectorAll('[data-d]').forEach((b) => b.addEventListener('c
 // ---------- owner: change history ----------
 const TABLE_HI = { orders: '🛒 ऑर्डर', order_items: '🛋️ ऑर्डर का सामान', customer_payment_submissions: '💳 भुगतान', shop_cashbook: '💰 हिसाब', shop_workers: '👥 कारीगर', shop_worker_payments: '👷 मज़दूरी', shop_attendance: '✅ हाज़िरी', products: '🛋️ सामान', categories: '📂 श्रेणी', bill_requests: '🧾 बिल', admin_users: '🔑 टीम', staff_invites: '🔑 टीम न्योता', site_settings: '⚙️ सेटिंग', coupons: '🎟️ कूपन', banners: '🖼️ बैनर', custom_inquiries: '📝 पूछताछ', customer_reviews: '⭐ राय', testimonials: '💬 ग्राहक बोले', gallery_items: '📷 गैलरी' };
 const ACT_HI = { INSERT: ['➕', 'जोड़ा', 'Added'], UPDATE: ['✏️', 'बदला', 'Changed'], DELETE: ['🗑️', 'हटाया', 'Deleted'] };
-const WHO_HI = { admin: '👑 मालिक', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
+const WHO_HI = { admin: '👑 एडमिन', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
 const HIDE_KEYS = new Set(['id', 'created_at', 'updated_at', 'created_by', 'marked_by', 'user_id', 'search_vector']);
 let histBefore = null;
 const short = (v) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return esc(String(t ?? '—').slice(0, 80)); };
