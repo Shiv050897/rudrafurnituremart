@@ -1320,10 +1320,7 @@ async function loadRemind() {
   f.order.closest('label').hidden = myRole === 'senior_carpenter';
   if (!f.date.value) { const d = new Date(Date.now() + 3600e3); d.setMinutes(0); setRemTime(d); }
   if (remPrefill) { f.title.value = remPrefill.title; f.task.value = remPrefill.task; if (remPrefill.order) f.order.value = remPrefill.order; remPrefill = null; f.title.focus(); }
-  $('#rem-notify-hint').innerHTML = 'Notification' in window && Notification.permission !== 'granted'
-    ? '🔔 फ़ोन पर घंटी के लिए अनुमति दें — <button type="button" class="btn btn-soft small" id="rem-allow">अनुमति दें<small>Allow notifications</small></button> <span class="en">Reminders ring while the app is open. Allow notifications so the phone also shows them.</span>'
-    : '<span class="en">रिमाइंडर ऐप खुला रहने पर बजता है, और ऐप खोलते ही दिखता है। / Reminders ring while the app is open and show as soon as you open it.</span>';
-  $('#rem-allow')?.addEventListener('click', async () => { try { await Notification.requestPermission(); } catch { /* ignore */ } loadRemind(); });
+  showPushStatus();
   document.querySelectorAll('#rem-seg [data-r]').forEach((b) => b.classList.toggle('is-on', b.dataset.r === remSeg));
   const box = $('#rem-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
   let q = supabase.from('reminders').select('id,title,note,remind_at,repeat,for_user,created_by,done_at,order_id,orders(order_number,customer_name,phone),work_assignments(title)');
@@ -1371,7 +1368,7 @@ $('#rem-form').addEventListener('submit', async (e) => {
   msg('#rem-msg', `✅ रिमाइंडर लगा — ${remWhen(at)}${forMe ? '' : ' · उनके ऐप में बजेगा / will ring in their app'}`, true);
   f.title.value = ''; f.note.value = ''; f.task.value = ''; f.order.value = ''; f.repeat.value = 'none';
   remSeg = at <= new Date() ? 'due' : 'soon'; loadRemind(); checkReminders();
-  if ('Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch { /* ignore */ } }
+  if (!(await pushIsOn())) $('#rem-notify-hint').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 // due watcher: badge on the bell, a banner, phone notification and vibration
 const rung = new Set(JSON.parse(sessionStorage.getItem('rfm-rung') || '[]'));
@@ -1396,4 +1393,42 @@ async function checkReminders() {
   b.querySelector('[data-x=close]').addEventListener('click', closeRemBanner);
   b.querySelector('div').addEventListener('click', () => { remSeg = 'due'; showTab('remind'); });
 }
-function startReminderWatch() { if (remTimer) return; checkReminders(); remTimer = setInterval(checkReminders, 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); }); }
+// ----- phone push (rings even when the app is closed) -----
+const PUSH_FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/push';
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...raw].map((c) => c.charCodeAt(0))); };
+async function pushIsOn() { if (!pushSupported() || Notification.permission !== 'granted') return false; const reg = await navigator.serviceWorker.getRegistration(); return !!(await reg?.pushManager.getSubscription()); }
+async function savePushSub(sub) {
+  const j = sub.toJSON(); const { data: { session } } = await supabase.auth.getSession(); if (!session) return false;
+  await supabase.from('push_subscriptions').delete().eq('endpoint', j.endpoint);
+  const { error } = await supabase.from('push_subscriptions').insert({ user_id: session.user.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, device: navigator.userAgent.slice(0, 200) });
+  return !error;
+}
+async function turnOnPush() {
+  if (!pushSupported()) { toast('यह फ़ोन/ब्राउज़र सूचना नहीं दिखा सकता। iPhone पर पहले ऐप को होम स्क्रीन पर डालें।'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('सूचना की अनुमति नहीं मिली — फ़ोन की सेटिंग में Chrome/ऐप के लिए Notifications चालू करें'); showPushStatus(); return; }
+  try {
+    const r = await fetch(PUSH_FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"key":true}' }); const k = await r.json();
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(k.key) });
+    if (!(await savePushSub(sub))) { toast('सेव नहीं हुआ, फिर कोशिश करें'); return; }
+    const { data: { session } } = await supabase.auth.getSession();
+    await fetch(PUSH_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: '{"test":true}' });
+    toast('✅ चालू — एक टेस्ट सूचना आ रही है');
+  } catch (e) { toast('चालू नहीं हुआ: ' + (e?.message || e)); }
+  showPushStatus();
+}
+async function showPushStatus() {
+  const box = $('#rem-notify-hint'); if (!box) return;
+  if (!pushSupported()) { box.innerHTML = '📵 इस ब्राउज़र में फ़ोन सूचना नहीं चलती। iPhone पर: Safari → शेयर → “Add to Home Screen”, फिर ऐप वहीं से खोलें। <span class="en">This browser can’t show phone notifications. On iPhone, add the app to the Home Screen first and open it from there.</span>'; return; }
+  if (await pushIsOn()) { box.innerHTML = '✅ <b>इस फ़ोन पर रिमाइंडर चालू हैं</b> — ऐप बंद होने पर भी बजेंगे। <span class="en">Phone notifications are on: reminders and new work ring even when the app is closed.</span>'; return; }
+  box.innerHTML = `<div class="card" style="border:2px solid var(--gold)"><b>🔔 ऐप बंद होने पर भी रिमाइंडर बजे?</b><br><span class="en">Ring reminders even when the app is closed?</span>
+    <button type="button" class="btn btn-main btn-big" id="push-on">🔔 इस फ़ोन पर रिमाइंडर चालू करें<small>Turn on phone notifications</small></button>
+    ${Notification.permission === 'denied' ? '<p class="hint">⚠️ पहले मना किया गया था — फ़ोन की Settings → Apps → Chrome → Notifications चालू करें। <span class="en">Notifications were blocked; allow them in phone settings first.</span></p>' : ''}</div>`;
+  $('#push-on').addEventListener('click', turnOnPush);
+}
+// keep this phone linked to whoever is logged in (e.g. after logging in as a different person)
+async function refreshPushSub() { try { if (!(await pushIsOn())) return; const reg = await navigator.serviceWorker.getRegistration(); const sub = await reg.pushManager.getSubscription(); if (sub) await savePushSub(sub); } catch { /* ignore */ } }
+function startReminderWatch() { refreshPushSub(); if (remTimer) return; checkReminders(); remTimer = setInterval(checkReminders, 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); }); }

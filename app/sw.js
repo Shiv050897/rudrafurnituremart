@@ -1,6 +1,6 @@
 // Rudra Manager app — keeps the app screens on the phone so it opens fast,
 // even on a weak village network. Data (Supabase) is never cached.
-const VERSION = 'rudra-manager-v14';
+const VERSION = 'rudra-manager-v15';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'export.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -26,7 +26,18 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) { if (c.url.includes('/app/')) { c.focus(); c.navigate?.('./#remind'); return; } }
-    return self.clients.openWindow('./#remind');
+    const url = e.notification.data?.url || './#remind';
+    for (const c of list) { if (c.url.includes('/app/')) { c.focus(); c.navigate?.(url); return; } }
+    return self.clients.openWindow(url);
+  }));
+});
+
+// Phone notification sent by the server (reminders, new work) — shows even when the app is closed.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Rudra Management', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || '⏰ Rudra Management', {
+    body: d.body || '', tag: d.tag || 'rfm', renotify: true, icon: 'icon-192.png', badge: 'icon-192.png',
+    vibrate: [300, 150, 300, 150, 300], requireInteraction: true, data: { url: d.url || './#remind' },
   }));
 });
