@@ -16,6 +16,10 @@
 // (payment confirmation with the PDF receipt attached). If the customer gave no
 // email, or Resend refuses (domain not verified yet), the receipt goes to the shop
 // instead so it can be forwarded to the customer on WhatsApp.
+//
+// Shop alerts go to the whole team (owner + managers from admin_users) plus ALERT_TO.
+// While the Resend domain is not verified, Resend only accepts ALERT_TO, so the
+// sender falls back to ALERT_TO alone.
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import * as pdfLib from "npm:pdf-lib@1.17.1";
 import { buildReceipt, money as pdfMoney } from "./receipt.js";
@@ -33,7 +37,7 @@ const phone10 = (p: unknown) => String(p ?? "").replace(/\D/g, "").slice(-10);
 const stars = (n: unknown) => "★".repeat(Math.max(0, Math.min(5, Number(n) || 0))) + "☆".repeat(5 - Math.max(0, Math.min(5, Number(n) || 0)));
 
 type Row = [string, unknown];
-function page(title: string, intro: string, rows: Row[], phone: string, name: string, button: [string, string]) {
+function page(title: string, intro: string, rows: Row[], phone: string, name: string, button: [string, string], button2?: [string, string]) {
   const tr = rows.filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
     .map(([k, v]) => `<tr><td style="padding:8px 10px;color:#6E5D4B;width:38%;vertical-align:top;border-bottom:1px solid #F0E4CF">${k}</td><td style="padding:8px 10px;font-weight:600;color:#2B1D13;border-bottom:1px solid #F0E4CF">${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("");
   const p = phone10(phone);
@@ -48,7 +52,8 @@ function page(title: string, intro: string, rows: Row[], phone: string, name: st
       <p style="margin:0 0 12px;color:#523E2E">${intro}</p>
       <table style="width:100%;border-collapse:collapse;font-size:15px">${tr}</table>
       ${contact}
-      <p style="margin:18px 0 0"><a href="${button[1]}" style="display:inline-block;border:2px solid #C79A52;color:#3B2618;padding:10px 16px;border-radius:999px;text-decoration:none;font-weight:700">${button[0]}</a></p>
+      <p style="margin:18px 0 0"><a href="${button[1]}" style="display:inline-block;${button2 ? "background:#15803D;color:#fff;border:2px solid #15803D;font-size:17px;padding:13px 20px" : "border:2px solid #C79A52;color:#3B2618;padding:10px 16px"};border-radius:999px;text-decoration:none;font-weight:800">${button[0]}</a>
+      ${button2 ? `<a href="${button2[1]}" style="display:inline-block;border:2px solid #C79A52;color:#3B2618;padding:10px 16px;border-radius:999px;text-decoration:none;font-weight:700;margin:8px 0 0 6px">${button2[0]}</a>` : ""}</p>
     </div>
     <p style="color:#6E5D4B;font-size:12px;text-align:center;margin:12px 0 0">यह ईमेल वेबसाइट ने अपने आप भेजा है · Automatic alert from rudrafurnituremart.com</p>
   </div></body></html>`;
@@ -81,10 +86,10 @@ async function build(kind: string, r: Record<string, any>) {
       const o = r.order || {};
       return {
         subject: `💳 UPI भुगतान जाँचें · ${rupee(r.amount ?? o.total)} — ${o.customer_name || r.phone || ""}`,
-        html: page("💳 ग्राहक ने UPI भुगतान भेजा · Payment to verify", "PhonePe / बैंक में देखें कि पैसे सच में आए हैं, फिर ऐप में ✅ दबाएँ।", [
+        html: page("💳 ग्राहक ने UPI भुगतान भेजा · Payment to verify", "PhonePe / बैंक में देखें कि पैसे सच में आए हैं, फिर नीचे बटन दबाकर ऐप में ✅ पैसे आ गए दबाएँ। मालिक या मैनेजर — कोई भी जाँच सकता है।<br><span style='color:#6E5D4B;font-size:13px'>Check your PhonePe / bank, then open the app and tap ✅ Received. Owner or manager can verify.</span>", [
           ["रक़म · Amount", rupee(r.amount ?? o.total)], ["UPI नंबर / UTR", r.transaction_reference], ["ऑर्डर · Order", o.order_number],
           ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", r.phone],
-        ], r.phone, o.customer_name, ["✅ भुगतान जाँचें / Verify payment", `${SITE}/app/#orders`]),
+        ], r.phone, o.customer_name, ["✅ भुगतान जाँचें · Verify payment", `${SITE}/app/#pay-${r.id}`], ["🧾 एडमिन पैनल · Admin", `${SITE}/admin/`]),
       };
     }
     case "bill":
@@ -128,24 +133,39 @@ async function orderBundle(orderId: string) {
   const { data: order } = await db.from("orders").select("*").eq("id", orderId).maybeSingle();
   if (!order) return null;
   const { data: items } = await db.from("order_items").select("product_name,quantity,unit_price,line_total,selected_size,custom_dimensions").eq("order_id", orderId);
-  const { data: pays } = await db.from("customer_payment_submissions").select("amount,transaction_reference,status,submitted_at").eq("order_id", orderId).eq("status", "verified").order("submitted_at", { ascending: false });
-  return { order, items: items || [], pays: pays || [] };
+  const { data: pays } = await db.from("customer_payment_submissions").select("id,amount,transaction_reference,status,mode,submitted_at,verified_at,verified_by").eq("order_id", orderId).eq("status", "verified").order("verified_at", { ascending: true, nullsFirst: true }).order("submitted_at", { ascending: true });
+  const { data: bill } = await db.from("bill_requests").select("invoice_number").eq("order_id", orderId).eq("request_status", "approved").order("approved_at", { ascending: false }).limit(1).maybeSingle();
+  return { order, items: items || [], pays: pays || [], invoice: bill?.invoice_number || "" };
 }
 
-function receiptData(b: any, shop: any) {
-  const o = b.order; const verified = b.pays.reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+// One receipt per verified payment: "paid" = all verified payments up to and including this one.
+const MODE_NAME: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer" };
+function receiptData(b: any, shop: any, paymentId?: string) {
+  const o = b.order; const pays = b.pays as any[];
+  let idx = paymentId ? pays.findIndex((p) => p.id === paymentId) : pays.length - 1;
+  if (idx < 0) idx = pays.length - 1;
   const total = Number(o.total || 0);
-  const isPartial = o.payment_status === "partial";
-  const paid = isPartial ? verified : Math.max(total, 0);
+  const paidToDate = pays.length ? pays.slice(0, idx + 1).reduce((s, p) => s + Number(p.amount || 0), 0) : (o.payment_status === "paid" ? total : 0);
+  const thisPay = pays[idx];
+  const isPartial = paidToDate < total - 0.009;
   return {
-    receiptNo: `${o.order_number}-R`, receiptDate: IST(), shopAddress: shop.address, shopPhone: shop.phone, shopEmail: shop.email, gstin: shop.gstin,
+    receiptNo: isPartial ? `${o.order_number}-P${idx + 1}` : (b.invoice || `${o.order_number}-R`), receiptDate: IST(thisPay?.verified_at || new Date()),
+    shopAddress: shop.address, shopPhone: shop.phone, shopEmail: shop.email, gstin: shop.gstin,
     customerName: o.customer_name, customerPhone: phone10(o.phone).replace(/(\d{5})(\d{5})/, "$1 $2"), customerEmail: o.email || "",
     customerAddress: [o.address_line, o.city, o.state].filter(Boolean).join(", ") + (o.pincode ? " - " + o.pincode : ""),
-    orderNo: o.order_number, orderDate: IST(o.created_at), payMode: b.pays.length ? "UPI" : (PAY_MODE[o.payment_method] || "Payment"),
-    payRef: b.pays[0]?.transaction_reference || "", paidOn: IST(b.pays[0]?.submitted_at || new Date()),
+    orderNo: o.order_number, orderDate: IST(o.created_at),
+    payMode: thisPay ? (MODE_NAME[thisPay.mode] || "UPI") : (PAY_MODE[o.payment_method] || "Payment"),
+    payRef: thisPay?.transaction_reference || "", paidOn: IST(thisPay?.verified_at || thisPay?.submitted_at || new Date()),
     items: b.items.map((i: any) => ({ name: i.product_name, detail: i.selected_size || i.custom_dimensions || "", qty: i.quantity, rate: Number(i.unit_price || 0), amount: Number(i.line_total ?? Number(i.unit_price || 0) * i.quantity) })),
-    subtotal: Number(o.subtotal || 0), delivery: Number(o.delivery_charge || 0), discount: Number(o.discount || 0), total, paid, balance: Math.max(0, total - paid), isPartial,
+    subtotal: Number(o.subtotal || 0), delivery: Number(o.delivery_charge || 0), discount: Number(o.discount || 0), total,
+    paid: paidToDate, thisPayment: Number(thisPay?.amount || paidToDate), balance: Math.max(0, total - paidToDate), isPartial,
+    verifiedBy: thisPay?.verified_by || null,
   };
+}
+async function receiptPdf(b: any, shop: any, paymentId?: string) {
+  const d = receiptData(b, shop, paymentId);
+  const pdf = await buildReceipt(pdfLib, d);
+  return { d, b64: btoa(Array.from(pdf, (c: number) => String.fromCharCode(c)).join("")), filename: `Rudra-Furniture-Receipt-${d.receiptNo}.pdf` };
 }
 
 function customerPage(title: string, hello: string, intro: string, rows: Row[], extra: string, button: [string, string]) {
@@ -182,6 +202,20 @@ async function resend(payload: Record<string, unknown>, idem: string) {
   return { ok: false, status: res.status, err: (await res.text()).slice(0, 300) };
 }
 
+async function team() {
+  const { data } = await db.rpc("team_alert_emails");
+  const list = (data || []) as { user_id: string; email: string; role: string }[];
+  return { list, emails: [...new Set([...list.map((m) => m.email), ...TO.map((e) => e.toLowerCase())])] };
+}
+// Send a shop alert to owner + managers; while the domain is unverified Resend only allows ALERT_TO.
+async function sendTeam(payload: Record<string, unknown>, idem: string) {
+  const { emails } = await team();
+  const r = await resend({ to: emails, ...payload }, idem);
+  if (r.ok || r.status !== 403 || emails.join() === TO.join()) return { ...r, note: "" };
+  const r2 = await resend({ to: TO, ...payload }, idem + "-owner");
+  return { ...r2, note: "team emails need the Resend domain verified; sent to ALERT_TO only" };
+}
+
 async function sendCustomer(row: Record<string, any>) {
   const b = await orderBundle(row.payload?.order_id);
   if (!b) return { ok: false, error: "order not found" };
@@ -196,32 +230,45 @@ async function sendCustomer(row: Record<string, any>) {
       [["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ["कुल रक़म · Total", rupee(o.total)], ["डिलीवरी पता · Address", [o.address_line, o.city, o.pincode].filter(Boolean).join(", ")]],
       "", ["💳 भुगतान करें / बिल देखें · Pay or view bill", `${SITE}/order-bill.html`]);
   } else {
-    const d = receiptData(b, shop);
-    if (d.isPartial && d.paid <= 0) return { ok: false, error: "part payment amount not known (no verified UPI payment) — receipt not sent" };
-    const pdf = await buildReceipt(pdfLib, d);
-    const b64 = btoa(Array.from(pdf, (c: number) => String.fromCharCode(c)).join(""));
-    attachments = [{ filename: `Rudra-Furniture-Receipt-${o.order_number}.pdf`, content: b64 }];
-    subject = d.isPartial ? `✅ ${rupee(d.paid)} का भुगतान मिला · Part payment received — ${o.order_number}` : `✅ भुगतान मिल गया · Payment received — ${o.order_number}`;
+    if (!b.pays.length) return { ok: false, error: "no verified payment found for this order" };
+    const { d, b64, filename } = await receiptPdf(b, shop, row.payload?.payment_id);
+    attachments = [{ filename, content: b64 }];
+    subject = d.isPartial ? `✅ ${rupee(d.thisPayment)} का भुगतान मिला · Part payment received — ${o.order_number}` : `✅ भुगतान मिल गया · Payment received — ${o.order_number}`;
     html = customerPage(d.isPartial ? "✅ आपका आंशिक भुगतान मिल गया" : "✅ आपका भुगतान मिल गया, धन्यवाद!", `नमस्ते ${esc(o.customer_name)} जी 🙏`,
-      `हमें आपका <b>${rupee(d.paid)}</b> का भुगतान मिल गया है। आपकी रसीद (PDF) इस ईमेल के साथ लगी है — उसे खोलकर डाउनलोड कर लें।<br><span style='color:#6E5D4B;font-size:13px'>We have received your payment of ${pdfMoney(d.paid)}. Your receipt PDF is attached to this email — open it to download.</span>`,
-      [["रसीद नंबर · Receipt no.", d.receiptNo], ["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ["कुल रक़म · Order total", rupee(d.total)], ["भुगतान मिला · Paid", rupee(d.paid)], ["बाक़ी · Balance", d.balance > 0 ? rupee(d.balance) : "—"], ["UPI नंबर / UTR", d.payRef]],
-      `<div style="margin:16px 0 0;background:#DCFCE7;border:1px solid #86EFAC;border-radius:12px;padding:12px 14px;color:#14532D">📎 <b>रसीद PDF नीचे लगी है</b> · Receipt PDF attached below<br><span style="font-size:13px">Rudra-Furniture-Receipt-${esc(o.order_number)}.pdf</span></div>`,
+      `हमें आपका <b>${rupee(d.thisPayment)}</b> का भुगतान मिल गया है। आपकी रसीद (PDF) इस ईमेल के साथ लगी है — उसे खोलकर डाउनलोड कर लें।<br><span style='color:#6E5D4B;font-size:13px'>We have received your payment of ${pdfMoney(d.thisPayment)}. Your receipt PDF is attached to this email — open it to download.</span>`,
+      [["रसीद नंबर · Receipt no.", d.receiptNo], ["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ["कुल रक़म · Order total", rupee(d.total)], ["अब तक मिला · Paid so far", rupee(d.paid)], ["बाक़ी · Balance", d.balance > 0 ? rupee(d.balance) : "कुछ बाक़ी नहीं ✓ · Nil"], ["भुगतान का तरीका · Paid by", d.payMode], ["UPI नंबर / UTR", d.payMode === "UPI" ? d.payRef : ""]],
+      `<div style="margin:16px 0 0;background:#DCFCE7;border:1px solid #86EFAC;border-radius:12px;padding:12px 14px;color:#14532D">📎 <b>रसीद PDF नीचे लगी है</b> · Receipt PDF attached below<br><span style="font-size:13px">${esc(filename)}</span></div>`,
       ["🧾 बिल ऑनलाइन देखें · View bill online", `${SITE}/order-bill.html`]);
   }
 
-  let customerNote = "";
+  let customerNote = "", customerOk = false;
   if (email) {
-    const r = await resend({ to: [email], bcc: TO, reply_to: "rudrafurnituremartsupport@gmail.com", subject, html, attachments }, `rfm-cust-${row.id}`);
-    if (r.ok) return { ok: true, to: "customer" };
-    customerNote = r.status === 403 ? "customer email not delivered: verify rudrafurnituremart.com in Resend to email customers" : `customer email failed: ${r.status} ${r.err}`;
+    const r = await resend({ to: [email], reply_to: "rudrafurnituremartsupport@gmail.com", subject, html, attachments }, `rfm-cust-${row.id}`);
+    customerOk = r.ok;
+    if (!r.ok) customerNote = r.status === 403 ? "customer email not delivered: verify rudrafurnituremart.com in Resend to email customers" : `customer email failed: ${r.status} ${r.err}`;
   } else {
     customerNote = "customer gave no email";
   }
-  // Fallback: send to the shop so it can be forwarded on WhatsApp (receipts only).
-  if (row.kind !== "customer_receipt") return { ok: false, error: customerNote, skip: !email };
-  const note = `<div style="max-width:560px;margin:18px auto 0;background:#FEF3C7;border:2px solid #F59E0B;border-radius:12px;padding:12px 14px;font-family:Arial,sans-serif;color:#78350F">📎 <b>दुकान के लिए:</b> ${email ? "ग्राहक को ईमेल नहीं जा सका" : "ग्राहक ने ईमेल नहीं दिया"}। यह रसीद PDF डाउनलोड करके ग्राहक (${esc(o.customer_name)}, ${phone10(o.phone)}) को WhatsApp पर भेज दें।<br><a href="https://wa.me/91${phone10(o.phone)}?text=${encodeURIComponent(`नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका भुगतान मिल गया, धन्यवाद! आपकी रसीद भेज रहे हैं।`)}" style="color:#128C7E;font-weight:800">💬 ग्राहक को WhatsApp खोलें</a></div>`;
-  const r2 = await resend({ to: TO, subject: `📎 ग्राहक की रसीद — WhatsApp पर भेजें · ${o.customer_name} · ${o.order_number}`, html: note + html, attachments }, `rfm-shop-${row.id}`);
-  return r2.ok ? { ok: true, to: "shop", note: customerNote } : { ok: false, error: `${customerNote}; shop copy failed: ${r2.status} ${r2.err}` };
+  if (row.kind !== "customer_receipt") return customerOk ? { ok: true, to: "customer" } : { ok: false, error: customerNote, skip: !email };
+
+  // Team email (owner + managers) on every payment confirmation, with the receipt attached.
+  const t = await team();
+  const d2 = receiptData(b, shop, row.payload?.payment_id);
+  const byId = d2.verifiedBy || row.payload?.by;
+  const by = t.list.find((m) => m.user_id === byId);
+  const ROLE_HI: Record<string, string> = { admin: "मालिक", staff: "मैनेजर", senior_carpenter: "सीनियर कारीगर" };
+  const byText = by ? `${ROLE_HI[by.role] || by.role} (${by.email})` : "वेबसाइट / सिस्टम";
+  const forward = customerOk
+    ? `✅ ग्राहक को रसीद ईमेल पर भेज दी गई (${esc(email)})।`
+    : `📎 ${email ? "ग्राहक को ईमेल नहीं जा सका" : "ग्राहक ने ईमेल नहीं दिया"} — रसीद PDF डाउनलोड करके ग्राहक को WhatsApp पर भेज दें।<br><a href="https://wa.me/91${phone10(o.phone)}?text=${encodeURIComponent(`नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका भुगतान मिल गया, धन्यवाद! आपकी रसीद भेज रहे हैं।`)}" style="color:#128C7E;font-weight:800">💬 ग्राहक को WhatsApp खोलें</a>`;
+  const teamHtml = page(d2.isPartial ? "✅ आंशिक भुगतान पक्का हुआ · Part payment confirmed" : "✅ भुगतान पक्का हुआ · Payment confirmed",
+    `<b>${esc(o.customer_name)}</b> का भुगतान पक्का कर दिया गया। रसीद PDF साथ में लगी है।<br><span style="color:#6E5D4B;font-size:13px">Payment confirmed. Receipt PDF attached.</span>`,
+    [["ऑर्डर · Order", o.order_number], ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", o.phone], ["यह भुगतान · This payment", `${rupee(d2.thisPayment)} (${d2.payMode})`], ["अब तक मिला · Paid so far", rupee(d2.paid)], ["कुल · Total", rupee(d2.total)], ["बाक़ी · Balance", d2.balance > 0 ? rupee(d2.balance) : "—"], ["UPI नंबर / UTR", d2.payRef], ["किसने पक्का किया · Confirmed by", byText]],
+    o.phone, o.customer_name, ["🛒 ऐप में ऑर्डर देखें · Open orders", `${SITE}/app/#orders`]).replace("</table>", `</table><div style="margin:14px 0 0;background:${customerOk ? "#DCFCE7" : "#FEF3C7"};border:1px solid ${customerOk ? "#86EFAC" : "#F59E0B"};border-radius:12px;padding:12px 14px;color:${customerOk ? "#14532D" : "#78350F"}">${forward}</div>`);
+  const r2 = await sendTeam({ subject: `✅ भुगतान पक्का · ${rupee(d2.thisPayment)} — ${o.customer_name} · ${o.order_number}`, html: teamHtml, attachments }, `rfm-team-${row.id}`);
+  const note = [customerOk ? "" : customerNote, r2.note].filter(Boolean).join("; ");
+  if (r2.ok || customerOk) return { ok: true, to: customerOk ? "customer+team" : "team", note };
+  return { ok: false, error: `${note}; team email failed: ${r2.status} ${r2.err}` };
 }
 
 async function sendOne(row: Record<string, any>) {
@@ -239,24 +286,36 @@ async function sendOne(row: Record<string, any>) {
     return { id: row.id, ok: false, error: "RESEND_API_KEY not set" };
   }
   const { subject, html } = await build(row.kind, row.payload || {});
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `rfm-alert-${row.id}` },
-    body: JSON.stringify({ from: FROM, to: TO, subject, html }),
-  });
+  const res = await sendTeam({ subject, html }, `rfm-alert-${row.id}`);
   if (!res.ok) {
-    const err = (await res.text()).slice(0, 400);
-    await db.from("alert_queue").update({ attempts: (row.attempts || 0) + 1, last_error: `Resend ${res.status}: ${err}` }).eq("id", row.id);
+    await db.from("alert_queue").update({ attempts: (row.attempts || 0) + 1, last_error: `Resend ${res.status}: ${res.err}` }).eq("id", row.id);
     return { id: row.id, ok: false, error: `Resend ${res.status}` };
   }
-  await db.from("alert_queue").update({ sent_at: new Date().toISOString(), attempts: (row.attempts || 0) + 1, last_error: null }).eq("id", row.id);
+  await db.from("alert_queue").update({ sent_at: new Date().toISOString(), attempts: (row.attempts || 0) + 1, last_error: res.note || null }).eq("id", row.id);
   return { id: row.id, ok: true };
 }
 
+const CORS = { "Access-Control-Allow-Origin": "https://rudrafurnituremart.com", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
+// Signed-in owner / manager downloads the latest receipt PDF of an order (for WhatsApp sharing).
+async function staffReceipt(req: Request, orderId: string) {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const { data: u } = token ? await db.auth.getUser(token) : { data: null as any };
+  if (!u?.user) return Response.json({ ok: false, error: "login required" }, { status: 401, headers: CORS });
+  const { data: role } = await db.from("admin_users").select("role").eq("user_id", u.user.id).maybeSingle();
+  if (!role || !["admin", "staff"].includes(role.role)) return Response.json({ ok: false, error: "not allowed" }, { status: 403, headers: CORS });
+  const b = await orderBundle(orderId);
+  if (!b) return Response.json({ ok: false, error: "order not found" }, { status: 404, headers: CORS });
+  if (!b.pays.length) return Response.json({ ok: false, error: "no verified payment yet" }, { status: 409, headers: CORS });
+  const { d, b64, filename } = await receiptPdf(b, await settings());
+  return Response.json({ ok: true, filename, receipt_no: d.receiptNo, pdf: b64 }, { headers: CORS });
+}
+
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return new Response("POST only", { status: 405 });
   let body: Record<string, unknown> = {};
   try { body = await req.json(); } catch { /* empty body */ }
+  if (typeof body.receipt_for === "string") return staffReceipt(req, body.receipt_for);
   if (body.preview === "sample") {
     const { buildReceipt: br } = await import("./receipt.js");
     const pdf = await br(pdfLib, { receiptNo: "RFM-SAMPLE-R", receiptDate: IST(), shopAddress: "Vishwakarma Nagar, Bataubeer, Shahpur Badlapur, Jaunpur, Uttar Pradesh - 222125", shopPhone: "94517 13626", shopEmail: "rudrafurnituremartsupport@gmail.com", gstin: "",

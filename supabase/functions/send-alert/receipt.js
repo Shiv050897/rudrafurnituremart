@@ -183,6 +183,11 @@ export async function buildReceipt(lib, d) {
   text('AMOUNT PAID', tx + 10, ty + 2, { font: B, size: 10.5, color: C.green });
   right(money(d.paid), W - M - 10, ty + 1, { font: B, size: 14, color: C.green });
   ty -= 36;
+  if (d.thisPayment && Math.abs(d.thisPayment - d.paid) > 0.009) {
+    text('Includes this payment', tx + 10, ty + 6, { size: 9, color: C.muted });
+    right(money(d.thisPayment), W - M - 10, ty + 6, { size: 9.5, font: B, color: C.green });
+    ty -= 16;
+  }
   if (d.balance > 0.009) {
     box(tx, ty - 8, tw, 24, { fill: C.amberBg, border: C.amber, bw: 0.8 });
     text('BALANCE DUE', tx + 10, ty, { font: B, size: 10, color: C.amber });
