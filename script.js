@@ -116,22 +116,22 @@ function renderRooms(){
  const root=document.getElementById('rooms');
  root.replaceChildren(...ROOMS.map(room=>el('button',{type:'button',class:'room','aria-label':room.hi+' ('+room.name+') का फ़र्नीचर देखें',onclick:()=>{
   setRoom(room.key);document.getElementById('products').scrollIntoView({behavior:'smooth'});
- }},[photo(room.image,room.hi,'room__photo'),el('span',{class:'room__body'},[
-  el('span',{},[el('span',{class:'room__name',text:room.hi}),el('span',{class:'room__en',lang:'en',text:room.name}),el('span',{class:'room__items',text:room.hiItems})]),el('span',{class:'room__go',text:'देखें →'})
+ }},[photo(room.image,room.hi,'room__photo'),el('span',{class:'room__shade','aria-hidden':'true'}),el('span',{class:'room__body'},[
+  el('span',{class:'room__meta'},[el('span',{class:'room__name',text:room.hi}),el('span',{class:'room__items',text:room.hiItems})]),el('span',{class:'room__go','aria-hidden':'true',text:'→'})
  ])])));
 }
 function renderTabs(){
  const root=document.getElementById('tabs');
- root.replaceChildren(...TABS.map(key=>el('button',{type:'button',class:'tab','aria-pressed':String(key===activeRoom),onclick:()=>setRoom(key)},[ROOM_HI[key]||key,' ',el('small',{lang:'en',text:ROOM_EN[key]||key})])));
+ root.replaceChildren(...TABS.map(key=>el('button',{type:'button',class:'tab','aria-pressed':String(key===activeRoom),onclick:()=>setRoom(key)},[ROOM_HI[key]||key])));
 }
 function formatPrice(price){
  if(price==null)return 'Request a quote';
  return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(price);
 }
 // Prices are never shown on the website: customers call or WhatsApp to ask.
-function displayProductPrice(){return '💬 दाम के लिए कॉल / WhatsApp करें';}
-function callButton(extraClass){return el('a',{class:'btn btn--call'+(extraClass?' '+extraClass:''),href:'tel:'+SHOP_PHONE,text:'📞 दाम पूछें','aria-label':'दाम पूछने के लिए कॉल करें (Call for price)'});}
-function waButton(product,extraClass){return el('a',{class:'btn btn--wa'+(extraClass?' '+extraClass:''),href:waLink(productWaText(product)),target:'_blank',rel:'noopener',text:'💬 WhatsApp','aria-label':product.name+' के बारे में WhatsApp पर पूछें'});}
+function displayProductPrice(){return 'दाम के लिए कॉल या WhatsApp करें';}
+function callButton(extraClass){return el('a',{class:'btn btn--call'+(extraClass?' '+extraClass:''),href:'tel:'+SHOP_PHONE,text:'दाम पूछें','aria-label':'दाम पूछने के लिए कॉल करें (Call for price)'});}
+function waButton(product,extraClass){return el('a',{class:'btn btn--wa'+(extraClass?' '+extraClass:''),href:waLink(productWaText(product)),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' के बारे में WhatsApp पर पूछें'});}
 function productEnquiry(product){
  const select=document.querySelector('#quote-form select[name="interest"]');
  const details=document.querySelector('#quote-form textarea[name="details"]');
@@ -162,22 +162,19 @@ async function sharePublicProduct(product){
 }
 function renderProducts(){
  const root=document.getElementById('product-grid'),list=visibleProducts(),count=document.getElementById('product-count');
- if(count)count.textContent=list.length+' सामान';
- if(!list.length){root.replaceChildren(el('div',{class:'product-empty'},['😕 ऐसा कोई सामान नहीं मिला। दूसरा शब्द लिखें या ',el('a',{href:'tel:'+SHOP_PHONE,text:'हमें कॉल करें'}),' — दुकान पर और भी डिज़ाइन हैं।']));return;}
+ if(count)count.textContent=list.length+' डिज़ाइन';
+ if(!list.length){root.replaceChildren(el('div',{class:'product-empty'},['कोई डिज़ाइन नहीं मिला। दूसरा शब्द खोजें या ',el('a',{href:'tel:'+SHOP_PHONE,text:'94517 13626 पर कॉल करें'}),'।']));return;}
  root.replaceChildren(...list.map(product=>{
   const image=photo(product.image,product.name,'product__photo');
   if(product.badge)image.append(el('span',{class:'product__badge',text:BADGE_HI[product.badge]||product.badge}));
-  image.append(el('span',{class:'product__zoom','aria-hidden':'true',text:'🔍 बड़ा देखें'}));
   image.classList.add('product__photo-clickable');image.setAttribute('role','button');image.setAttribute('tabindex','0');image.setAttribute('aria-label',product.name+' की फ़ोटो और जानकारी देखें');image.addEventListener('click',()=>openProductDetail(product));image.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetail(product);}});
+  const title=el('h3',{class:'product__title',lang:'en',text:product.name,onclick:()=>openProductDetail(product)});
   return el('article',{class:'product'},[image,el('div',{class:'product__body'},[
-   el('span',{class:'product__hi',text:hindiType(product)+(product.space_type==='outdoor'?' · बाहर के लिए':'')}),
-   el('h3',{lang:'en',text:product.name}),
-   el('span',{class:'product__detail',text:product.detail}),
-   el('span',{class:'product__price',text:displayProductPrice(product)}),
-   el('div',{class:'product__actions'},[callButton(),waButton(product)]),
-   el('div',{class:'product__more'},[
-    el('button',{type:'button',text:'पूरी जानकारी',onclick:()=>openProductDetail(product)}),
-    el('button',{type:'button','aria-label':product.name+' शेयर करें',text:'↗ शेयर करें',onclick:()=>sharePublicProduct(product)})
+   el('span',{class:'product__hi',text:hindiType(product)+(product.space_type==='outdoor'?' · बाहर':'')}),
+   title,
+   el('div',{class:'product__actions'},[
+    el('button',{type:'button',class:'product__detail-btn',text:'विवरण देखें',onclick:()=>openProductDetail(product)}),
+    el('a',{class:'product__wa-btn',href:waLink(productWaText(product)),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' के बारे में WhatsApp पर पूछें'})
    ])
   ])]);
  }));
