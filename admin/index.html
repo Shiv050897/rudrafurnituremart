@@ -6,7 +6,8 @@
 <title>Rudra Furniture Mart | Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="admin.css?v=pro3">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0F1A2E"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Rudra Admin">
+<link rel="stylesheet" href="admin.css?v=pro4">
 <style>.en{font-weight:500;opacity:.7;font-size:.8em;margin-left:4px}h1 .en,h2 .en{display:block;margin-left:0;font-size:.55em}</style></head>
 <body>
 <button type="button" class="side-toggle" id="side-toggle" aria-controls="side-nav" aria-expanded="false">☰ <span>मेनू <small>Menu</small></span></button>
@@ -15,6 +16,7 @@
   <div class="side-title"><b>☰ सारे काम</b><small>All functions</small><button type="button" id="side-close" aria-label="Close">✖</button></div>
   <div class="side-lang lang-switch" role="group" aria-label="Language"><button type="button" data-lang-btn="en">English</button><button type="button" data-lang-btn="hi">हिंदी</button></div>
   <a href="#sec-overview"><span class="ic">🏠</span><span><b>एक नज़र में</b><small>Overview</small></span></a>
+  <a href="#sec-apps"><span class="ic">📲</span><span><b>ऐप डाउनलोड करें</b><small>Download apps</small></span></a>
   <h3>🌐 वेबसाइट <small>Website</small></h3>
     <a href="#sec-orders"><span class="ic">🛒</span><span><b>ग्राहकों के ऑर्डर</b><small>Customer orders</small></span></a>
   <a href="#sec-payments"><span class="ic">💳</span><span><b>UPI भुगतान जाँचें</b><small>Verify payments</small></span></a>
@@ -107,6 +109,7 @@
           <p class="subtle">हर खाता यहाँ है: नाम/मोबाइल बदलें, पासवर्ड बदलें, खाता बंद/चालू करें या मिटाएँ। ग्राहक के ऑर्डर कभी नहीं मिटते। <span class="en">Every account is here: edit name and mobile, set a password, block, unblock or delete. Customer orders are never deleted.</span></p>
           <div id="accounts-ui"></div>
         </section>
+        <section id="sec-apps" class="panel inquiry-panel"></section>
     </section>
   </main>
   <footer>© <span id="year"></span> Rudra Furniture Mart</footer>
@@ -137,7 +140,8 @@ async function check() {
 new MutationObserver(check).observe(dash, { attributes: true, attributeFilter: ['hidden'] }); check();
 </script>
 <script type="module" src="i18n.js?v=2"></script>
-<script type="module" src="overview.js?v=1"></script>
-<script type="module" src="router.js?v=1"></script>
+<script type="module" src="overview.js?v=2"></script>
+<script type="module" src="router.js?v=2"></script>
 <script type="module" src="page-tools.js?v=1"></script>
+<script type="module" src="apps.js?v=1"></script>
 </body></html>

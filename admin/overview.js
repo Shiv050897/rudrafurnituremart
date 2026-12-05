@@ -28,6 +28,7 @@ function skeleton() {
       <a class="qa" href="${APP}#att" target="_blank" rel="noopener">✅ ${T('Attendance', 'हाज़िरी')}</a>
       <a class="qa" href="${APP}#cash" target="_blank" rel="noopener">💰 ${T('Cash book', 'हिसाब')}</a>
       <a class="qa" href="${APP}#export" target="_blank" rel="noopener">📤 ${T('Export', 'डाउनलोड')}</a>
+      <a class="qa" href="#sec-apps">📲 ${T('Download apps', 'ऐप डाउनलोड')}</a>
       <button class="qa ghost" type="button" id="ov-refresh">🔄 ${T('Refresh', 'ताज़ा करें')}</button>
     </div>
   </div>
