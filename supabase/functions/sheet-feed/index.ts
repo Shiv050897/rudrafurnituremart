@@ -2,7 +2,7 @@
 // In Google Sheets:  =IMPORTDATA("https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/sheet-feed?k=<key>&d=orders")
 // Google refreshes it by itself (about every hour).
 //
-//   k     secret key made by the owner in the manager app (only its SHA-256 hash is stored;
+//   k     secret key made by the owner in the Rudra Management app (only its SHA-256 hash is stored;
 //         the owner can switch a link off at any time)
 //   d     orders | payments | cashbook | attendance | wages | workers | enquiries | customers | products | reviews | bills
 //   p     optional period: month (this month) | lastmonth | year (this year); default = everything

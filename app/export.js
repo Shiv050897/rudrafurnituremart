@@ -1,4 +1,4 @@
-// Rudra Manager — file downloads for Excel / Google Sheets.
+// Rudra Management — file downloads for Excel / Google Sheets.
 // toCSV(rows)          -> CSV text (with BOM so Excel shows Hindi correctly)
 // toXLSX(sheets)       -> Uint8Array of a real .xlsx (one tab per sheet), no libraries needed
 // saveFile(name, data, type)

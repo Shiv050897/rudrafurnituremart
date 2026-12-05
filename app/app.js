@@ -1,4 +1,4 @@
-// Rudra Manager — the shop manager's phone app (installable from rudrafurnituremart.com/app/).
+// Rudra Management — the team's phone app (installable from rudrafurnituremart.com/app/).
 // Home, attendance, cash book, orders/enquiries/payments, wages, monthly summary, workers.
 // Attendance, daily cash book, wages and a monthly summary for a small workshop.
 // Data lives in Supabase tables shop_workers, shop_attendance, shop_worker_payments, shop_cashbook.

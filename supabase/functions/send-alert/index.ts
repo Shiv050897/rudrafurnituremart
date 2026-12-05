@@ -60,7 +60,7 @@ function page(title: string, intro: string, rows: Row[], phone: string, name: st
 }
 
 async function build(kind: string, r: Record<string, any>) {
-  const app: [string, string] = ["📲 रुद्र मैनेजर ऐप खोलें / Open app", `${SITE}/app/#orders`];
+  const app: [string, string] = ["📲 रुद्र मैनेजमेंट ऐप खोलें / Open Rudra Management", `${SITE}/app/#orders`];
   switch (kind) {
     case "order": {
       const { data: items } = await db.from("order_items").select("product_name,quantity").eq("order_id", r.id);
@@ -109,7 +109,7 @@ async function build(kind: string, r: Record<string, any>) {
     default:
       return {
         subject: "✅ टेस्ट ईमेल — रुद्र फ़र्नीचर मार्ट अलर्ट चालू हैं",
-        html: page("✅ अलर्ट चालू हैं · Alerts are working", "अब हर नए ऑर्डर, पूछताछ, भुगतान, बिल और राय पर आपको ईमेल आएगा।", [["समय · Time", new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })]], "", "", ["📲 रुद्र मैनेजर ऐप", `${SITE}/app/`]),
+        html: page("✅ अलर्ट चालू हैं · Alerts are working", "अब हर नए ऑर्डर, पूछताछ, भुगतान, बिल और राय पर आपको ईमेल आएगा।", [["समय · Time", new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })]], "", "", ["📲 रुद्र मैनेजमेंट ऐप · Rudra Management", `${SITE}/app/`]),
       };
   }
 }
