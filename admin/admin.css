@@ -180,3 +180,39 @@ body[data-page] #dashboard .inquiry-panel{margin-top:22px}
 .del-types button.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .del-btn{border:1px solid #F4A79D!important;color:#B42318!important}
 .del-bin-h{margin:22px 0 8px;font:700 17px var(--display)}
+
+/* attendance page */
+.att-tabs{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+.att-tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px 18px;font-weight:700;cursor:pointer;color:var(--ink)}
+.att-tabs button.on{background:var(--green);border-color:var(--green);color:#fff}
+.att-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;padding:10px;border:1px solid var(--line);border-radius:14px;background:#FAF8F3}
+.att-date input{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff;font-weight:700}
+.att-bar .primary-btn{margin-left:auto}
+.att-dayname{font-weight:700;margin:0 0 8px}
+.att-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.chip{display:inline-block;border-radius:999px;padding:5px 12px;font-weight:700;font-size:13px;background:#EFEBE3}
+.chip.in{background:#DCFCE7;color:#15803D}.chip.half{background:#FEF3C7;color:#B45309}.chip.out{background:#FEE2E2;color:#B91C1C}.chip.leave{background:#DBEAFE;color:#1D4ED8}.chip.late{background:#FFEDD5;color:#C2410C}
+.att-list{display:grid;gap:10px}
+.att-card{display:grid;grid-template-columns:minmax(160px,1fr) auto;gap:10px 16px;align-items:center;background:#fff;border:1px solid var(--line);border-left:6px solid #D6D0C4;border-radius:14px;padding:12px 14px}
+.att-card.st-present{border-left-color:#15803D}.att-card.st-half{border-left-color:#B45309}.att-card.st-absent{border-left-color:#B91C1C}.att-card.st-paid_leave{border-left-color:#1D4ED8}
+.att-who b{display:block;font-size:17px}.att-who small{color:var(--muted)}
+.att-status{display:flex;flex-wrap:wrap;gap:6px}
+.att-status button{border:2px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;min-height:44px;color:var(--ink)}
+.att-status button.on.present{background:#15803D;border-color:#15803D;color:#fff}.att-status button.on.half{background:#B45309;border-color:#B45309;color:#fff}
+.att-status button.on.absent{background:#B91C1C;border-color:#B91C1C;color:#fff}.att-status button.on.paid_leave{background:#1D4ED8;border-color:#1D4ED8;color:#fff}
+.att-times{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.att-times label{display:flex;flex-direction:column;font-size:12px;font-weight:700;color:var(--muted)}
+.att-times input{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font-size:15px;width:130px;color:var(--ink)}
+.att-late{color:#C2410C;font-weight:800}.att-ontime{color:#15803D;font-weight:700}
+.att-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(30px);opacity:0;background:#1c1b19;color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;transition:.2s;z-index:50;pointer-events:none}
+.att-toast.show{opacity:1;transform:translateX(-50%)}
+.att-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:#fff}
+.att-table{border-collapse:collapse;font-size:13px;white-space:nowrap}
+.att-table th,.att-table td{border-bottom:1px solid #EFEBE3;padding:6px 8px;text-align:center}
+.att-table thead th{background:#FAF8F3;position:sticky;top:0}
+.att-table th.w{text-align:left;position:sticky;left:0;background:#fff;z-index:1;min-width:130px}.att-table th.w small{display:block;color:var(--muted);font-weight:500}
+.att-table .d{min-width:28px;padding:4px 2px}.att-table .d small{display:block;font-size:10px;color:var(--muted)}.att-table th.sun{color:#B91C1C}
+.att-table td.d i{font-style:normal;font-size:10px;display:block}
+.att-table td.bad{color:#C2410C;font-weight:800}
+.score{padding:2px 8px;border-radius:999px}.score.hi{background:#DCFCE7;color:#15803D}.score.mid{background:#FEF3C7;color:#B45309}.score.lo{background:#FEE2E2;color:#B91C1C}
+@media(max-width:640px){.att-card{grid-template-columns:1fr}.att-bar .primary-btn{margin-left:0;width:100%}.att-times input{width:110px}}

@@ -97,12 +97,12 @@ function process(root) {
   if (!root) return;
   busy = true;
   try {
-    if (root.nodeType === 3) { if (!SKIP.has(root.parentElement?.tagName)) doText(root); return; }
+    if (root.nodeType === 3) { if (!SKIP.has(root.parentElement?.tagName) && !root.parentElement?.closest('[data-noi18n]')) doText(root); return; }
     if (root.nodeType !== 1 || SKIP.has(root.tagName) || root.closest?.('[data-noi18n]')) { if (root.nodeType === 1 && (root.tagName === 'INPUT' || root.tagName === 'TEXTAREA')) doAttrs(root); return; }
-    root.querySelectorAll('.en, small, .sub').forEach(doPair);
+    root.querySelectorAll('.en, small, .sub').forEach((el) => { if (!el.closest('[data-noi18n]')) doPair(el); });
     if (root.matches?.('.en, small, .sub')) doPair(root);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
-      acceptNode: (n) => n.nodeType === 1 ? (SKIP.has(n.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP) : NodeFilter.FILTER_ACCEPT,
+      acceptNode: (n) => n.nodeType === 1 ? (SKIP.has(n.tagName) || n.hasAttribute('data-noi18n') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP) : NodeFilter.FILTER_ACCEPT,
     });
     let n; while ((n = w.nextNode())) doText(n);
     root.querySelectorAll('input,textarea,[title],[aria-label]').forEach(doAttrs);
