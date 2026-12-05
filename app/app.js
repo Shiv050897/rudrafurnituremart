@@ -1266,6 +1266,10 @@ async function loadMyTasks() {
     ${t.status === 'in_progress' ? `<button type="button" class="btn btn-main btn-big" data-mt="${t.id}" data-s="done">✅ काम पूरा हुआ<small>Mark done</small></button>` : ''}
     ${t.status !== 'done' ? `<button type="button" class="btn btn-soft small" data-rem-title="${esc(t.title)}" data-rem-task="${t.id}">⏰ रिमाइंडर लगाएँ<small>Set reminder</small></button>` : ''}</div>`; }).join('') || `<div class="empty">${mtSeg === 'new' ? '🎉 कोई नया काम नहीं।<br><small>No new work.</small>' : 'कुछ नहीं।<br><small>Nothing here.</small>'}</div>`;
   bindRemindButtons(box);
+  if (pushSupported() && !(await pushIsOn())) {
+    box.insertAdjacentHTML('afterbegin', '<div class="card" style="border:2px solid var(--gold)"><b>🔔 नया काम आते ही फ़ोन पर पता चले?</b><br><span class="en">Get a phone alert when new work is given?</span><button type="button" class="btn btn-main btn-big" data-push-on>🔔 सूचना चालू करें<small>Turn on notifications</small></button></div>');
+    box.querySelector('[data-push-on]').addEventListener('click', async () => { await turnOnPush(); loadMyTasks(); });
+  }
   box.querySelectorAll('[data-mt]').forEach((b) => b.addEventListener('click', async () => {
     let note = null;
     if (b.dataset.s === 'done') { note = prompt('काम के बारे में कुछ लिखना है? (ज़रूरी नहीं)\nAny note? (optional)', ''); if (note === null) return; }
@@ -1399,10 +1403,9 @@ const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in win
 const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...raw].map((c) => c.charCodeAt(0))); };
 async function pushIsOn() { if (!pushSupported() || Notification.permission !== 'granted') return false; const reg = await navigator.serviceWorker.getRegistration(); return !!(await reg?.pushManager.getSubscription()); }
 async function savePushSub(sub) {
-  const j = sub.toJSON(); const { data: { session } } = await supabase.auth.getSession(); if (!session) return false;
-  await supabase.from('push_subscriptions').delete().eq('endpoint', j.endpoint);
-  const { error } = await supabase.from('push_subscriptions').insert({ user_id: session.user.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, device: navigator.userAgent.slice(0, 200) });
-  return !error;
+  const j = sub.toJSON();
+  const { data, error } = await supabase.rpc('push_register', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_device: navigator.userAgent.slice(0, 200) });
+  return !error && data?.ok;
 }
 async function turnOnPush() {
   if (!pushSupported()) { toast('यह फ़ोन/ब्राउज़र सूचना नहीं दिखा सकता। iPhone पर पहले ऐप को होम स्क्रीन पर डालें।'); return; }
