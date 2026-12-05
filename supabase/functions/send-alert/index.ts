@@ -10,7 +10,7 @@
 // Secrets (Supabase → Edge Functions → Secrets):
 //   RESEND_API_KEY  required  (from resend.com → API Keys)
 //   ALERT_TO        optional  default sv130140@gmail.com (comma-separate for several)
-//   ALERT_FROM      optional  default "Rudra Furniture Mart <onboarding@resend.dev>"
+//   ALERT_FROM      optional  default "Rudra Furniture Mart <noreply@rudrafurnituremart.com>"
 //
 // Customer emails: "customer_order" (order confirmation) and "customer_receipt"
 // (payment confirmation with the PDF receipt attached). If the customer gave no
@@ -28,7 +28,11 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 // Until rudrafurnituremart.com is verified in Resend, Resend only delivers to the
 // Resend account owner (sv130140@gmail.com). After verifying, set ALERT_TO and ALERT_FROM.
 const TO = (Deno.env.get("ALERT_TO") || "sv130140@gmail.com").split(",").map((s) => s.trim()).filter(Boolean);
-const FROM = Deno.env.get("ALERT_FROM") || "Rudra Furniture Mart <onboarding@resend.dev>";
+const FROM = Deno.env.get("ALERT_FROM") || "Rudra Furniture Mart <noreply@rudrafurnituremart.com>";
+// Until Resend finishes verifying rudrafurnituremart.com it refuses that sender (403);
+// then we retry once from Resend's test sender so alerts still reach ALERT_TO.
+const FROM_FALLBACK = "Rudra Furniture Mart <onboarding@resend.dev>";
+const REPLY_TO = "rudrafurnituremartsupport@gmail.com";
 const SITE = "https://rudrafurnituremart.com";
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -220,10 +224,16 @@ function customerPage(title: string, hello: string, intro: string, rows: Row[], 
 async function resend(payload: Record<string, unknown>, idem: string) {
   const key = Deno.env.get("RESEND_API_KEY");
   if (!key) return { ok: false, status: 0, err: "RESEND_API_KEY not set yet" };
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idem },
-    body: JSON.stringify({ from: FROM, ...payload }),
+  const post = (from: string, id: string) => fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": id },
+    body: JSON.stringify({ from, reply_to: REPLY_TO, ...payload }),
   });
+  let res = await post(FROM, idem);
+  if (res.status === 403 && FROM !== FROM_FALLBACK) {
+    const why = await res.text();
+    if (/domain|verif/i.test(why)) res = await post(FROM_FALLBACK, idem + "-fb");
+    else return { ok: false, status: 403, err: why.slice(0, 300) };
+  }
   if (res.ok) return { ok: true, status: res.status, err: "" };
   return { ok: false, status: res.status, err: (await res.text()).slice(0, 300) };
 }
