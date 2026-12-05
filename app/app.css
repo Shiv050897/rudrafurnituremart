@@ -252,3 +252,12 @@ body.role-carp .tabs{grid-template-columns:repeat(5,1fr)}
 .day-block h3{margin:0 0 6px;font-size:16px}
 .rep-table{width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:12px;overflow:hidden}
 .rep-table th,.rep-table td{padding:8px;border-bottom:1px solid var(--line);text-align:left}.rep-table td.r,.rep-table th.r{text-align:right}
+
+/* reminders */
+.bell{position:relative;min-width:46px;min-height:46px;border:1px solid var(--gold);border-radius:12px;background:transparent;color:#FFF3DC;font-size:22px;cursor:pointer}
+.bell b{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;border-radius:999px;background:#D92D20;color:#fff;font-size:12px;line-height:20px;padding:0 5px}
+.bell.ring{animation:ring 1s ease-in-out 3}
+@keyframes ring{0%,100%{transform:rotate(0)}20%{transform:rotate(-15deg)}40%{transform:rotate(12deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(5deg)}}
+.rem-due{border-left:5px solid #D92D20}
+.rem-banner{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:#2B1D13;color:#FFF3DC;border:2px solid var(--gold);border-radius:16px;padding:12px 14px;box-shadow:0 12px 30px #0006;display:flex;gap:10px;align-items:center}
+.rem-banner b{display:block;font-size:17px}.rem-banner button{min-height:44px;border-radius:10px;border:0;padding:0 12px;font-weight:800;cursor:pointer}

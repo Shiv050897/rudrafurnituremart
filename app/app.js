@@ -59,6 +59,7 @@ async function start() {
   $('#team-card').hidden = myRole !== 'admin';
   if (!started) { started = true; setupForms(); }
   if (myRole !== 'senior_carpenter') await loadWorkers();
+  $('#bell').hidden = false; startReminderWatch();
   showTab((location.hash || (myRole === 'senior_carpenter' ? '#work' : '#home')).slice(1));
 }
 function lock(text) { document.body.classList.remove('signed-in'); closeMenu(); $('#locked-msg').textContent = text; $('#locked').hidden = false; $('#app').hidden = true; }
@@ -86,9 +87,9 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
-const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'more'];
+const loaders = { remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
@@ -246,7 +247,7 @@ function renderOrders(rows) {
       ${progress}
       <div class="row-btns">${callBtns(o.phone, `नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${o.order_number}: ${st[2]}`)}</div>
       ${paidSoFar > 0 && bal > 0.009 ? `<div class="item-sub">💰 मिला ${rupee(paidSoFar)} · बाक़ी <b>${rupee(bal)}</b></div>` : ''}
-      <div class="row-btns"><button type="button" class="btn btn-soft small" data-edit-ord="${o.id}">✏️ बदलें<small>Edit</small></button>${bal > 0.009 && o.status !== 'cancelled' ? `<a class="btn btn-soft small" href="${reminderLink({ ...o, paid: paidSoFar }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>
+      <div class="row-btns"><button type="button" class="btn btn-soft small" data-edit-ord="${o.id}">✏️ बदलें<small>Edit</small></button><button type="button" class="btn btn-soft small" data-rem-title="#${esc(o.order_number)} ${esc(o.customer_name)}" data-rem-order="${o.id}">⏰<small>Reminder</small></button>${bal > 0.009 && o.status !== 'cancelled' ? `<a class="btn btn-soft small" href="${reminderLink({ ...o, paid: paidSoFar }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>
       ${canRecord ? `<button type="button" class="btn btn-soft btn-big rec-btn" data-rec="${o.id}" data-bal="${bal}" data-name="${esc(o.customer_name)}" data-no="${esc(o.order_number)}">💵 पैसे मिले — दर्ज करें<small>Record payment (cash / UPI / bank)</small></button>` : ''}
       ${next ? `<button type="button" class="btn btn-main btn-big" data-next="${o.id}" data-st="${next[0]}">➡️ अगला कदम: ${next[1]} ${next[2]}<small>Next: ${next[3]}</small></button>` : ''}
       <details class="more"><summary>⚙️ और बदलाव <small>More changes</small></summary>
@@ -264,6 +265,7 @@ function renderOrders(rows) {
   }));
   box.querySelectorAll('[data-rec]').forEach((b) => b.addEventListener('click', () => openRecord(b.dataset)));
   box.querySelectorAll('[data-edit-ord]').forEach((b) => b.addEventListener('click', () => editOrder(b.dataset.editOrd)));
+  bindRemindButtons(box);
   box.querySelectorAll('[data-reverse]').forEach((b) => b.addEventListener('click', async () => {
     const reason = prompt(`${b.dataset.amt} का भुगतान वापस (रद्द) करें?\nकारण लिखें / Write the reason:`);
     if (reason === null) return;
@@ -1163,10 +1165,12 @@ async function loadTasks() {
     <div class="item-sub">📅 सौंपा / Assigned ${dtt(t.assigned_at)}${t.due_date ? ` · ⏳ कब तक / Due ${hiDate(t.due_date)}${late ? ' <span class="late">देर / Late</span>' : ''}` : ''}${t.started_at ? ` · ▶ ${dtt(t.started_at)}` : ''}${t.completed_at ? ` · ✅ ${dtt(t.completed_at)}` : ''}</div>
     ${t.completion_note ? `<div class="item-sub">📝 ${esc(t.completion_note)}</div>` : ''}
     <div class="row-btns">${t.status !== 'done' ? `<button type="button" class="btn btn-soft small" data-tst="${t.id}" data-s="done">✅ पूरा<small>Done</small></button>` : `<button type="button" class="btn btn-soft small" data-tst="${t.id}" data-s="in_progress">↩ फिर से खोलें<small>Reopen</small></button>`}
+      <button type="button" class="btn btn-soft small" data-rem-title="${esc(t.title)}" data-rem-task="${t.id}">⏰<small>Reminder</small></button>
       ${isOwner() ? `<button type="button" class="btn btn-soft small btn-danger-soft" data-tdel="${t.id}" data-name="${esc(t.title)}">🗑️<small>Delete</small></button>` : `<button type="button" class="btn btn-soft small" data-tcan="${t.id}">✖ रद्द<small>Cancel</small></button>`}</div></div>`; }).join('') || '<div class="empty">कुछ नहीं।<br><small>Nothing here.</small></div>';
   box.querySelectorAll('[data-tst]').forEach((b) => b.addEventListener('click', async () => { const { data: r, error: e } = await supabase.rpc('work_update', { p_id: b.dataset.tst, p_status: b.dataset.s }); if (e || !r?.ok) { toast(e ? friendly(e) : r.message); return; } toast('सेव ✓'); loadTasks(); }));
   box.querySelectorAll('[data-tcan]').forEach((b) => b.addEventListener('click', async () => { if (!confirm('यह काम रद्द करें? / Cancel this task?')) return; const { error: e } = await supabase.from('work_assignments').update({ status: 'cancelled' }).eq('id', b.dataset.tcan); if (e) { toast(friendly(e)); return; } toast('रद्द ✓'); loadTasks(); }));
   box.querySelectorAll('[data-tdel]').forEach((b) => b.addEventListener('click', () => ownerDelete('work_assignments', b.dataset.tdel, b.dataset.name, loadTasks)));
+  bindRemindButtons(box);
 }
 document.querySelectorAll('#task-seg [data-t]').forEach((b) => b.addEventListener('click', () => { taskSeg = b.dataset.t; loadTasks(); }));
 $('#task-form').addEventListener('submit', async (e) => {
@@ -1259,7 +1263,9 @@ async function loadMyTasks() {
     ${t.details ? `<p class="note">📝 ${esc(t.details)}</p>` : ''}
     <div class="item-sub">📅 मिला / Given ${dtt(t.assigned_at)}${t.due_date ? ` · ⏳ कब तक / Due <b>${hiDate(t.due_date)}</b>${late ? ' <span class="late">देर हो रही / Late</span>' : ''}` : ''}${t.started_at ? ` · ▶ ${dtt(t.started_at)}` : ''}${t.completed_at ? ` · ✅ ${dtt(t.completed_at)}` : ''}</div>
     ${t.status === 'new' ? `<button type="button" class="btn btn-main btn-big" data-mt="${t.id}" data-s="in_progress">▶ काम शुरू किया<small>Start</small></button>` : ''}
-    ${t.status === 'in_progress' ? `<button type="button" class="btn btn-main btn-big" data-mt="${t.id}" data-s="done">✅ काम पूरा हुआ<small>Mark done</small></button>` : ''}</div>`; }).join('') || `<div class="empty">${mtSeg === 'new' ? '🎉 कोई नया काम नहीं।<br><small>No new work.</small>' : 'कुछ नहीं।<br><small>Nothing here.</small>'}</div>`;
+    ${t.status === 'in_progress' ? `<button type="button" class="btn btn-main btn-big" data-mt="${t.id}" data-s="done">✅ काम पूरा हुआ<small>Mark done</small></button>` : ''}
+    ${t.status !== 'done' ? `<button type="button" class="btn btn-soft small" data-rem-title="${esc(t.title)}" data-rem-task="${t.id}">⏰ रिमाइंडर लगाएँ<small>Set reminder</small></button>` : ''}</div>`; }).join('') || `<div class="empty">${mtSeg === 'new' ? '🎉 कोई नया काम नहीं।<br><small>No new work.</small>' : 'कुछ नहीं।<br><small>Nothing here.</small>'}</div>`;
+  bindRemindButtons(box);
   box.querySelectorAll('[data-mt]').forEach((b) => b.addEventListener('click', async () => {
     let note = null;
     if (b.dataset.s === 'done') { note = prompt('काम के बारे में कुछ लिखना है? (ज़रूरी नहीं)\nAny note? (optional)', ''); if (note === null) return; }
@@ -1290,3 +1296,104 @@ async function loadMyEarn() {
     ${(m.payments || []).length ? `<h2>💵 मिले पैसे <small class="en">Money received</small></h2><div class="list">${m.payments.map((p) => `<div class="item"><div class="item-top"><div><div class="item-name">${KIND[p.kind] || p.kind}</div><div class="item-sub">📅 ${hiDate(p.date)} · ${MODE[p.mode] || p.mode}</div></div><div class="amt">${rupee(p.amount)}</div></div></div>`).join('')}</div>` : ''}`;
 }
 $('#me-month').addEventListener('change', loadMyEarn);
+
+
+// ---------- reminders (everyone): set for self or a team member, ring when due ----------
+let remSeg = 'due', remPeople = null, remPrefill = null, remTimer = null;
+const remWhen = (iso) => { const d = new Date(iso); return d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
+const REP = { none: '', daily: '🔁 रोज़ / daily', weekly: '🔁 हर हफ़्ते / weekly', monthly: '🔁 हर महीने / monthly' };
+function bindRemindButtons(box) {
+  box.querySelectorAll('[data-rem-title]').forEach((b) => b.addEventListener('click', () => { remPrefill = { title: b.dataset.remTitle, task: b.dataset.remTask || '', order: b.dataset.remOrder || '' }; showTab('remind'); }));
+}
+function setRemTime(d) { const f = $('#rem-form'); f.date.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; f.time.value = `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+async function loadRemind() {
+  const f = $('#rem-form'); const { data: { session } } = await supabase.auth.getSession(); const me = session?.user?.id;
+  if (!remPeople) { const { data } = await supabase.rpc('team_people'); remPeople = data || []; }
+  if (!f.for.options.length) {
+    const label = (p) => `${p.id === me ? '🙋 मैं / Me' : (p.name ? p.name + ' · ' : '') + p.email} · ${ROLE_NAME[p.role] || p.role}`;
+    f.for.innerHTML = remPeople.sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0)).map((p) => `<option value="${p.id}">${esc(label(p))}</option>`).join('');
+  }
+  if (myRole !== 'senior_carpenter' && f.order.options.length <= 1) {
+    const ro = await supabase.from('orders').select('id,order_number,customer_name').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(80);
+    f.order.innerHTML = '<option value="">— कोई नहीं / None —</option>' + (ro.data || []).map((o) => `<option value="${o.id}">#${esc(o.order_number)} · ${esc(o.customer_name)}</option>`).join('');
+  }
+  f.order.closest('label').hidden = myRole === 'senior_carpenter';
+  if (!f.date.value) { const d = new Date(Date.now() + 3600e3); d.setMinutes(0); setRemTime(d); }
+  if (remPrefill) { f.title.value = remPrefill.title; f.task.value = remPrefill.task; if (remPrefill.order) f.order.value = remPrefill.order; remPrefill = null; f.title.focus(); }
+  $('#rem-notify-hint').innerHTML = 'Notification' in window && Notification.permission !== 'granted'
+    ? '🔔 फ़ोन पर घंटी के लिए अनुमति दें — <button type="button" class="btn btn-soft small" id="rem-allow">अनुमति दें<small>Allow notifications</small></button> <span class="en">Reminders ring while the app is open. Allow notifications so the phone also shows them.</span>'
+    : '<span class="en">रिमाइंडर ऐप खुला रहने पर बजता है, और ऐप खोलते ही दिखता है। / Reminders ring while the app is open and show as soon as you open it.</span>';
+  $('#rem-allow')?.addEventListener('click', async () => { try { await Notification.requestPermission(); } catch { /* ignore */ } loadRemind(); });
+  document.querySelectorAll('#rem-seg [data-r]').forEach((b) => b.classList.toggle('is-on', b.dataset.r === remSeg));
+  const box = $('#rem-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  let q = supabase.from('reminders').select('id,title,note,remind_at,repeat,for_user,created_by,done_at,order_id,orders(order_number,customer_name,phone),work_assignments(title)');
+  const nowIso = new Date().toISOString();
+  q = remSeg === 'due' ? q.is('done_at', null).lte('remind_at', nowIso).order('remind_at') : remSeg === 'soon' ? q.is('done_at', null).gt('remind_at', nowIso).order('remind_at') : q.not('done_at', 'is', null).order('done_at', { ascending: false }).limit(60);
+  const { data, error } = await q;
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const who = (id) => { if (id === me) return 'मैं / Me'; const p = (remPeople || []).find((x) => x.id === id); return p ? (p.name || p.email) : '—'; };
+  box.innerHTML = (data || []).map((r) => `<div class="item ${remSeg === 'due' ? 'rem-due' : ''}">
+    <div class="item-top"><div><div class="item-name">⏰ ${esc(r.title)}</div><div class="item-sub">🕘 ${remWhen(r.remind_at)} ${REP[r.repeat] ? '· ' + REP[r.repeat] : ''}</div></div></div>
+    ${r.note ? `<p class="note">🗒️ ${esc(r.note)}</p>` : ''}
+    <div class="item-sub">👤 ${r.for_user === r.created_by ? esc(who(r.for_user)) : `${esc(who(r.created_by))} → ${esc(who(r.for_user))}`}${r.orders ? ` · 🛒 #${esc(r.orders.order_number)} ${esc(r.orders.customer_name)}` : ''}${r.work_assignments ? ` · 🔨 ${esc(r.work_assignments.title)}` : ''}${r.done_at ? ` · ✅ ${remWhen(r.done_at)}` : ''}</div>
+    <div class="row-btns">
+      ${!r.done_at ? `<button type="button" class="btn btn-main small" data-rdone="${r.id}">✅ हो गया<small>Done</small></button><button type="button" class="btn btn-soft small" data-rsnooze="${r.id}">😴 1 घंटा बाद<small>Snooze 1 h</small></button>` : ''}
+      ${r.orders?.phone ? `<a class="btn btn-soft small" href="tel:${String(r.orders.phone).slice(-10)}">📞<small>Call</small></a>` : ''}
+      <button type="button" class="btn btn-soft small btn-danger-soft" data-rdel="${r.id}">🗑️<small>Delete</small></button></div></div>`).join('')
+    || `<div class="empty">${remSeg === 'due' ? '🎉 अभी कोई रिमाइंडर नहीं।<br><small>Nothing due now.</small>' : 'कुछ नहीं।<br><small>Nothing here.</small>'}</div>`;
+  box.querySelectorAll('[data-rdone]').forEach((b) => b.addEventListener('click', () => remDone(b.dataset.rdone)));
+  box.querySelectorAll('[data-rsnooze]').forEach((b) => b.addEventListener('click', () => remSnooze(b.dataset.rsnooze, 60)));
+  box.querySelectorAll('[data-rdel]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('यह रिमाइंडर हटाएँ? / Delete this reminder?')) return;
+    const { error: e } = await supabase.from('reminders').delete().eq('id', b.dataset.rdel); if (e) { toast(friendly(e)); return; } toast('हटा दिया ✓'); loadRemind(); checkReminders();
+  }));
+}
+async function remDone(id) { const { data, error } = await supabase.rpc('reminder_done', { p_id: id }); if (error || !data?.ok) { toast(error ? friendly(error) : data.message); return; } toast(data.done ? '✅ हो गया' : `🔁 अगला: ${remWhen(data.next)}`); closeRemBanner(); if (!$('#tab-remind').hidden) loadRemind(); checkReminders(); }
+async function remSnooze(id, mins) { const { error } = await supabase.from('reminders').update({ remind_at: new Date(Date.now() + mins * 60e3).toISOString() }).eq('id', id); if (error) { toast(friendly(error)); return; } toast(`😴 ${mins} मिनट बाद फिर याद दिलाएँगे`); closeRemBanner(); if (!$('#tab-remind').hidden) loadRemind(); checkReminders(); }
+document.querySelectorAll('#rem-seg [data-r]').forEach((b) => b.addEventListener('click', () => { remSeg = b.dataset.r; loadRemind(); }));
+$('#rem-quick').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+  const d = new Date();
+  if (b.dataset.in) d.setTime(Date.now() + Number(b.dataset.in) * 60e3);
+  else if (b.dataset.at === 'evening') { d.setHours(18, 0, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1); }
+  else { d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); }
+  setRemTime(d); toast(`⏰ ${remWhen(d)}`);
+}));
+$('#rem-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  if (!f.title.value.trim()) { msg('#rem-msg', 'क्या याद दिलाना है, लिखें। / Write what to remind.'); f.title.focus(); return; }
+  if (!f.date.value || !f.time.value) { msg('#rem-msg', 'तारीख़ और समय चुनें। / Choose date and time.'); return; }
+  const at = new Date(`${f.date.value}T${f.time.value}`);
+  const { data: { session } } = await supabase.auth.getSession();
+  const row = { title: f.title.value.trim(), note: f.note.value.trim() || null, remind_at: at.toISOString(), repeat: f.repeat.value, for_user: f.for.value || session.user.id, created_by: session.user.id, order_id: f.order.value || null, task_id: f.task.value || null };
+  const { error } = await supabase.from('reminders').insert(row);
+  if (error) { msg('#rem-msg', friendly(error)); return; }
+  const forMe = row.for_user === session.user.id;
+  msg('#rem-msg', `✅ रिमाइंडर लगा — ${remWhen(at)}${forMe ? '' : ' · उनके ऐप में बजेगा / will ring in their app'}`, true);
+  f.title.value = ''; f.note.value = ''; f.task.value = ''; f.order.value = ''; f.repeat.value = 'none';
+  remSeg = at <= new Date() ? 'due' : 'soon'; loadRemind(); checkReminders();
+  if ('Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch { /* ignore */ } }
+});
+// due watcher: badge on the bell, a banner, phone notification and vibration
+const rung = new Set(JSON.parse(sessionStorage.getItem('rfm-rung') || '[]'));
+function closeRemBanner() { document.querySelector('.rem-banner')?.remove(); }
+async function checkReminders() {
+  const { data: { session } } = await supabase.auth.getSession(); if (!session) return;
+  const { data } = await supabase.from('reminders').select('id,title,remind_at,orders(order_number)').eq('for_user', session.user.id).is('done_at', null).lte('remind_at', new Date().toISOString()).order('remind_at');
+  const due = data || []; const n = due.length;
+  $('#bell-n').textContent = n; $('#bell-n').hidden = !n; $('#c-rdue').textContent = n || ''; $('#c-rdue').hidden = !n;
+  const fresh = due.filter((r) => !rung.has(r.id + r.remind_at));
+  if (!fresh.length) return;
+  const r = fresh[0]; fresh.forEach((x) => rung.add(x.id + x.remind_at)); sessionStorage.setItem('rfm-rung', JSON.stringify([...rung]));
+  $('#bell').classList.remove('ring'); void $('#bell').offsetWidth; $('#bell').classList.add('ring');
+  try { navigator.vibrate?.([300, 150, 300]); } catch { /* ignore */ }
+  try { if ('Notification' in window && Notification.permission === 'granted') { const reg = await navigator.serviceWorker?.getRegistration(); const opt = { body: `${r.orders ? '#' + r.orders.order_number + ' · ' : ''}${remWhen(r.remind_at)}`, icon: 'icon-192.png', tag: r.id, renotify: true }; if (reg) reg.showNotification(`⏰ ${r.title}`, opt); else new Notification(`⏰ ${r.title}`, opt); } } catch { /* ignore */ }
+  closeRemBanner();
+  const b = document.createElement('div'); b.className = 'rem-banner'; b.setAttribute('role', 'alert');
+  b.innerHTML = `<span style="font-size:30px">⏰</span><div style="flex:1"><b>${esc(r.title)}</b><small>${remWhen(r.remind_at)}${n > 1 ? ` · +${n - 1} और / more` : ''}</small></div><button type="button" style="background:#15803D;color:#fff" data-x="done">✅</button><button type="button" style="background:#F2E3C8" data-x="snooze">😴 10′</button><button type="button" style="background:transparent;color:#FFF3DC" data-x="close">✖</button>`;
+  document.body.appendChild(b);
+  b.querySelector('[data-x=done]').addEventListener('click', () => remDone(r.id));
+  b.querySelector('[data-x=snooze]').addEventListener('click', () => remSnooze(r.id, 10));
+  b.querySelector('[data-x=close]').addEventListener('click', closeRemBanner);
+  b.querySelector('div').addEventListener('click', () => { remSeg = 'due'; showTab('remind'); });
+}
+function startReminderWatch() { if (remTimer) return; checkReminders(); remTimer = setInterval(checkReminders, 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); }); }
