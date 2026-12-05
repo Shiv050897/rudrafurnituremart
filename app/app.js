@@ -38,6 +38,7 @@ function friendly(error) {
   if (/row-level security|permission|Not authorized/i.test(m)) return 'अनुमति नहीं है। मालिक या मैनेजर के खाते से लॉग इन करें।';
   if (/phone/i.test(m)) return 'मोबाइल नंबर 10 अंकों का होना चाहिए।';
   if (/foreign key|violates.*restrict/i.test(m)) return 'इस कारीगर के भुगतान दर्ज हैं, इसलिए हटा नहीं सकते। “अभी काम कर रहा है” का निशान हटा दें।';
+  if (/check constraint|violates|invalid input/i.test(m)) return 'सेव नहीं हुआ — कोई जानकारी सही नहीं है। नाम, मोबाइल, पता और दाम देखें। / Some detail is not valid — check name, mobile, address and price.';
   return 'सेव नहीं हुआ। इंटरनेट देखें और दोबारा कोशिश करें।';
 }
 
