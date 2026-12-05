@@ -190,3 +190,10 @@ body.role-carp .tabs{grid-template-columns:repeat(3,1fr)}
 .owner-zone h3{margin:0 0 6px;font-size:15px}
 .btn-danger-soft{border:2px solid #C2410C;color:#9A3412;background:#fff}
 #hist-table{width:100%;min-height:52px;font-size:17px;border-radius:12px;border:1px solid var(--line);padding:8px;margin:6px 0 12px;background:#fff}
+
+.gst-row .rates{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.gst-row .rates button{min-width:56px;min-height:46px;border:2px solid var(--line);border-radius:12px;background:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.gst-row .rates button.is-on{background:#DCFCE7;border-color:#15803D}
+.gst-row .hsn{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:14px}
+.gst-row .hsn input{width:120px;min-height:42px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:4px 8px}
+#gst-rates button.is-on{background:#DCFCE7;border-color:#15803D}

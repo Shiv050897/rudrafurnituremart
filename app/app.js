@@ -78,13 +78,13 @@ $('#logout').addEventListener('click', async () => { if (!confirm('बाहर 
 supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
 
 // ---------- tabs ----------
-const loaders = { work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin'];
+const loaders = { gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst'];
 const CARP_TABS = ['work', 'watt', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
-  if (!isOwner() && ['history', 'bin'].includes(name)) name = 'more';
+  if (!isOwner() && ['history', 'bin', 'gst'].includes(name)) name = 'more';
   const tab = UNDER_MORE.includes(name) ? 'more' : name;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === tab));
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
@@ -777,3 +777,101 @@ async function loadBin() {
     toast('♻️ वापस आ गया ✓'); if (r.table === 'shop_workers') loadWorkers(); loadBin();
   }));
 }
+
+
+// ---------- owner: GST number, default rate, per-product rates ----------
+const GST_RATES = [0, 5, 12, 18, 28, 40];
+const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+let gst = { gstin: null, enabled: false, default_rate: null, products: [] }, gstRate = null, gstOn = false;
+const rateTxt = (r) => (r == null ? '—' : Number(r) + '%');
+async function loadGst() {
+  $('#gst-products').innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+  const { data, error } = await supabase.rpc('gst_overview');
+  if (error) { $('#gst-products').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  gst = data; gstRate = data.default_rate == null ? null : Number(data.default_rate); gstOn = !!data.enabled;
+  $('#gst-no').value = data.gstin || ''; msg('#gst-msg', '');
+  $('#gst-status').textContent = data.active ? '✅ बिल पर GST चालू · On' : '⛔ GST बंद · Off';
+  $('#gst-status').className = 'pill ' + (data.active ? 'ok' : 'warn');
+  gstNoHint(); drawGstRates(); drawGstOnOff(); drawGstProducts();
+}
+function gstNoHint() {
+  const v = $('#gst-no').value.trim().toUpperCase();
+  $('#gst-no-hint').textContent = !v ? 'GST नंबर नहीं डाला है — बिल बिना GST के बनेंगे। / No GSTIN: bills are made without GST.'
+    : !GSTIN_RE.test(v) ? `⚠️ ${v.length}/15 — नंबर पूरा और सही लिखें। / Type the full, correct GSTIN.`
+    : v.slice(0, 2) !== '09' ? '⚠️ उत्तर प्रदेश का GST नंबर 09 से शुरू होता है — एक बार जाँच लें। / UP GSTINs start with 09; please check.'
+    : '✅ नंबर सही दिख रहा है। / GSTIN looks right.';
+}
+$('#gst-no').addEventListener('input', gstNoHint);
+function drawGstRates() {
+  $('#gst-rates').innerHTML = GST_RATES.map((r) => `<button type="button" data-r="${r}" class="${gstRate === r ? 'is-on' : ''}">${r}%</button>`).join('');
+  $('#gst-rate-own').value = gstRate != null && !GST_RATES.includes(gstRate) ? gstRate : '';
+  $('#gst-rates').querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => { gstRate = Number(b.dataset.r); drawGstRates(); }));
+  gstExample();
+}
+$('#gst-rate-own').addEventListener('input', (e) => { const v = e.target.value; gstRate = v === '' ? null : Number(v); $('#gst-rates').querySelectorAll('[data-r]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.r) === gstRate)); gstExample(); });
+function drawGstOnOff() { $('#gst-onoff').querySelectorAll('[data-on]').forEach((b) => b.classList.toggle('is-on', (b.dataset.on === '1') === gstOn)); gstExample(); }
+$('#gst-onoff').querySelectorAll('[data-on]').forEach((b) => b.addEventListener('click', () => { gstOn = b.dataset.on === '1'; drawGstOnOff(); }));
+function gstExample() {
+  if (!gstOn) { $('#gst-example').textContent = 'GST बंद है — बिल पर टैक्स नहीं दिखेगा। / GST off: bills show no tax.'; return; }
+  const r = gstRate ?? 18; const price = 11800; const base = price / (1 + r / 100); const half = (price - base) / 2;
+  $('#gst-example').innerHTML = `उदाहरण: ग्राहक ने ${rupee(price)} दिए → बिल पर सामान ${rupee(base)} + CGST ${r / 2}% ${rupee(half)} + SGST ${r / 2}% ${rupee(half)}। ग्राहक की रक़म नहीं बदलती — दाम में GST शामिल है।<br><span class="en">Example: customer pays ${rupee(price)} → bill shows ${rupee(base)} + CGST ${rupee(half)} + SGST ${rupee(half)}. Prices include GST; the customer pays the same.</span>`;
+}
+async function saveGst(gstin, enabled, rate, okText) {
+  const { data, error } = await supabase.rpc('gst_settings_save', { p_gstin: gstin, p_enabled: enabled, p_default_rate: rate });
+  if (error || !data?.ok) { msg('#gst-msg', error ? friendly(error) : data.message); toast(error ? friendly(error) : data.message); return false; }
+  toast(okText); await loadGst(); return true;
+}
+$('#gst-no-save').addEventListener('click', () => {
+  const v = $('#gst-no').value.trim().toUpperCase();
+  if (!GSTIN_RE.test(v)) { toast('GST नंबर पूरा और सही लिखें'); $('#gst-no').focus(); return; }
+  saveGst(v, gst.enabled, gst.default_rate == null ? null : Number(gst.default_rate), '✅ GST नंबर सेव हो गया');
+});
+$('#gst-no-del').addEventListener('click', () => {
+  if (!gst.gstin) { toast('कोई GST नंबर नहीं है'); return; }
+  if (!confirm('GST नंबर हटाएँ? बिल पर GST बंद हो जाएगा। पुराने बिल नहीं बदलेंगे।\nDelete the GSTIN? GST on new bills turns off; old bills stay as they are.')) return;
+  saveGst('', false, gst.default_rate == null ? null : Number(gst.default_rate), '🗑️ GST नंबर हटा दिया — GST बंद');
+});
+$('#gst-apply').addEventListener('click', () => {
+  if (gstRate != null && !(gstRate >= 0 && gstRate <= 40)) { toast('रेट 0 से 40% के बीच लिखें'); return; }
+  const v = $('#gst-no').value.trim().toUpperCase() || gst.gstin || '';
+  if (gstOn && !GSTIN_RE.test(v)) { toast('पहले सही GST नंबर डालें'); $('#gst-no').focus(); return; }
+  if (gstOn && !confirm(`अब से नए बिलों पर GST लगेगा (सामान्य रेट ${rateTxt(gstRate)})। पुराने बिल नहीं बदलेंगे। लागू करें?\nApply GST to new bills from now on?`)) return;
+  saveGst(v, gstOn, gstRate, gstOn ? '✅ GST लागू — नए बिलों पर दिखेगा' : '⛔ GST बंद कर दिया');
+});
+function drawGstProducts() {
+  const q = $('#gst-search').value.trim().toLowerCase();
+  const list = (gst.products || []).filter((p) => !q || (p.name || '').toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q));
+  if (!list.length) { $('#gst-products').innerHTML = '<div class="empty">कोई सामान नहीं मिला।<br><small>No products.</small></div>'; return; }
+  const def = gst.default_rate == null ? null : Number(gst.default_rate);
+  $('#gst-products').innerHTML = list.map((p) => {
+    const r = p.gst_rate == null ? null : Number(p.gst_rate);
+    return `<div class="item gst-row ${p.is_active ? '' : 'dim'}"><div class="item-top"><div><div class="item-name">${esc(p.name)}</div><div class="item-sub">${esc(p.category || '')}${p.is_active ? '' : ' · बंद / hidden'} · अभी / now: <b>${r == null ? `सामान्य (${rateTxt(def)})` : rateTxt(r)}</b></div></div></div>
+      <div class="rates"><button type="button" data-pg="${p.id}" data-r="" class="${r == null ? 'is-on' : ''}">सामान्य<br><small>Default</small></button>${GST_RATES.map((x) => `<button type="button" data-pg="${p.id}" data-r="${x}" class="${r === x ? 'is-on' : ''}">${x}%</button>`).join('')}</div>
+      <div class="hsn">HSN <input data-hsn="${p.id}" inputmode="numeric" maxlength="8" value="${esc(p.hsn_code || '')}" placeholder="जैसे 9403"><small class="en">optional</small></div></div>`;
+  }).join('');
+  $('#gst-products').querySelectorAll('[data-pg]').forEach((b) => b.addEventListener('click', () => {
+    const p = gst.products.find((x) => x.id === b.dataset.pg);
+    setProductGst(p, b.dataset.r === '' ? null : Number(b.dataset.r), p.hsn_code);
+  }));
+  $('#gst-products').querySelectorAll('[data-hsn]').forEach((inp) => inp.addEventListener('change', () => {
+    const p = gst.products.find((x) => x.id === inp.dataset.hsn);
+    setProductGst(p, p.gst_rate == null ? null : Number(p.gst_rate), inp.value.trim() || null);
+  }));
+}
+async function setProductGst(p, rate, hsn) {
+  const { data, error } = await supabase.rpc('product_gst_set', { p_product: p.id, p_rate: rate, p_hsn: hsn });
+  if (error || !data?.ok) { toast(error ? friendly(error) : data.message); drawGstProducts(); return; }
+  p.gst_rate = rate; p.hsn_code = hsn; toast(`सेव ✓ ${p.name}: ${rate == null ? 'सामान्य' : rate + '%'}`); drawGstProducts();
+}
+$('#gst-search').addEventListener('input', drawGstProducts);
+async function fillGst(onlyEmpty) {
+  let rate = gst.default_rate == null ? null : Number(gst.default_rate);
+  if (!onlyEmpty || rate == null) { const v = prompt('सब सामान पर कितना GST %? (0, 5, 12, 18, 28, 40)\nWhich GST % for these products?', rate ?? ''); if (v === null) return; rate = Number(v); }
+  if (!(rate >= 0 && rate <= 40)) { toast('रेट 0 से 40% के बीच लिखें'); return; }
+  if (!onlyEmpty && !confirm(`सारे ${gst.products.length} सामान पर ${rate}% लगाएँ? अलग रेट वाले भी बदल जाएँगे।\nSet ${rate}% on all products?`)) return;
+  const { data, error } = await supabase.rpc('gst_apply_all', { p_rate: rate, p_only_empty: onlyEmpty });
+  if (error || !data?.ok) { toast(error ? friendly(error) : data.message); return; }
+  toast(`✅ ${data.updated} सामान पर ${rate}% लगा`); loadGst();
+}
+$('#gst-fill-empty').addEventListener('click', () => fillGst(true));
+$('#gst-fill-all').addEventListener('click', () => fillGst(false));
