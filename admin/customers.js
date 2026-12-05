@@ -30,6 +30,7 @@ function shell() {
       <button type="button" class="secondary-btn" id="cu-copy-ph">📋 ${T('Copy mobile numbers', 'मोबाइल नंबर कॉपी')}</button>
       <button type="button" class="secondary-btn" id="cu-copy-em">📧 ${T('Copy emails', 'ईमेल कॉपी')}</button>
       <button type="button" class="secondary-btn" id="cu-wa-open">💬 ${T('WhatsApp offer', 'WhatsApp ऑफ़र')}</button>
+      <button type="button" class="secondary-btn" id="cu-sync-csv">📲 ${T('Synced phone contacts (CSV)', 'सिंक किए फ़ोन संपर्क (CSV)')} <b id="cu-sync-n"></b></button>
       <button type="button" class="secondary-btn" id="cu-add-open">➕ ${T('Add customer', 'ग्राहक जोड़ें')}</button>
     </div>
     <form class="cu-add" id="cu-add" hidden novalidate>
@@ -49,6 +50,7 @@ function shell() {
   sec.querySelector('#cu-q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
   sec.querySelectorAll('#cu-chips [data-f]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; sec.querySelectorAll('#cu-chips [data-f]').forEach((x) => x.classList.toggle('on', x === b)); load(); }));
   sec.querySelector('#cu-csv').addEventListener('click', csv);
+  sec.querySelector('#cu-sync-csv').addEventListener('click', syncCsv);
   sec.querySelector('#cu-copy-ph').addEventListener('click', () => copy(rows.filter((r) => r.phone && r.allow_promo).map((r) => r.phone).join('\n'), 'numbers'));
   sec.querySelector('#cu-copy-em').addEventListener('click', () => copy(rows.filter((r) => r.email && r.allow_promo).map((r) => r.email).join(', '), 'emails'));
   sec.querySelector('#cu-wa-open').addEventListener('click', () => { const w = sec.querySelector('#cu-wa'); w.hidden = !w.hidden; if (!w.hidden) waList(); });
@@ -72,6 +74,7 @@ async function load() {
   const { data, error } = await sb.rpc('customer_database', { p_q: sec.querySelector('#cu-q').value.trim() || null, p_filter: filter, p_limit: 5000, p_offset: 0 });
   if (error) { list.innerHTML = `<p class="message">${esc(error.message)}</p>`; return; }
   rows = data.rows || []; const s = data.stats || {};
+  sb.from('synced_contacts').select('id', { count: 'exact', head: true }).then(({ count }) => { const n = sec.querySelector('#cu-sync-n'); if (n) n.textContent = count ? `(${count})` : ''; });
   sec.querySelector('#cu-stats').innerHTML = [
     ['📇', s.all, 'Customers', 'कुल ग्राहक'], ['📱', s.phone, 'With mobile', 'मोबाइल वाले'], ['📧', s.email, 'With email', 'ईमेल वाले'],
     ['🛒', s.buyers, 'Bought', 'ख़रीदार'], ['📝', s.enquiry, 'Enquiry only', 'सिर्फ़ पूछताछ'], ['💰', rupee(s.spent), 'Total business', 'कुल बिक्री'],
@@ -114,6 +117,19 @@ function waList() {
   box.innerHTML = sendable.length ? sendable.slice(0, 500).map((r) => `<div class="${sent.has(r.phone) ? 'sent' : ''}"><span data-noi18n>${esc(r.name || '')} · ${esc(r.phone)}</span><a class="primary-btn" target="_blank" rel="noopener" data-ph="${r.phone}" href="${wa(r)}">💬 ${T('Send', 'भेजें')}</a></div>`).join('')
     : `<p class="subtle">${T('No customers with a mobile who can get offers in this list.', 'इस सूची में ऑफ़र भेजने लायक मोबाइल वाला कोई ग्राहक नहीं।')}</p>`;
   box.querySelectorAll('[data-ph]').forEach((a) => a.addEventListener('click', () => { sent.add(a.dataset.ph); try { sessionStorage.setItem('rfm-promo-sent', JSON.stringify([...sent])); } catch { /* off */ } a.parentElement.classList.add('sent'); }));
+}
+// Phone contacts synced from the app are kept separately; download them as their own file.
+async function syncCsv() {
+  const all = []; for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('synced_contacts').select('name,phone,email,source,synced_at,made_customer').order('name').range(from, from + 999);
+    if (error) { alert(error.message); return; } all.push(...(data || [])); if (!data || data.length < 1000) break;
+  }
+  if (!all.length) { alert('No synced contacts yet — sync them from the Rudra Management app (📲 सिंक किए संपर्क). / अभी कोई संपर्क सिंक नहीं हुआ।'); return; }
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['Name', 'Mobile', 'Email', 'From', 'Synced on', 'In customer list'].map(q).join(','), ...all.map((r) => [r.name, r.phone ? "'" + r.phone : '', r.email, r.source === 'file' ? 'Contacts file' : 'Phone', dshort(r.synced_at), r.made_customer ? 'Yes' : 'No'].map(q).join(','))];
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `rudra-synced-contacts-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function csv() {
   if (!rows.length) { alert('Nothing to download / कुछ नहीं'); return; }

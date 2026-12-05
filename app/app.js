@@ -100,8 +100,8 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const loaders = { sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
 const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
@@ -1329,6 +1329,88 @@ $('#cu-form').addEventListener('submit', async (e) => {
   msg('#cu-msg', `✅ सेव हो गया — ${esc(f.name.value.trim() || phone || email)}`, true); toast('✅ ग्राहक सेव');
   f.reset(); f.allow.checked = true; f.name.focus(); loadCusts();
 });
+
+// ---------- synced phone contacts (kept apart from customers) ----------
+let sySeg = 'all', syTimer = null;
+const hasPicker = () => 'contacts' in navigator && 'ContactsManager' in window;
+async function loadSync() {
+  $('#sy-pick-hint').innerHTML = hasPicker() ? '👆 बटन दबाएँ → फ़ोन अनुमति माँगेगा → “सभी चुनें” (Select all) दबाकर “Done”। <span class="en">The phone asks for permission; choose Select all, then Done.</span>'
+    : '⚠️ इस फ़ोन/ब्राउज़र में सीधे संपर्क चुनना नहीं चलता (Android के Chrome में चलता है)। नीचे “फ़ाइल से” इस्तेमाल करें: फ़ोन के Contacts ऐप → Export → .vcf फ़ाइल। <span class="en">Direct picking works in Chrome on Android. Otherwise export a .vcf file from the Contacts app and import it below.</span>';
+  $('#sy-pick').disabled = !hasPicker();
+  let q = supabase.from('synced_contacts').select('id,name,phone,email,source,synced_at,made_customer', { count: 'exact' }).order('name', { ascending: true, nullsFirst: false }).limit(300);
+  const term = $('#sy-q').value.trim().replace(/[%,()]/g, '');
+  if (term) q = q.or(`name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%`);
+  if (sySeg === 'new') q = q.eq('made_customer', false); else if (sySeg === 'made') q = q.eq('made_customer', true);
+  const { data, error, count } = await q;
+  if (error) { $('#sy-list').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const rows = data || [];
+  $('#sy-count').textContent = `${count ?? rows.length} संपर्क${(count || 0) > rows.length ? ` — पहले ${rows.length} दिख रहे, खोजकर ढूँढें` : ''} / ${count ?? rows.length} contacts`;
+  $('#sy-list').innerHTML = rows.length ? rows.map((r, i) => `<div class="item sy-item ${r.made_customer ? 'made' : ''}"><div class="item-top"><div><div class="item-name">${esc(r.name || r.phone || r.email)}</div>
+      <div class="item-sub">${[r.phone && '📱 ' + esc(r.phone), r.email && '📧 ' + esc(r.email)].filter(Boolean).join(' · ')} · ${r.source === 'file' ? '📁' : '📲'} ${new Date(r.synced_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div></div>
+      ${r.made_customer ? '<span class="pill ok">✓ ग्राहक</span>' : `<button type="button" class="btn btn-soft small" data-mk="${i}">➕<small>ग्राहक बनाएँ</small></button>`}</div></div>`).join('')
+    : '<div class="empty">अभी कोई संपर्क सिंक नहीं हुआ।<br><small>No synced contacts yet.</small></div>';
+  $('#sy-list').querySelectorAll('[data-mk]').forEach((b) => b.addEventListener('click', async () => {
+    const r = rows[b.dataset.mk];
+    if (!confirm(`${r.name || r.phone} को ग्राहक सूची में जोड़ें? क्या यह ग्राहक ऑफ़र लेने को राज़ी है?\nOK = हाँ, ऑफ़र भेज सकते · Cancel = नहीं जोड़ें`)) return;
+    const { data: d, error: e } = await supabase.rpc('customer_contact_save', { p_phone: r.phone, p_email: r.email, p_name: r.name, p_city: null, p_address: null, p_tags: ['फ़ोन संपर्क'], p_note: null, p_allow: true });
+    if (e || !d?.ok) { toast(e ? friendly(e) : d.message); return; }
+    await supabase.from('synced_contacts').update({ made_customer: true }).eq('id', r.id);
+    toast('✅ ग्राहक सूची में जुड़ गया'); loadSync();
+  }));
+}
+async function pushContacts(list, source) {
+  const seen = new Set(); const rows = [];
+  for (const c of list) { const k = c.phone || c.email; if (!k || seen.has(k)) continue; seen.add(k); rows.push(c); }
+  if (!rows.length) { msg('#sy-msg', 'कोई मोबाइल नंबर नहीं मिला। / No mobile numbers found.'); return; }
+  let nw = 0, up = 0, sk = 0;
+  for (let i = 0; i < rows.length; i += 500) {
+    msg('#sy-msg', `⏳ सिंक हो रहा है… ${Math.min(i + 500, rows.length)} / ${rows.length}`, true);
+    const { data, error } = await supabase.rpc('sync_contacts', { p_rows: rows.slice(i, i + 500), p_source: source });
+    if (error || !data?.ok) { msg('#sy-msg', error ? friendly(error) : data.message); return; }
+    nw += data.new; up += data.updated; sk += data.skipped;
+  }
+  msg('#sy-msg', `✅ सिंक पूरा — ${nw} नए, ${up} पहले से थे${sk ? `, ${sk} बिना मोबाइल छोड़े` : ''} / Synced: ${nw} new, ${up} updated`, true);
+  toast('✅ संपर्क सिंक हो गए'); loadSync();
+}
+const mobileOf = (tels) => { for (const t of tels || []) { const d = String(t).replace(/\D/g, '').slice(-10); if (/^[6-9]\d{9}$/.test(d)) return d; } return ''; };
+$('#sy-pick').addEventListener('click', async () => {
+  if (!hasPicker()) return;
+  try {
+    const props = ['name', 'tel']; try { if ((await navigator.contacts.getProperties()).includes('email')) props.push('email'); } catch { /* older */ }
+    const picked = await navigator.contacts.select(props, { multiple: true });
+    if (!picked?.length) { msg('#sy-msg', 'कोई संपर्क नहीं चुना। / Nothing selected.'); return; }
+    await pushContacts(picked.map((c) => ({ name: (c.name || [])[0] || '', phone: mobileOf(c.tel), email: (c.email || [])[0] || '' })), 'phone');
+  } catch (e) { msg('#sy-msg', 'अनुमति नहीं मिली या रद्द हुआ। / Permission denied or cancelled.'); }
+});
+function parseVcf(text) {
+  const out = []; for (const card of text.split(/BEGIN:VCARD/i).slice(1)) {
+    const lines = card.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+    const get = (re) => lines.filter((l) => re.test(l)).map((l) => l.slice(l.indexOf(':') + 1).trim());
+    const fn = get(/^FN[;:]/i)[0] || (get(/^N[;:]/i)[0] || '').split(';').filter(Boolean).reverse().join(' ');
+    out.push({ name: fn, phone: mobileOf(get(/^(item\d+\.)?TEL[;:]/i)), email: get(/^(item\d+\.)?EMAIL[;:]/i)[0] || '' });
+  } return out;
+}
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) { const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
+    else if (ch === '"') q = true; else if (ch === ',') { row.push(cell); cell = ''; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; } else cell += ch; }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const h = (rows.shift() || []).map((x) => x.toLowerCase());
+  const nameI = h.findIndex((x) => /^name$|full name|display name/.test(x)), firstI = h.findIndex((x) => /first name|given name/.test(x)), lastI = h.findIndex((x) => /last name|family name/.test(x));
+  const telI = h.map((x, i) => (/phone|mobile|tel/.test(x) && /value|number|phone$|mobile$|^tel/.test(x) ? i : -1)).filter((i) => i >= 0);
+  const mailI = h.findIndex((x) => /e-?mail/.test(x) && !/type|label/.test(x));
+  return rows.filter((r) => r.some((c) => c.trim())).map((r) => ({ name: (nameI >= 0 ? r[nameI] : [r[firstI], r[lastI]].filter(Boolean).join(' ')) || '', phone: mobileOf(telI.flatMap((i) => String(r[i] || '').split(/:::|;/))), email: mailI >= 0 ? (r[mailI] || '').split(/:::|;/)[0].trim() : '' }));
+}
+$('#sy-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (f.size > 15e6) { msg('#sy-msg', 'फ़ाइल बहुत बड़ी है (15 MB तक)। / File too big.'); return; }
+  const text = await f.text();
+  const list = /BEGIN:VCARD/i.test(text) ? parseVcf(text) : parseCsv(text);
+  await pushContacts(list, 'file');
+});
+$('#sy-q').addEventListener('input', () => { clearTimeout(syTimer); syTimer = setTimeout(loadSync, 300); });
+$('#sy-seg').querySelectorAll('[data-sy]').forEach((b) => b.addEventListener('click', () => { sySeg = b.dataset.sy; $('#sy-seg').querySelectorAll('[data-sy]').forEach((x) => x.classList.toggle('is-on', x === b)); loadSync(); }));
 
 // ---------- today's completed work: who did what + final outcome ----------
 const nextDay = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

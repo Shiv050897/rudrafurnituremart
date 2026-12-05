@@ -428,3 +428,8 @@ body.role-carp .tabs{grid-template-columns:repeat(5,1fr)}
 .cu-search{width:100%;box-sizing:border-box;min-height:48px;border:2px solid var(--line);border-radius:12px;padding:6px 12px;font-size:16px;margin:4px 0 6px;background:#fff}
 .cu-item.off{opacity:.7;border-style:dashed}
 .cu-item .row-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+
+/* synced contacts */
+.sy-card{padding:12px}.sy-card .btn-big{width:100%;margin:6px 0}
+.sy-file{display:block;width:100%;text-align:center;cursor:pointer;margin:6px 0;box-sizing:border-box}
+.sy-item.made{opacity:.75}
