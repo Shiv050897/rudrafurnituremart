@@ -78,6 +78,38 @@
     <div id="orders-list" class="list"></div>
   </section>
 
+  <!-- Export -->
+  <section class="panel" id="tab-export" hidden>
+    <div class="head"><h1>📤 डाउनलोड और Google Sheet <small class="en">Export all data</small></h1></div>
+    <p class="hint">सारी जानकारी Excel या Google Sheet में ले जाएँ — हिसाब-किताब, CA या बैकअप के लिए। <span class="en">Take all your data to Excel or Google Sheets — for accounts, your CA or a backup.</span></p>
+
+    <h2>1️⃣ कितने समय की? <small class="en">Which period?</small></h2>
+    <div class="toggle seg" id="exp-period" role="group" aria-label="समय">
+      <button type="button" data-p="month">इस महीने<small>This month</small></button>
+      <button type="button" data-p="lastmonth">पिछला महीना<small>Last month</small></button>
+      <button type="button" data-p="year">इस साल<small>This year</small></button>
+      <button type="button" data-p="all" class="is-on">सब<small>All</small></button>
+    </div>
+
+    <h2>2️⃣ डाउनलोड करें <small class="en">Download</small></h2>
+    <button type="button" class="btn btn-main btn-big" id="exp-all">⬇️ सब कुछ एक Excel फ़ाइल में<small>Everything in one Excel file (one tab each)</small></button>
+    <p class="hint">या सिर्फ़ एक चीज़ चुनें (CSV फ़ाइल — Excel और Google Sheet दोनों में खुलती है): <span class="en">Or pick one (CSV file, opens in Excel and Google Sheets):</span></p>
+    <div class="big-tiles exp-tiles" id="exp-tiles"></div>
+    <div class="card help">
+      <h2>📗 Google Sheet में कैसे खोलें <small class="en">Open in Google Sheets</small></h2>
+      <ol><li><a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> खोलें (नई शीट) <small class="en">Open a new Google Sheet</small></li><li><b>File → Import → Upload</b> दबाएँ <small class="en">Tap File → Import → Upload</small></li><li>डाउनलोड की हुई फ़ाइल चुनें ✓ <small class="en">Choose the downloaded file</small></li></ol>
+    </div>
+
+    <div class="card team" id="sheet-card" hidden>
+      <h2>3️⃣ 🔗 Google Sheet से लाइव जोड़ें <small class="en">Live Google Sheet link (owner only)</small></h2>
+      <p class="hint">एक बार जोड़ने पर Google Sheet अपने आप हर घंटे नई जानकारी ले लेगी। <span class="en">Once connected, Google Sheets refreshes by itself about every hour.</span></p>
+      <button type="button" class="btn btn-main btn-big" id="sheet-new">➕ नया लिंक बनाएँ<small>Make a new link</small></button>
+      <div id="sheet-made" hidden></div>
+      <h2 class="sub">चालू लिंक <small class="en">Active links</small></h2>
+      <div id="sheet-list" class="list"></div>
+    </div>
+  </section>
+
   <!-- More -->
   <section class="panel" id="tab-more" hidden>
     <div class="head"><h1>और काम <small class="en">More</small></h1></div>
@@ -85,6 +117,7 @@
       <button type="button" data-go="wage">👷<b>मज़दूरी</b><small>Wages</small></button>
       <button type="button" data-go="month">📊<b>महीने का हिसाब</b><small>Monthly summary</small></button>
       <button type="button" data-go="workers">👥<b>कारीगर</b><small>Workers</small></button>
+      <button type="button" data-go="export">📤<b>डाउनलोड / Google Sheet</b><small>Export all data</small></button>
       <a href="../admin/" target="_blank" rel="noopener">🧾<b>बिल / सामान</b><small>Bills &amp; products (admin)</small></a>
       <a href="../" target="_blank" rel="noopener">🌐<b>वेबसाइट</b><small>Website</small></a>
       <a href="tel:9451713626">📞<b>दुकान का फ़ोन</b><small>Call shop</small></a>

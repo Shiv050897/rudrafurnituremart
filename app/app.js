@@ -4,6 +4,7 @@
 // Data lives in Supabase tables shop_workers, shop_attendance, shop_worker_payments, shop_cashbook.
 // Only signed-in admin/staff can read or write them (enforced by database policies).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
+import { toCSV, toXLSX, saveFile } from './export.js?v=1';
 
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 const $ = (s) => document.querySelector(s);
@@ -73,8 +74,8 @@ $('#logout').addEventListener('click', async () => { if (!confirm('बाहर 
 supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
 
 // ---------- tabs ----------
-const loaders = { more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['more', 'wage', 'month', 'workers'];
+const loaders = { export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['more', 'wage', 'month', 'workers', 'export'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = 'home';
   const tab = UNDER_MORE.includes(name) ? 'more' : name;
@@ -307,6 +308,89 @@ $('#team-form').addEventListener('submit', async (e) => {
   if (error) { msg('#team-msg', friendly(error)); return; }
   msg('#team-msg', data === 'active' ? `✅ ${email} अब ऐप खोल सकते हैं।` : `✅ जुड़ गया। अब Supabase में इस ईमेल को “Invite user” भेजें — ईमेल से पासवर्ड बनाते ही ऐप खुल जाएगा। / Now invite this email from Supabase.`, true);
   e.target.email.value = ''; loadTeam();
+});
+
+// ---------- export: downloads + live Google Sheet link ----------
+const DATASETS = [
+  ['orders', '🛒', 'ऑर्डर', 'Orders'], ['payments', '💳', 'भुगतान', 'Payments'], ['cashbook', '💰', 'हिसाब', 'Cash book'],
+  ['attendance', '✅', 'हाज़िरी', 'Attendance'], ['wages', '👷', 'मज़दूरी', 'Wages'], ['workers', '👥', 'कारीगर', 'Workers'],
+  ['enquiries', '📝', 'पूछताछ', 'Enquiries'], ['customers', '🙋', 'ग्राहक', 'Customers'], ['products', '🛋️', 'सामान', 'Products'],
+  ['reviews', '⭐', 'राय', 'Reviews'], ['bills', '🧾', 'बिल', 'Bills'],
+];
+const FEED = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/sheet-feed';
+let expPeriod = 'all';
+function expRange() {
+  const now = new Date(); const y = now.getFullYear(), m = now.getMonth();
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (expPeriod === 'month') return [iso(new Date(y, m, 1)), null, `${y}-${String(m + 1).padStart(2, '0')}`];
+  if (expPeriod === 'lastmonth') { const s = new Date(y, m - 1, 1); return [iso(s), iso(new Date(y, m, 0)), `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}`]; }
+  if (expPeriod === 'year') return [iso(new Date(y, 0, 1)), null, String(y)];
+  return [null, null, 'all-' + iso(now)];
+}
+async function fetchDataset(name) {
+  const [from, to] = expRange();
+  const { data, error } = await supabase.rpc('export_dataset', { p_name: name, p_from: from, p_to: to });
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+function loadExport() {
+  $('#exp-tiles').innerHTML = DATASETS.map(([k, ic, hi, en]) => `<button type="button" data-exp="${k}">${ic}<b>${hi}</b><small>${en}</small></button>`).join('');
+  $('#exp-tiles').querySelectorAll('[data-exp]').forEach((b) => b.addEventListener('click', async () => {
+    const d = DATASETS.find((x) => x[0] === b.dataset.exp); b.disabled = true;
+    try {
+      const rows = await fetchDataset(d[0]);
+      saveFile(`rudra-${d[0]}-${expRange()[2]}.csv`, toCSV(rows), 'text/csv;charset=utf-8');
+      toast(`⬇️ ${d[2]}: ${rows.length} लाइन डाउनलोड`);
+    } catch (e) { toast(friendly(e)); }
+    b.disabled = false;
+  }));
+  $('#sheet-card').hidden = myRole !== 'admin';
+  if (myRole === 'admin') loadSheetLinks();
+}
+$('#exp-period').querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { expPeriod = b.dataset.p; $('#exp-period').querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('is-on', x === b)); }));
+$('#exp-all').addEventListener('click', async (e) => {
+  const btn = e.currentTarget; btn.disabled = true; const label = btn.innerHTML; btn.innerHTML = '⏳ फ़ाइल बन रही है… <small>Making the file…</small>';
+  try {
+    const sheets = [];
+    for (const [k, , hi, en] of DATASETS) sheets.push({ name: `${hi} ${en}`, rows: await fetchDataset(k) });
+    saveFile(`rudra-furniture-all-data-${expRange()[2]}.xlsx`, toXLSX(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    toast(`⬇️ Excel फ़ाइल तैयार — ${sheets.length} टैब`);
+  } catch (err) { toast(friendly(err)); }
+  btn.disabled = false; btn.innerHTML = label;
+});
+async function loadSheetLinks() {
+  const { data, error } = await supabase.rpc('list_sheet_links');
+  const box = $('#sheet-list');
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  box.innerHTML = (data || []).length ? data.map((l) => `<div class="item"><div class="item-top"><div>
+      <div class="item-name">🔗 ${esc(l.label)}</div>
+      <div class="item-sub">बना: ${hiDate(String(l.created_at).slice(0, 10))} · ${l.last_used_at ? 'आख़िरी बार इस्तेमाल: ' + hiDate(String(l.last_used_at).slice(0, 10)) : 'अभी इस्तेमाल नहीं हुआ / Not used yet'}</div></div>
+      <button type="button" class="btn btn-soft small" data-off="${l.id}">⛔ बंद करें<small>Switch off</small></button></div></div>`).join('')
+    : '<div class="empty">कोई लिंक नहीं <small>No links yet</small></div>';
+  box.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('यह लिंक बंद करें? इससे जुड़ी Google Sheet में नई जानकारी आना बंद हो जाएगा। / Switch off this link?')) return;
+    const { error: e2 } = await supabase.rpc('revoke_sheet_link', { p_id: b.dataset.off });
+    if (e2) { toast(friendly(e2)); return; } toast('⛔ लिंक बंद'); loadSheetLinks();
+  }));
+}
+$('#sheet-new').addEventListener('click', async () => {
+  const label = prompt('इस लिंक का नाम (जैसे: मेरी Google Sheet) / Name for this link', 'Google Sheet');
+  if (label === null) return;
+  const { data, error } = await supabase.rpc('create_sheet_link', { p_label: label });
+  if (error) { toast(friendly(error)); return; }
+  const f = (k) => `=IMPORTDATA("${FEED}?k=${data.key}&d=${k}")`;
+  const box = $('#sheet-made'); box.hidden = false;
+  box.innerHTML = `<div class="note warnbox">⚠️ ये फ़ॉर्मूले अभी कॉपी कर लें — बाद में दोबारा नहीं दिखेंगे। लिंक किसी और को न दें। <span class="en">Copy these now — they will not be shown again. Do not share them.</span></div>
+    <ol class="steps-ol"><li><a href="https://sheets.new" target="_blank" rel="noopener"><b>sheets.new</b></a> खोलें (नई Google Sheet) <small class="en">Open a new Google Sheet</small></li>
+    <li>नीचे से जो जानकारी चाहिए उसका <b>📋 कॉपी</b> दबाएँ <small class="en">Tap Copy on what you need</small></li>
+    <li>शीट के पहले खाने <b>A1</b> में पेस्ट करके Enter दबाएँ ✓ <small class="en">Paste in cell A1 and press Enter</small></li>
+    <li>दूसरी जानकारी के लिए नीचे <b>＋</b> से नई टैब बनाकर वही करें <small class="en">Use a new tab (+) for each one</small></li></ol>
+    <div class="list">${DATASETS.map(([k, ic, hi, en]) => `<div class="formula"><b>${ic} ${hi} <small>${en}</small></b><code>${esc(f(k))}</code><button type="button" class="btn btn-soft small" data-copy="${esc(f(k))}">📋 कॉपी<small>Copy</small></button></div>`).join('')}</div>`;
+  box.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); toast('📋 कॉपी हो गया — Google Sheet के A1 में पेस्ट करें'); }
+    catch { prompt('कॉपी करें / Copy', b.dataset.copy); }
+  }));
+  loadSheetLinks();
 });
 
 // ---------- phone app: install, offline notice ----------
