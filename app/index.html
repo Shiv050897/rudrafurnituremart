@@ -234,7 +234,7 @@
     </div>
   </section>
 
-  <!-- Assign work (company staff) -->
+  <!-- Assign work (MD) -->
   <section class="panel" id="tab-tasks" hidden>
     <div class="head"><h1>📋 काम सौंपें <small class="en">Assign work</small></h1></div>
     <form class="card form" id="task-form" novalidate>
@@ -324,7 +324,7 @@
     <div id="rem-list" class="list"></div>
   </section>
 
-  <!-- Bills (owner + company staff) -->
+  <!-- Bills (owner + MD) -->
   <section class="panel" id="tab-bills" hidden>
     <div class="head"><h1>🧾 बिल <small class="en">Bills</small></h1><button type="button" class="btn btn-main small" data-go="order">➕ नया बिल<small>New bill</small></button><button type="button" class="btn btn-soft small" id="bills-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
     <p class="hint">पूरा पैसा मिलने पर बिल अपने आप बनता है। यहाँ से बिल बना सकते हैं या दोबारा भेज सकते हैं — ग्राहक और कंपनी दोनों को PDF के साथ ईमेल जाता है। <span class="en">Bills are made automatically when fully paid. Make or re-send a bill here — the customer and the company both get it by email with the PDF.</span></p>
@@ -515,7 +515,7 @@
     </div>
     <div class="card team" id="team-card" hidden>
       <h2>👥 टीम लॉगिन <small class="en">Team logins (owner only)</small></h2>
-      <p class="hint">कंपनी स्टाफ़, सीनियर कारीगर या दूसरे मालिक का खाता यहीं बनाएँ, पासवर्ड बदलें या हटाएँ। <span class="en">Create, change the password of, or remove any team login here.</span></p>
+      <p class="hint">MD, सीनियर कारीगर या दूसरे मालिक का खाता यहीं बनाएँ, पासवर्ड बदलें या हटाएँ। <span class="en">Create, change the password of, or remove any team login here.</span></p>
       <div id="team-ui"></div>
     </div>
     <p class="who" id="who"></p>
@@ -669,6 +669,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>

@@ -45,7 +45,7 @@ function friendly(error) {
 // ---------- login ----------
 let started = false;
 let myRole = 'staff', myEmail = '';
-const ROLE_NAME = { admin: '👑 मालिक / Owner', staff: '🏢 कंपनी स्टाफ़ / Company staff', senior_carpenter: '🔨 सीनियर कारीगर / Senior carpenter' };
+const ROLE_NAME = { admin: '👑 मालिक / Owner', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर / Senior carpenter' };
 const isOwner = () => myRole === 'admin';
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
@@ -218,7 +218,7 @@ async function renderPayments() {
   const { data, error } = await supabase.rpc('payments_overview', { p_status: paySub });
   if (error) { box.innerHTML = tabs + `<div class="empty">${esc(friendly(error))}</div>`; bindPaySub(); return; }
   const rows = data || []; await upiId();
-  const WHO = { admin: 'मालिक', staff: 'कंपनी', senior_carpenter: 'सीनियर कारीगर' };
+  const WHO = { admin: 'मालिक', staff: 'MD', senior_carpenter: 'सीनियर कारीगर' };
   const by = (p) => p.collected_by_role ? `🏢 कंपनी को मिला · Received by the company <small>(${esc(p.collected_by_email)})</small>` : '🌐 ग्राहक ने वेबसाइट से भेजा · sent by customer';
   box.innerHTML = tabs + (rows.map((p) => {
     const after = paySub === 'pending' ? Number(p.paid) + Number(p.amount) : Number(p.paid); const bal = Math.max(0, Number(p.total) - after);
@@ -899,7 +899,7 @@ $('#watt-day').querySelectorAll('[data-d]').forEach((b) => b.addEventListener('c
 // ---------- owner: change history ----------
 const TABLE_HI = { orders: '🛒 ऑर्डर', order_items: '🛋️ ऑर्डर का सामान', customer_payment_submissions: '💳 भुगतान', shop_cashbook: '💰 हिसाब', shop_workers: '👥 कारीगर', shop_worker_payments: '👷 मज़दूरी', shop_attendance: '✅ हाज़िरी', products: '🛋️ सामान', categories: '📂 श्रेणी', bill_requests: '🧾 बिल', admin_users: '🔑 टीम', staff_invites: '🔑 टीम न्योता', site_settings: '⚙️ सेटिंग', coupons: '🎟️ कूपन', banners: '🖼️ बैनर', custom_inquiries: '📝 पूछताछ', customer_reviews: '⭐ राय', testimonials: '💬 ग्राहक बोले', gallery_items: '📷 गैलरी' };
 const ACT_HI = { INSERT: ['➕', 'जोड़ा', 'Added'], UPDATE: ['✏️', 'बदला', 'Changed'], DELETE: ['🗑️', 'हटाया', 'Deleted'] };
-const WHO_HI = { admin: '👑 मालिक', staff: '🏢 कंपनी', senior_carpenter: '🔨 सीनियर कारीगर', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
+const WHO_HI = { admin: '👑 मालिक', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
 const HIDE_KEYS = new Set(['id', 'created_at', 'updated_at', 'created_by', 'marked_by', 'user_id', 'search_vector']);
 let histBefore = null;
 const short = (v) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return esc(String(t ?? '—').slice(0, 80)); };
@@ -1140,7 +1140,7 @@ $('#recv-form').addEventListener('submit', async (e) => {
 });
 
 
-// ---------- bills (owner + company staff): make / re-send, emailed to customer + company ----------
+// ---------- bills (owner + MD): make / re-send, emailed to customer + company ----------
 let billSeg = 'todo';
 async function loadBills() {
   document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.classList.toggle('is-on', b.dataset.b === billSeg));
@@ -1360,7 +1360,7 @@ $('#dw-save').addEventListener('click', async () => {
   msg('#dw-msg', '✅ दिन का नतीजा सेव हो गया / Saved', true); toast('✅ सेव हो गया');
 });
 
-// ---------- assign work (owner + company staff) ----------
+// ---------- assign work (owner + MD) ----------
 let taskSeg = 'new';
 const TSTAT = { new: ['🆕', 'नया', 'New'], in_progress: ['🔨', 'चल रहा', 'In progress'], done: ['✅', 'पूरा', 'Done'], cancelled: ['✖', 'रद्द', 'Cancelled'] };
 const dtt = (iso) => iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';

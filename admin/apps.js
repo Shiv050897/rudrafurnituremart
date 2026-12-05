@@ -3,7 +3,7 @@ const T = (en, hi) => `<span class="L-en">${en}</span><span class="L-hi">${hi}</
 const SITE = 'https://rudrafurnituremart.com';
 const APPS = [
   { key: 'mgmt', url: `${SITE}/app/`, icon: '../app/icon-192.png', name: ['Rudra Management', 'रुद्र मैनेजमेंट'],
-    who: ['For the owner, company staff and senior carpenter — one login, screens change by role.', 'मालिक, कंपनी स्टाफ़ और सीनियर कारीगर के लिए — एक लॉगिन, पद के हिसाब से पेज।'],
+    who: ['For the owner, MD and senior carpenter — one login, screens change by role.', 'मालिक, MD और सीनियर कारीगर के लिए — एक लॉगिन, पद के हिसाब से पेज।'],
     does: ['Attendance, cash book, orders, payments, wages, workshop, GST, team', 'हाज़िरी, हिसाब, ऑर्डर, भुगतान, मज़दूरी, वर्कशॉप, GST, टीम'],
     share: 'रुद्र फ़र्नीचर मार्ट का टीम ऐप (Rudra Management) — इस लिंक को Chrome में खोलें और “ऐप इंस्टॉल करें” दबाएँ: ' },
   { key: 'cust', url: `${SITE}/get-app.html`, icon: '../icons/rudra-192.png', name: ['Rudra Customer app', 'रुद्र ग्राहक ऐप'],
