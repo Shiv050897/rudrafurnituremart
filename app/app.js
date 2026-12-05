@@ -651,9 +651,7 @@ function setupForms() {
   $('#wage-month').addEventListener('change', loadWages);
   $('#sum-month').addEventListener('change', loadMonth);
 
-  const cf = $('#cash-form'); cf.entry_date.value = todayISO(); fillCategories();
-  $('#cash-quick').innerHTML = QUICK.map((q) => `<button type="button" data-q="${q}">+${q.toLocaleString('en-IN')}</button>`).join('') + '<button type="button" data-q="0" class="clear">✖ साफ़</button>';
-  $('#cash-quick').querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { const q = Number(b.dataset.q); cf.amount.value = q ? (Number(cf.amount.value) || 0) + q : ''; }));
+  const cf = $('#cash-form'); cf.entry_date.value = todayISO(); cf.entry_date.max = todayISO(); fillCategories();
   $('#cash-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { cashMode = b.dataset.mode; $('#cash-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x === b)); }));
   cf.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => { attDir = b.dataset.dir; cf.querySelectorAll('[data-dir]').forEach((x) => x.classList.toggle('is-on', x === b)); fillCategories(); }));
   cf.addEventListener('submit', async (e) => {
@@ -666,7 +664,7 @@ function setupForms() {
     btn.disabled = false;
     if (error) { msg('#cash-msg', friendly(error)); return; }
     msg('#cash-msg', `सेव हो गया ✓ ${attDir === 'in' ? 'आया' : 'गया'} ${rupee(amount)}`, true);
-    cf.amount.value = ''; cf.party.value = ''; cf.note.value = ''; fillCategories();
+    cf.amount.value = ''; cf.party.value = ''; cf.note.value = ''; fillCategories(); // date stays as chosen
     $('#cash-month').value = cf.entry_date.value.slice(0, 7); loadCash();
   });
 
