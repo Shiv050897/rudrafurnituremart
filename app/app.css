@@ -500,3 +500,28 @@ body.role-carp .inv-seg{grid-template-columns:repeat(2,1fr)}
 .cb-dir button span{font-size:22px}
 .medal{font-size:22px}
 .toggle button{min-height:44px}
+
+/* folded worker rows on attendance: tap a name to open only that worker */
+.att-fold{padding:0;overflow:hidden}
+.att-fold summary{display:flex;align-items:center;gap:8px;padding:12px 12px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+.att-fold summary::-webkit-details-marker{display:none}
+.af-name{flex:1;min-width:0;display:flex;flex-direction:column}
+.af-name b{font-size:17px;line-height:1.25}
+.af-name small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.af-st{flex:0 0 auto;font-size:13px;font-weight:800;border-radius:999px;padding:4px 10px;background:#EFE3CB;color:var(--ink2);white-space:nowrap}
+.af-present{background:var(--in-bg);color:var(--in)}.af-half{background:var(--half-bg);color:var(--half)}.af-absent{background:var(--out-bg);color:var(--out)}.af-paid_leave{background:var(--leave-bg);color:var(--leave)}
+.af-arrow{font-size:22px;color:var(--gold);transition:transform .15s;line-height:1}
+.att-fold[open] .af-arrow{transform:rotate(90deg)}
+.att-fold[open] summary{border-bottom:1px solid var(--line);background:#FBF6EC}
+.af-body{padding:4px 12px 12px}
+
+/* folded cards everywhere: tap the top line to open */
+details.fold.item{padding:0;overflow:hidden}
+details.fold>summary{display:flex;align-items:center;gap:8px;padding:12px 12px 12px 14px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary>.item-top{flex:1;min-width:0}
+.fold-arrow{flex:0 0 auto;font-size:22px;line-height:1;color:var(--gold);transition:transform .15s}
+details.fold[open]>summary .fold-arrow{transform:rotate(90deg)}
+details.fold[open]>summary{border-bottom:1px solid var(--line);background:#FBF6EC}
+.fold-body{padding:6px 14px 12px}
+.fold-body>.row-btns:first-child{margin-top:4px}

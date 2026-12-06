@@ -569,15 +569,32 @@ async function loadAttendance() {
   box.innerHTML = active.map((w) => {
     const a = map[w.id] || {};
     const b = (s, label) => `<button type="button" data-w="${w.id}" data-s="${s}" class="${a.status === s ? 'is-on' : ''}">${label}</button>`;
-    return `<div class="item att-item ${a.status ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div></div>
-      <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
+    return attFold('att', w, a, ws, `${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़`, `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
       ${inoutHtml(w.id, a, ws)}
-      <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label></div>`;
+      <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label>`);
   }).join('');
+  bindFold(box, 'att');
   box.querySelectorAll('.att-btns button').forEach((btn) => btn.addEventListener('click', () => markAttendance(btn.dataset.w, btn.dataset.s)));
   box.querySelectorAll('[data-ot]').forEach((inp) => inp.addEventListener('change', () => saveOvertime(inp.dataset.ot, inp.value)));
   bindInOut(box, day, loadAttendance);
   summariseAttendance(map, active.length, ws);
+}
+// Folded worker rows: one line each (name, status, in–out); tap a name to open only that worker.
+const attOpen = { att: null, watt: null };
+const AF_ST = { present: ['✅', 'हाज़िर'], half: ['🌗', 'आधा दिन'], absent: ['❌', 'नहीं आया'], paid_leave: ['🏖️', 'छुट्टी'] };
+function attFold(screen, w, a, ws, sub, body) {
+  const st = AF_ST[a.status]; const tin = (a.check_in || '').slice(0, 5), tout = (a.check_out || '').slice(0, 5);
+  const late = ws && lateMin(tin, ws); const ot = Number(a.overtime_hours) || 0;
+  const time = [tin && `${tin}${tout ? '–' + tout : ''}`, late && '⏰ देर', ot && `+${ot}घं OT`].filter(Boolean).join(' · ');
+  return `<details class="item att-item att-fold ${a.status ? 'st-' + a.status : 'st-none'}" data-wid="${w.id}" ${attOpen[screen] === w.id ? 'open' : ''}>
+    <summary><span class="af-name"><b>${esc(w.name)}</b><small>${sub}${time ? ' · ' + time : ''}</small></span><span class="af-st af-${a.status || 'none'}">${st ? `${st[0]} ${st[1]}` : '⏳ बाक़ी'}</span><span class="af-arrow" aria-hidden="true">›</span></summary>
+    <div class="af-body">${body}</div></details>`;
+}
+function bindFold(box, screen) {
+  box.querySelectorAll('details.att-fold').forEach((d) => d.addEventListener('toggle', () => {
+    if (d.open) { attOpen[screen] = d.dataset.wid; box.querySelectorAll('details.att-fold[open]').forEach((o) => { if (o !== d) o.open = false; }); }
+    else if (attOpen[screen] === d.dataset.wid) attOpen[screen] = null;
+  }));
 }
 const lateMin = (tin, ws) => { if (!tin) return 0; const [h, m] = ws.start.split(':').map(Number); const [a, b] = tin.split(':').map(Number); const d = a * 60 + b - (h * 60 + m); return d > Number(ws.grace || 0) ? d : 0; };
 function summariseAttendance(map, total, ws) {
@@ -624,18 +641,6 @@ async function saveOvertime(workerId, value) {
   if (error) { toast(friendly(error)); return; }
   toast('ओवरटाइम सेव ✓');
 }
-$('#att-all-present').addEventListener('click', async () => {
-  const day = $('#att-date').value;
-  const { data } = await supabase.from('shop_attendance').select('worker_id').eq('work_date', day);
-  const done = new Set((data || []).map((a) => a.worker_id));
-  const rows = workers.filter((w) => w.is_active && !done.has(w.id)).map((w) => ({ worker_id: w.id, work_date: day, status: 'present' }));
-  if (!rows.length) { toast('सबकी हाज़िरी पहले से लगी है'); return; }
-  const { error } = await supabase.from('shop_attendance').insert(rows);
-  if (error) { toast(friendly(error)); return; }
-  toast(`${rows.length} लोगों को हाज़िर लगाया ✓`);
-  loadAttendance();
-});
-
 // ---------- cash book ----------
 // How often each choice is used on this phone, so the most used ones come first.
 const useGet = (k) => { try { return JSON.parse(localStorage.getItem('rfm-use-' + k) || '{}'); } catch { return {}; } };
@@ -942,9 +947,9 @@ async function loadWatt() {
   if (!list.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। कंपनी से जुड़वाएँ।<br><small>No workers yet. Ask the company to add them.</small></div>'; $('#watt-summary').innerHTML = ''; return; }
   box.innerHTML = list.map((w) => {
     const b = (s, label) => `<button type="button" data-ww="${w.id}" data-s="${s}" class="${w.status === s ? 'is-on' : ''}">${label}</button>`;
-    return `<div class="item att-item ${w.status ? 'st-' + w.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}</div></div></div>
-      <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div>${inoutHtml(w.id, w, ws)}</div>`;
+    return attFold('watt', w, { status: w.status, check_in: w.in, check_out: w.out, overtime_hours: w.overtime }, ws, esc(w.work_type || ''), `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div>${inoutHtml(w.id, w, ws)}`);
   }).join('');
+  bindFold(box, 'watt');
   const c = { present: 0, half: 0, absent: 0, paid_leave: 0 }; let left = 0;
   list.forEach((w) => { if (c[w.status] != null) c[w.status]++; else left++; });
   $('#watt-summary').innerHTML = `<span class="chip in">✅ ${c.present}</span><span class="chip half">🌗 ${c.half}</span><span class="chip out">❌ ${c.absent}</span><span class="chip leave">🏖️ ${c.paid_leave}</span>${left ? `<span class="chip">⏳ बाक़ी / Left ${left}</span>` : '<span class="chip in">सबकी हाज़िरी लग गई / All done</span>'}`;
@@ -2203,3 +2208,34 @@ document.querySelectorAll('.inv-form [data-close]').forEach((b) => b.addEventLis
 document.querySelectorAll('[data-invmove]').forEach((b) => b.addEventListener('click', () => openInvMove(b.dataset.invmove)));
 document.querySelectorAll('#inv-seg [data-iseg]').forEach((b) => b.addEventListener('click', () => { invSeg = b.dataset.iseg; invCloseForms(); renderInv(); }));
 $('#inv-refresh').addEventListener('click', loadInv);
+
+// ---------- folding for every list: one line per card, tap to open only that card ----------
+// Works on any list of .item cards whose first child is .item-top and that has more below it.
+// Buttons on the top line keep working without opening the card; one card open per list.
+const foldOpen = {};
+const foldKey = (el) => el.querySelector('.item-name')?.textContent.trim() || '';
+function foldify(box) {
+  if (!box || box.nodeType !== 1 || box.closest('form, #ord-done, .sheet, details.fold')) return;
+  const items = [...box.children].filter((el) => el.matches('div.item') && !el.matches('[data-nofold]') && el.firstElementChild?.matches('.item-top') && el.children.length > 1);
+  if (!items.length) return;
+  const cid = box.id || box.closest('[id]')?.id || '';
+  items.forEach((el) => {
+    const d = document.createElement('details');
+    for (const at of el.attributes) d.setAttribute(at.name, at.value);
+    d.classList.add('fold');
+    const sm = document.createElement('summary'); sm.appendChild(el.firstElementChild);
+    const ar = document.createElement('span'); ar.className = 'fold-arrow'; ar.setAttribute('aria-hidden', 'true'); ar.textContent = '›'; sm.appendChild(ar);
+    const body = document.createElement('div'); body.className = 'fold-body';
+    while (el.firstChild) body.appendChild(el.firstChild);
+    d.append(sm, body);
+    if (foldOpen[cid] && foldOpen[cid] === foldKey(d)) d.open = true;
+    sm.addEventListener('click', (e) => { if (e.target !== sm && e.target.closest('button, input, select, textarea, label')) e.preventDefault(); });
+    d.addEventListener('toggle', () => {
+      if (d.open) { foldOpen[cid] = foldKey(d); box.querySelectorAll(':scope > details.fold[open]').forEach((o) => { if (o !== d) o.open = false; }); }
+      else if (foldOpen[cid] === foldKey(d)) foldOpen[cid] = null;
+    });
+    el.replaceWith(d);
+  });
+}
+new MutationObserver((muts) => { const seen = new Set(); for (const m of muts) if (!seen.has(m.target)) { seen.add(m.target); foldify(m.target); } })
+  .observe(document.getElementById('app'), { childList: true, subtree: true });
