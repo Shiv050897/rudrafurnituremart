@@ -472,3 +472,7 @@ body.role-carp .inv-seg{grid-template-columns:repeat(2,1fr)}
 .inv-rline .rm{border:0;background:#F2E3C8;border-radius:10px;min-height:44px;cursor:pointer}
 .side-n{margin-left:auto;background:var(--out);color:#fff;border-radius:999px;padding:0 8px;font-size:13px;line-height:22px}
 .item.off{opacity:.6}
+/* wage payment correction */
+.del.edit{color:var(--ink2)}
+#pay-list .pay-hl{outline:3px solid #F59E0B;outline-offset:2px}
+.pay-was{background:var(--half-bg);border:1px solid #F59E0B;border-radius:12px;padding:8px 12px;color:var(--ink)}

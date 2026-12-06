@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=18">
+<link rel="stylesheet" href="app.css?v=19">
 </head>
 <body>
 <header class="bar">
@@ -780,7 +780,8 @@
 <div class="sheet" id="pay-sheet" hidden>
   <form class="sheet-card form" id="pay-form" novalidate>
     <h2 id="pay-title">पैसे दें</h2>
-    <input type="hidden" name="worker_id">
+    <input type="hidden" name="worker_id"><input type="hidden" name="pay_id">
+    <p class="hint pay-was" id="pay-was" hidden></p>
     <div class="toggle" role="group" aria-label="किस तरह का भुगतान">
       <button type="button" data-kind="wage" class="is-on">💰 मज़दूरी<small>Wage</small></button>
       <button type="button" data-kind="advance">⏩ एडवांस<small>Advance</small></button>
@@ -794,7 +795,7 @@
       <label>📅 तारीख़ <small>Date</small><input name="paid_on" type="date" required></label>
       <label>📝 नोट <small>Note, optional</small><input name="note" maxlength="200"></label>
     </div>
-    <p class="hint">यह रक़म “रोज़ का हिसाब” में भी अपने आप जुड़ जाएगी। <span class="en">Also added to the cash book.</span></p>
+    <p class="hint" id="pay-hint">यह रक़म “रोज़ का हिसाब” में भी अपने आप जुड़ जाएगी। <span class="en">Also added to the cash book.</span></p>
     <div class="row-btns"><button class="btn btn-main btn-big" type="submit">✔ सेव करें <small>Save</small></button><button class="btn btn-soft" type="button" id="pay-cancel">✖ बंद <small>Close</small></button></div>
     <p class="msg" id="pay-msg" role="status"></p>
   </form>
@@ -820,6 +821,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=32"></script>
+<script type="module" src="app.js?v=33"></script>
 </body>
 </html>
