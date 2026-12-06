@@ -382,12 +382,27 @@ async function staffReceipt(req: Request, orderId: string) {
   return Response.json({ ok: true, filename, receipt_no: d.receiptNo, pdf: b64 }, { headers: CORS });
 }
 
+// Signed-in admin / MD downloads the bill PDF of an order (to share on WhatsApp from the app).
+async function staffBill(req: Request, orderId: string) {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const { data: u } = token ? await db.auth.getUser(token) : { data: null as any };
+  if (!u?.user) return Response.json({ ok: false, error: "login required" }, { status: 401, headers: CORS });
+  const { data: role } = await db.from("admin_users").select("role").eq("user_id", u.user.id).maybeSingle();
+  if (!role || !["admin", "staff"].includes(role.role)) return Response.json({ ok: false, error: "not allowed" }, { status: 403, headers: CORS });
+  const b = await orderBundle(orderId);
+  if (!b) return Response.json({ ok: false, error: "order not found" }, { status: 404, headers: CORS });
+  if (!b.invoice) return Response.json({ ok: false, error: "bill not made yet" }, { status: 409, headers: CORS });
+  const { d, b64, filename } = await billPdf(b, await settings());
+  return Response.json({ ok: true, filename, bill_no: d.receiptNo, pdf: b64 }, { headers: CORS });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return new Response("POST only", { status: 405 });
   let body: Record<string, unknown> = {};
   try { body = await req.json(); } catch { /* empty body */ }
   if (typeof body.receipt_for === "string") return staffReceipt(req, body.receipt_for);
+  if (typeof body.bill_for === "string") return staffBill(req, body.bill_for);
   if (body.preview === "sample") {
     const { buildReceipt: br } = await import("./receipt.js");
     const pdf = await br(pdfLib, { receiptNo: "RFM-SAMPLE-R", receiptDate: IST(), shopAddress: "Vishwakarma Nagar, Bataubeer, Shahpur Badlapur, Jaunpur, Uttar Pradesh - 222125", shopPhone: "94517 13626", shopEmail: "rudrafurnituremartsupport@gmail.com", gstin: "",

@@ -569,7 +569,7 @@ async function loadAttendance() {
   box.innerHTML = active.map((w) => {
     const a = map[w.id] || {};
     const b = (s, label) => `<button type="button" data-w="${w.id}" data-s="${s}" class="${a.status === s ? 'is-on' : ''}">${label}</button>`;
-    return attFold('att', w, a, ws, `${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़`, `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
+    return attFold('att', w, a, ws, esc(w.work_type), `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
       ${inoutHtml(w.id, a, ws)}
       <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label>`);
   }).join('');
@@ -717,7 +717,8 @@ async function loadWages() {
   else box.innerHTML = list.map((w) => {
     const due = Number(w.due); const cls = due > 0 ? 'pos' : due === 0 ? 'zero' : 'neg';
     const dueText = due > 0 ? `देना बाक़ी ${rupee(due)}<small>To pay</small>` : due === 0 ? 'हिसाब पूरा ✓<small>Settled</small>' : `ज़्यादा दिया ${rupee(-due)}<small>Overpaid</small>`;
-    return `<div class="item wage-item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div><div class="due ${cls}">${dueText}</div></div>
+    return `<div class="item wage-item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)}</div></div></div>
+      <div class="wage-head"><div class="due ${cls}">${dueText}</div><div class="wage-base">रोज़ की मज़दूरी<small>Daily wage</small><b>${rupee(w.daily_wage)}</b></div></div>
       <div class="wage-grid"><div>✅ पूरे दिन<small>Full days</small><b>${w.full_days}</b></div><div>🌗 आधे दिन<small>Half days</small><b>${w.half_days}</b></div><div>🏖️ छुट्टी · ⏱ OT<small>Leave · overtime</small><b>${w.leave_days} · ${Number(w.ot_hours)}घं</b></div><div>💰 कमाई<small>Earned</small><b>${rupee(w.earned)}</b></div><div>⏩ एडवांस<small>Advance</small><b>${rupee(w.advance)}</b></div><div>💵 मज़दूरी दी<small>Paid</small><b>${rupee(w.wage_paid)}</b></div></div>
       <div class="row-btns" style="margin-top:10px"><button type="button" class="btn btn-main btn-small" data-pay="${w.id}" data-name="${esc(w.name)}" data-due="${Math.max(0, due)}">💵 पैसे दें <small>Pay</small></button>${Number(w.wage_paid) + Number(w.advance) + Number(w.bonus || 0) > 0 ? `<button type="button" class="btn btn-soft btn-small btn-reduce" data-reduce="${w.id}" data-name="${esc(w.name)}">➖ घटाएँ <small>Reduce</small></button>` : ''}</div></div>`;
   }).join('');
@@ -1229,7 +1230,7 @@ async function loadBills() {
         ${!made ? `<button type="button" class="btn btn-soft" data-edit-ord="${o.order_id}">✏️ बदलें<small>Edit details / items</small></button>` : ''}
         ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(o, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>WhatsApp reminder</small></a><button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पैसे दर्ज करें<small>Record payment</small></button>${Number(o.paid) > 0 ? `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ (बाक़ी सहित)<small>Bill with balance due</small>'}</button>` : ''}`
           : `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर से भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill</small>'}</button>`}
-        ${made ? `<a class="btn btn-soft" href="${billWaLink(o, o.invoice_number, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल<small>Share bill on WhatsApp</small></a>` : ''}
+        ${made ? `<button type="button" class="btn btn-main" data-pdf="${o.order_id}" data-inv="${esc(o.invoice_number)}" data-name="${esc(o.customer_name)}">📄 बिल PDF भेजें<small>Share PDF</small></button><a class="btn btn-soft" href="${billWaLink(o, o.invoice_number, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल<small>Share bill on WhatsApp</small></a>` : ''}
       </div></div>`;
   }).join('');
   box.querySelectorAll('[data-bill]').forEach((b) => b.addEventListener('click', async () => {
@@ -1241,6 +1242,7 @@ async function loadBills() {
     toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`); loadBills();
   }));
   box.querySelectorAll('[data-edit-ord]').forEach((b) => b.addEventListener('click', () => editOrder(b.dataset.editOrd)));
+  box.querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', () => shareBillPdf(b.dataset.pdf, b.dataset.name, b.dataset.inv, b)));
   box.querySelectorAll('[data-gorecv]').forEach((b) => b.addEventListener('click', () => { showTab('recv'); setTimeout(() => { const sel = $('#recv-order'); if ([...sel.options].some((x) => x.value === b.dataset.gorecv)) { sel.value = b.dataset.gorecv; sel.dispatchEvent(new Event('change')); } }, 700); }));
 }
 document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.addEventListener('click', () => { billSeg = b.dataset.b; loadBills(); }));
@@ -1352,7 +1354,129 @@ function ordCalc() {
   $('#ord-disc').hidden = !(disc > 0); $('#ord-disc').textContent = disc > 0 ? `${rupee(ordSubtotal())} − छूट ${rupee(disc)}` : '';
   $('#ord-paid-sum').textContent = rupee(ordPaidBefore + paid);
   $('#ord-pending').textContent = rupee(Math.max(0, tot - ordPaidBefore - paid));
+  ordPeek();
 }
+// ----- order stage as tick buttons -----
+const STAGE_HI = { delivered: '🏠 सामान दे दिया', confirmed: '🤝 पक्का — बनना है', manufacturing: '🔨 बन रहा है', ready_for_delivery: '📦 तैयार है' };
+function setOrdStage(v) {
+  const f = $('#ord-form'); if (!STAGE_HI[v]) v = 'delivered'; f.status.value = v;
+  $('#ord-stage').querySelectorAll('[data-st]').forEach((b) => { const on = b.dataset.st === v; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
+  ordPeek();
+}
+// ----- one-line summary shown on each folded section -----
+function ordPeek() {
+  const f = $('#ord-form'); if (!f || !$('#peek-cust')) return;
+  const ph = f.phone.value.replace(/\D/g, '').slice(-10);
+  $('#peek-cust').textContent = [f.name.value.trim(), ph].filter(Boolean).join(' · ') || 'नाम, मोबाइल लिखें';
+  const its = ordItems().filter((i) => i.name || i.rate);
+  $('#peek-items').textContent = its.length ? `${its.length} सामान · ${rupee(ordSubtotal())}` : 'सामान जोड़ें';
+  const d = ordDiscount(); $('#peek-off').textContent = d > 0 ? `− ${rupee(d)}` : 'ज़रूरी नहीं';
+  const paid = ordPaidNow(); $('#peek-pay').textContent = paid > 0 ? `अभी ${rupee(paid)} · ${MODE[ordMode] || ordMode}` : (ordPaidBefore > 0 ? `पहले ${rupee(ordPaidBefore)}` : 'कुछ नहीं मिला');
+  $('#peek-stage').textContent = STAGE_HI[f.status.value] || '';
+}
+function ordFoldAll(open) { document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = open; }); }
+// open the folded section that holds a field, then focus it
+function openFocus(el) { el?.closest('details')?.setAttribute('open', ''); el?.focus(); }
+
+// ----- bill PDF: share from the phone (WhatsApp etc.), or download where file sharing is not possible -----
+async function billPdfFile(orderId) {
+  const { data, error } = await supabase.functions.invoke('send-alert', { body: { bill_for: orderId } });
+  if (error || !data?.ok) throw new Error(data?.error || error?.message || 'PDF नहीं बना');
+  const bin = atob(data.pdf); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new File([u8], data.filename, { type: 'application/pdf' });
+}
+function downloadFile(file) {
+  const url = URL.createObjectURL(file); const a = document.createElement('a'); a.href = url; a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function shareBillPdf(orderId, name, inv, btn) {
+  const old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '⏳ PDF बन रहा है…<small>Making PDF</small>';
+  try {
+    const file = await billPdfFile(orderId);
+    const text = `नमस्ते ${name || ''} जी 🙏 रुद्र फ़र्नीचर मार्ट से आपका बिल ${inv || ''}। धन्यवाद!`;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: file.name, text });
+    else { downloadFile(file); toast('📄 PDF डाउनलोड हो गया — WhatsApp में लगाकर भेजें'); }
+  } catch (e) { if (e?.name !== 'AbortError') toast('PDF नहीं बना: ' + (e?.message || e)); }
+  finally { btn.disabled = false; btn.innerHTML = old; }
+}
+
+// ----- after saving: 1 verify payment → 2 make bill → 3 share; each section folds -----
+async function renderOrdQuick(orderId, first) {
+  const box = $('#ord-done');
+  const [{ data: o }, { data: bill }, { data: pend }] = await Promise.all([
+    supabase.rpc('staff_order_detail', { p_order: orderId }),
+    supabase.from('bill_requests').select('invoice_number').eq('order_id', orderId).eq('request_status', 'approved').order('approved_at', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('customer_payment_submissions').select('id,amount,mode,transaction_reference,submitted_at').eq('order_id', orderId).eq('status', 'pending').order('submitted_at'),
+  ]);
+  box.hidden = false;
+  if (!o) { box.innerHTML = '<div class="empty">ऑर्डर नहीं मिला</div>'; return; }
+  const total = Number(o.total), paid = Number(o.paid), bal = Math.max(0, total - paid), inv = bill?.invoice_number || '', pending = pend || [];
+  const order = { ...o, customer_name: o.name }; const upi = await upiId();
+  const offTxt = offerLines(o.offers).map(([k, v]) => `${esc(k)} −${rupee(v)}`).join(' · ');
+  const paidUp = bal <= 0.009 && !pending.length, canBill = paid > 0 && !pending.length;
+  const step = inv ? 3 : (!paidUp ? 1 : 2);
+  msg('#ord-msg', `✅ सेव हो गया — ऑर्डर #${o.order_number}`, true);
+  box.innerHTML = `<div class="card oq-head"><p class="ord-total"><b>#${esc(o.order_number)}</b> · ${esc(o.name)}</p>
+      <p class="hint">कुल ${rupee(total)}${offTxt ? ` (${offTxt})` : ''} · मिला ${rupee(paid)} · <b>बाक़ी ${rupee(bal)}</b></p></div>
+    <details class="card oq-step ${paidUp ? 'done' : ''}" ${step === 1 ? 'open' : ''}>
+      <summary><h2><span class="ob-n">1</span> 💵 पैसे वेरिफ़ाई करें <small class="en">Verify payment</small></h2><span class="ob-peek">${paidUp ? '✅ पूरा मिला' : `बाक़ी ${rupee(bal)}`}</span></summary>
+      ${pending.map((p) => `<div class="oq-pend"><span>⏳ ${rupee(p.amount)} · ${MODE[p.mode] || esc(p.mode)}${p.transaction_reference ? ' · ' + esc(p.transaction_reference) : ''}<small>दर्ज हुआ, जाँचना बाक़ी — पैसे आए हों तो ✅ दबाएँ</small></span>
+          <div class="row-btns"><button type="button" class="btn btn-main small" data-vok="${p.id}">✅ आ गए<small>Received</small></button><button type="button" class="btn btn-soft small" data-vno="${p.id}">❌ नहीं<small>Not received</small></button></div></div>`).join('')}
+      ${bal > 0.009 ? `<div class="oq-pay"><label>अभी कितने मिले? <small>Amount received now ₹</small><input id="oq-amt" class="amount" type="number" inputmode="numeric" min="1" step="1" value="${Math.round(bal)}"></label>
+          <div class="toggle" id="oq-mode" role="group"><button type="button" data-m="cash" class="is-on">💵 नकद<small>Cash</small></button><button type="button" data-m="upi">📱 UPI</button><button type="button" data-m="bank">🏦 बैंक<small>Bank</small></button></div>
+          <label id="oq-ref-row" hidden>UTR / रेफ़रेंस <small>optional</small><input id="oq-ref" maxlength="40" autocomplete="off"></label>
+          <button type="button" class="btn btn-main btn-big" id="oq-pay">✅ पैसे मिल गए — पक्का करें<small>Record &amp; verify payment</small></button>
+          <a class="btn btn-soft" href="${reminderLink(order, upi)}" target="_blank" rel="noopener">💬 बाक़ी की याद दिलाएँ<small>WhatsApp reminder</small></a></div>` : (pending.length ? '' : '<p class="hint">✅ सारा पैसा मिल गया और पक्का है। <span class="en">Fully paid and verified.</span></p>')}
+    </details>
+    <details class="card oq-step ${inv ? 'done' : ''}" ${step === 2 ? 'open' : ''}>
+      <summary><h2><span class="ob-n">2</span> 🧾 बिल बनाएँ <small class="en">Generate bill</small></h2><span class="ob-peek">${inv ? '✅ ' + esc(inv) : canBill ? 'तैयार' : 'पहले पैसे'}</span></summary>
+      ${inv ? `<p class="hint">🧾 बिल <b>${esc(inv)}</b> बन गया${o.email ? ` — ईमेल ${esc(o.email)} पर भेजा गया` : ''}। <span class="en">Bill made${o.email ? ' and emailed' : ''}.</span></p>`
+        : canBill ? `<button type="button" class="btn btn-main btn-big" id="oq-bill">🧾 बिल बनाएँ${bal > 0.009 ? ' (बाक़ी दिखेगा)' : ''}<small>Make bill${o.email ? ' — also emailed to customer' : ''}</small></button>`
+        : `<p class="hint">${pending.length ? '⏳ पहले ऊपर दर्ज भुगतान वेरिफ़ाई करें।' : '💵 बिल से पहले कम से कम कुछ पैसे दर्ज करें।'} <span class="en">${pending.length ? 'Verify the pending payment first.' : 'Record a payment first.'}</span></p>`}
+    </details>
+    <details class="card oq-step" ${step === 3 ? 'open' : ''}>
+      <summary><h2><span class="ob-n">3</span> 📤 बिल भेजें <small class="en">Share bill</small></h2><span class="ob-peek">${inv ? 'PDF · WhatsApp' : 'बिल बनने के बाद'}</span></summary>
+      ${inv ? `<div class="row-btns oq-share"><button type="button" class="btn btn-main btn-big" id="oq-pdf">📄 बिल PDF भेजें<small>Share PDF (WhatsApp etc.)</small></button>
+          <a class="btn btn-soft" href="${billWaLink(order, inv, bal)}" target="_blank" rel="noopener">💬 WhatsApp मैसेज<small>Message with bill no.</small></a>
+          <button type="button" class="btn btn-soft" id="oq-dl">⬇️ PDF डाउनलोड<small>Download</small></button></div>`
+        : '<p class="hint">पहले बिल बनाएँ। <span class="en">Make the bill first.</span></p>'}
+    </details>
+    <div class="row-btns"><button type="button" class="btn btn-soft" id="ord-new">➕ एक और ऑर्डर<small>Another</small></button><button type="button" class="btn btn-soft" id="oq-edit">✏️ ऑर्डर बदलें<small>Edit order</small></button></div>`;
+  const again = () => renderOrdQuick(orderId);
+  $('#ord-new').addEventListener('click', () => { openOrderForm(); window.scrollTo({ top: 0 }); });
+  $('#oq-edit').addEventListener('click', () => editOrder(orderId));
+  let qMode = 'cash';
+  box.querySelectorAll('#oq-mode [data-m]').forEach((b) => b.addEventListener('click', () => { qMode = b.dataset.m; box.querySelectorAll('#oq-mode [data-m]').forEach((x) => x.classList.toggle('is-on', x === b)); $('#oq-ref-row').hidden = qMode === 'cash'; }));
+  $('#oq-pay')?.addEventListener('click', async (ev) => {
+    const amt = Number($('#oq-amt').value); if (!(amt > 0)) { toast('रक़म लिखें / Enter amount'); return; }
+    if (amt > bal + 0.01) { toast(`बाक़ी सिर्फ़ ${rupee(bal)} है`); return; }
+    if (!confirm(`${rupee(amt)} ${MODE[qMode]} में मिले — पक्का करें?\nRecord & verify ${rupee(amt)}?`)) return;
+    const b = ev.target.closest('button'); b.disabled = true;
+    const { data: r, error } = await supabase.rpc('record_payment', { p_order_id: orderId, p_amount: amt, p_mode: qMode, p_ref: $('#oq-ref')?.value.trim() || null });
+    if (error || !r?.ok) { b.disabled = false; toast(error ? friendly(error) : r.message); return; }
+    toast(`✅ ${rupee(amt)} पक्का — रसीद ईमेल हो रही है`); again();
+  });
+  box.querySelectorAll('[data-vok],[data-vno]').forEach((b) => b.addEventListener('click', async () => {
+    const ok = !!b.dataset.vok; if (!ok && !confirm('यह भुगतान नहीं आया — रद्द करें?\nReject this payment?')) return;
+    b.disabled = true;
+    const { data: r, error } = await supabase.rpc('verify_payment', { p_id: b.dataset.vok || b.dataset.vno, p_ok: ok, p_note: ok ? 'Verified in order page' : 'Not received' });
+    if (error || !r?.ok) { b.disabled = false; toast(error ? friendly(error) : r.message); return; }
+    toast(ok ? '✅ भुगतान पक्का' : '❌ रद्द किया'); again();
+  }));
+  $('#oq-bill')?.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button'); b.disabled = true;
+    const { data: r, error } = await supabase.rpc('generate_bill', { p_order: orderId });
+    if (error || !r?.ok) { b.disabled = false; toast(error ? friendly(error) : r.message); return; }
+    toast(`🧾 बिल ${r.invoice_number} बन गया`); again();
+  });
+  $('#oq-pdf')?.addEventListener('click', (ev) => shareBillPdf(orderId, o.name, inv, ev.target.closest('button')));
+  $('#oq-dl')?.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button'); b.disabled = true;
+    try { downloadFile(await billPdfFile(orderId)); } catch (e) { toast('PDF नहीं बना: ' + (e?.message || e)); } finally { b.disabled = false; }
+  });
+  if (first) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function setOrdPay(v) {
   ordPay = v; $('#ord-pay').querySelectorAll('[data-pay]').forEach((x) => x.classList.toggle('is-on', x.dataset.pay === v));
   $('#ord-paid-row').hidden = v !== 'part'; $('#ord-mode-row').hidden = v === 'none';
@@ -1370,7 +1494,8 @@ async function openOrderForm() {
   $('#ord-off-new').hidden = false; $('#ord-offers').hidden = false; $('#ord-rw-row').hidden = true;
   $('#ord-status-row').hidden = false; $('#ord-paid-before').textContent = ''; $('#ord-add').disabled = false;
   $('#ord-title').innerHTML = '➕ नया बिल / ऑर्डर <small class="en">New bill / order</small>';
-  if (!editId) { ordItemRow(); f.status.value = 'delivered'; return; }
+  ordFoldAll(true); $('#ord-offers').open = false; setOrdStage('delivered');
+  if (!editId) { ordItemRow(); return; }
   const { data: o, error } = await supabase.rpc('staff_order_detail', { p_order: editId });
   if (error || !o) { msg('#ord-msg', error ? friendly(error) : 'ऑर्डर नहीं मिला'); ordItemRow(); return; }
   f.id.value = o.id; f.name.value = o.name || ''; f.phone.value = String(o.phone || '').slice(-10); f.email.value = o.email || ''; f.address.value = o.address || '';
@@ -1386,6 +1511,8 @@ async function openOrderForm() {
 function editOrder(id) { sessionStorage.setItem('rfm-edit-order', id); showTab('order'); }
 $('#ord-add').addEventListener('click', () => { const r = ordItemRow(); r.querySelector('.nm').focus(); });
 $('#ord-form').paid.addEventListener('input', ordCalc);
+$('#ord-stage').querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => setOrdStage(b.dataset.st)));
+['name', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordPeek));
 ['coupon', 'referral', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordOfferRefresh));
 $('#ord-form').usereward.addEventListener('change', ordOfferRefresh);
 $('#ord-pay').querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => setOrdPay(b.dataset.pay)));
@@ -1394,16 +1521,16 @@ $('#ord-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target; const items = ordItems().filter((i) => i.name || i.rate);
   const cust = { name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), address: f.address.value.trim() };
-  if (!cust.name) { msg('#ord-msg', 'ग्राहक का नाम लिखें। / Enter the name.'); f.name.focus(); return; }
-  if (!/^[6-9]\d{9}$/.test(cust.phone.replace(/\D/g, '').slice(-10))) { msg('#ord-msg', 'सही 10 अंकों का मोबाइल लिखें। / Enter a valid mobile.'); f.phone.focus(); return; }
-  if (!items.length || items.some((i) => !i.name || !(i.qty > 0))) { msg('#ord-msg', 'हर सामान का नाम और नग लिखें। / Fill every item.'); return; }
-  if (items.some((i) => !(i.rate > 0))) { msg('#ord-msg', 'हर सामान का दाम लिखें। / Enter the price of every item.'); return; }
+  if (!cust.name) { msg('#ord-msg', 'ग्राहक का नाम लिखें। / Enter the name.'); openFocus(f.name); return; }
+  if (!/^[6-9]\d{9}$/.test(cust.phone.replace(/\D/g, '').slice(-10))) { msg('#ord-msg', 'सही 10 अंकों का मोबाइल लिखें। / Enter a valid mobile.'); openFocus(f.phone); return; }
+  if (!items.length || items.some((i) => !i.name || !(i.qty > 0))) { $('#ob-items').open = true; msg('#ord-msg', 'हर सामान का नाम और नग लिखें। / Fill every item.'); return; }
+  if (items.some((i) => !(i.rate > 0))) { $('#ob-items').open = true; msg('#ord-msg', 'हर सामान का दाम लिखें। / Enter the price of every item.'); return; }
   if (offTimer) { clearTimeout(offTimer); await ordOfferFetch(); }
   const offers = ordOffersToSend(); const disc = ordDiscount();
   const typed = (f.coupon.value.trim() && !offers?.coupon) || (f.referral.value.trim() && !offers?.referral);
   if (typed && !ordOfferOld && !confirm('⚠️ लिखा हुआ कूपन/रेफ़रल कोड नहीं चला — बिना उस छूट के सेव करें?\nThe code you typed did not work. Save without it?')) return;
   const total = Math.max(0, items.reduce((t, i) => t + i.qty * i.rate, 0) - disc), paid = ordPaidNow();
-  if (ordPay === 'part' && !(paid > 0)) { msg('#ord-msg', 'कितने रुपये मिले, वह लिखें। / Enter the amount received.'); f.paid.focus(); return; }
+  if (ordPay === 'part' && !(paid > 0)) { msg('#ord-msg', 'कितने रुपये मिले, वह लिखें। / Enter the amount received.'); openFocus(f.paid); return; }
   if (paid > total - ordPaidBefore + 0.01) { msg('#ord-msg', `मिले पैसे बाक़ी से ज़्यादा हैं — बाक़ी ${rupee(total - ordPaidBefore)} / More than the balance`); return; }
   if (!confirm(`${disc > 0 ? `सामान ${rupee(total + disc)} − छूट ${rupee(disc)}\n` : ''}कुल ${rupee(total)} · अभी मिले ${rupee(paid)} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
   const btn = $('#ord-save'); btn.disabled = true;
@@ -1419,22 +1546,8 @@ $('#ord-form').addEventListener('submit', async (e) => {
   btn.disabled = false;
   if (!res.error && res.data?.ok) btn.hidden = true;
   if (res.error || !res.data?.ok) { msg('#ord-msg', res.error ? friendly(res.error) : res.data.message); return; }
-  const { data: o } = await supabase.rpc('staff_order_detail', { p_order: orderId });
-  const bal = Math.max(0, Number(o.total) - Number(o.paid)); const upi = await upiId();
-  msg('#ord-msg', `✅ सेव हो गया — ऑर्डर #${o.order_number} · ${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`, true);
-  $('#ord-done').hidden = false;
-  const offTxt = offerLines(o.offers).map(([k, v]) => `${esc(k)} −${rupee(v)}`).join(' · ');
-  $('#ord-done').innerHTML = `<div class="card">${offTxt ? `<p class="hint">🎟️ छूट: ${offTxt}</p>` : ''}<p class="ord-total">कुल ${rupee(o.total)} · मिला ${rupee(o.paid)} · <b>बाक़ी ${rupee(bal)}</b></p><div class="row-btns">
-      ${bal <= 0.009 ? `<button type="button" class="btn btn-main" id="ord-bill">🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill (customer + company)</small></button>` : `<a class="btn btn-main" href="${reminderLink({ ...o, customer_name: o.name }, upi)}" target="_blank" rel="noopener">💬 बाक़ी पैसे की याद दिलाएँ<small>WhatsApp reminder</small></a>`}
-      <button type="button" class="btn btn-soft" id="ord-new">➕ एक और बिल<small>Another</small></button></div></div>`;
-  $('#ord-new').addEventListener('click', () => { openOrderForm(); window.scrollTo({ top: 0 }); });
-  $('#ord-bill')?.addEventListener('click', async (ev) => {
-    ev.target.closest('button').disabled = true;
-    const { data: r, error: er } = await supabase.rpc('generate_bill', { p_order: orderId });
-    if (er || !r?.ok) { toast(er ? friendly(er) : r.message); ev.target.closest('button').disabled = false; return; }
-    toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`); ev.target.closest('button').outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓</span>`;
-  });
-  $('#ord-done').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  ordFoldAll(false);
+  await renderOrdQuick(orderId, true);
   supabase.rpc('inv_order_needs', { p_order: orderId }).then(({ data: nd }) => {
     if (!nd?.length) return;
     const short = nd.filter((x) => x.status !== 'ok');
@@ -1944,7 +2057,7 @@ async function showVerifiedCard(orderId, d) {
     <p class="hint">🧾 रसीद ईमेल हो रही है${o.email ? ` — ग्राहक (${esc(o.email)}) और कंपनी को` : ' — कंपनी को (ग्राहक का ईमेल नहीं है)'}। <span class="en">Receipt is being emailed.</span></p>
     <div class="row-btns" id="recv-bill-btns">
       ${inv ? `<span class="pill ok">🧾 ${esc(inv)} ✓</span>` : `<button type="button" class="btn btn-main btn-big" id="recv-genbill">🧾 बिल बनाएँ और ईमेल करें<small>${bal > 0.009 ? 'Make bill (shows balance due)' : 'Make &amp; email bill'} — customer + company</small></button>`}
-      ${inv ? `<a class="btn btn-main" href="${billWaLink(order, inv, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>` : ''}
+      ${inv ? `<button type="button" class="btn btn-main" id="recv-pdf">📄 बिल PDF भेजें<small>Share PDF</small></button><a class="btn btn-soft" href="${billWaLink(order, inv, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>` : ''}
       ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(order, shopUpi || '')}" target="_blank" rel="noopener">💬 बाक़ी की याद<small>Balance reminder</small></a>` : ''}
     </div>
     <button type="button" class="btn btn-soft" id="recv-next">➕ अगला भुगतान<small>Next payment</small></button></div>`;
@@ -1956,9 +2069,12 @@ async function showVerifiedCard(orderId, d) {
     if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : r.message); return; }
     toast(`🧾 बिल ${r.invoice_number} बना — ईमेल जा रहा है`);
     $('#recv-bill-btns').innerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓ 📧</span>
-      <a class="btn btn-main btn-big" href="${billWaLink(order, r.invoice_number, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>
+      <button type="button" class="btn btn-main btn-big" id="recv-pdf">📄 बिल PDF भेजें<small>Share PDF</small></button>
+      <a class="btn btn-soft" href="${billWaLink(order, r.invoice_number, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>
       ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(order, shopUpi || '')}" target="_blank" rel="noopener">💬 बाक़ी की याद<small>Balance reminder</small></a>` : ''}`;
+    $('#recv-pdf').addEventListener('click', (e2) => shareBillPdf(orderId, o.name, r.invoice_number, e2.target.closest('button')));
   });
+  $('#recv-pdf')?.addEventListener('click', (e2) => shareBillPdf(orderId, o.name, inv, e2.target.closest('button')));
 }
 
 // ---------- referral (admin, MD, senior carpenter): own code, share link, rewards ----------

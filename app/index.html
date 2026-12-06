@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=22">
+<link rel="stylesheet" href="app.css?v=24">
 </head>
 <body>
 <header class="bar">
@@ -135,6 +135,7 @@
   <!-- Orders -->
   <section class="panel" id="tab-orders" hidden>
     <div class="head"><h1>ऑर्डर और ग्राहक <small class="en">Orders &amp; customers</small></h1><button type="button" class="btn btn-soft small" id="orders-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
+    <button type="button" class="btn btn-main ord-new-btn" data-go="order">➕ नया ऑर्डर / बिल<small>New order → payment → bill → share</small></button>
     <div class="toggle seg" id="orders-seg" role="group" aria-label="कौन सी सूची">
       <button type="button" data-seg="pay" class="is-on">💳 पैसे जाँचें<small>Payments</small><b class="count" id="c-pay"></b></button>
       <button type="button" data-seg="enq">📝 पूछताछ<small>Enquiries</small><b class="count" id="c-enq"></b></button>
@@ -159,22 +160,22 @@
       <input type="hidden" name="id">
       <label class="ob-date">📅 तारीख़ <small>Date</small><input name="date" type="date"></label>
 
-      <div class="card ob-step">
-        <h2><span class="ob-n">1</span> 🙋 ग्राहक <small class="en">Customer</small></h2>
+      <details class="card ob-step" id="ob-cust" open>
+        <summary><h2><span class="ob-n">1</span> 🙋 ग्राहक <small class="en">Customer</small></h2><span class="ob-peek" id="peek-cust"></span></summary>
         <label>नाम <small>Name</small><input name="name" maxlength="120" autocomplete="off" placeholder="जैसे: रमेश यादव"></label>
         <label>📱 मोबाइल <small>Mobile (10 digits)</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="98XXXXXXXX"></label>
         <label>📧 ईमेल <small>Email — optional, bill goes here</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="ज़रूरी नहीं / optional"></label>
         <label>🏠 पता <small>Address — optional</small><input name="address" maxlength="300" autocomplete="off" placeholder="ज़रूरी नहीं / optional"></label>
-      </div>
+      </details>
 
-      <div class="card ob-step">
-        <h2><span class="ob-n">2</span> 🛋️ सामान <small class="en">Items</small></h2>
+      <details class="card ob-step" id="ob-items" open>
+        <summary><h2><span class="ob-n">2</span> 🛋️ सामान <small class="en">Items</small></h2><span class="ob-peek" id="peek-items"></span></summary>
         <div id="ord-items"></div>
         <button type="button" class="btn btn-soft ob-add" id="ord-add">➕ और सामान जोड़ें<small>Add another item</small></button>
-      </div>
+      </details>
 
-      <div class="card ob-step ob-offers" id="ord-offers">
-        <h2><span class="ob-n">3</span> 🎟️ छूट <small class="en">Coupon &amp; referral — optional</small></h2>
+      <details class="card ob-step ob-offers" id="ord-offers">
+        <summary><h2><span class="ob-n">3</span> 🎟️ छूट <small class="en">Coupon &amp; referral — optional</small></h2><span class="ob-peek" id="peek-off"></span></summary>
         <div id="ord-off-old" hidden></div>
         <div id="ord-off-new">
           <label>🎟️ कूपन कोड <small>Coupon code</small><input name="coupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: DIWALI10"></label>
@@ -182,10 +183,10 @@
           <label class="ob-check" id="ord-rw-row" hidden><input type="checkbox" name="usereward"><span id="ord-rw-text"></span></label>
           <div id="ord-off-msg" class="off-msg" aria-live="polite"></div>
         </div>
-      </div>
+      </details>
 
-      <div class="card ob-step">
-        <h2><span class="ob-n">4</span> 💰 पैसे <small class="en">Payment</small></h2>
+      <details class="card ob-step" id="ob-pay" open>
+        <summary><h2><span class="ob-n">4</span> 💰 पैसे <small class="en">Payment</small></h2><span class="ob-peek" id="peek-pay"></span></summary>
         <p class="hint" id="ord-paid-before"></p>
         <p class="ob-q">ग्राहक ने अभी कितना दिया? <small class="en">How much did the customer pay now?</small></p>
         <div class="ob-choice" id="ord-pay" role="group">
@@ -202,13 +203,20 @@
             <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
           </div>
         </div>
-      </div>
+      </details>
 
-      <details class="card ob-more">
-        <summary>⚙️ और जानकारी <small class="en">More — order stage, note</small></summary>
-        <label id="ord-status-row">📦 ऑर्डर कहाँ है? <small>Order stage</small>
-          <select name="status" class="recv-select"><option value="delivered">🏠 सामान दे दिया / Delivered</option><option value="confirmed">🤝 पक्का — बनना है / Confirmed</option><option value="manufacturing">🔨 बन रहा है / Making</option><option value="ready_for_delivery">📦 तैयार / Ready</option></select></label>
-        <label>📝 नोट <small>Note</small><input name="note" maxlength="300" autocomplete="off"></label>
+      <details class="card ob-step" id="ob-stage" open>
+        <summary><h2><span class="ob-n">5</span> 📦 ऑर्डर कहाँ है <small class="en">Order stage &amp; note</small></h2><span class="ob-peek" id="peek-stage"></span></summary>
+        <div id="ord-status-row">
+          <input type="hidden" name="status" value="delivered">
+          <div class="stage-ticks" id="ord-stage" role="radiogroup" aria-label="ऑर्डर कहाँ है">
+            <button type="button" role="radio" data-st="delivered"><i></i><span>🏠 सामान दे दिया<small>Delivered</small></span></button>
+            <button type="button" role="radio" data-st="confirmed"><i></i><span>🤝 पक्का — बनना है<small>Confirmed, to make</small></span></button>
+            <button type="button" role="radio" data-st="manufacturing"><i></i><span>🔨 बन रहा है<small>Making</small></span></button>
+            <button type="button" role="radio" data-st="ready_for_delivery"><i></i><span>📦 तैयार है<small>Ready</small></span></button>
+          </div>
+        </div>
+        <label>📝 नोट <small>Note — optional</small><input name="note" maxlength="300" autocomplete="off"></label>
       </details>
 
       <div class="ob-bar">
@@ -820,6 +828,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=35"></script>
+<script type="module" src="app.js?v=37"></script>
 </body>
 </html>
