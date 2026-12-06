@@ -174,19 +174,8 @@
         <button type="button" class="btn btn-soft ob-add" id="ord-add">➕ और सामान जोड़ें<small>Add another item</small></button>
       </details>
 
-      <details class="card ob-step ob-offers" id="ord-offers">
-        <summary><h2><span class="ob-n">3</span> 🎟️ छूट <small class="en">Coupon &amp; referral — optional</small></h2><span class="ob-peek" id="peek-off"></span></summary>
-        <div id="ord-off-old" hidden></div>
-        <div id="ord-off-new">
-          <label>🎟️ कूपन कोड <small>Coupon code</small><input name="coupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: DIWALI10"></label>
-          <label>🤝 रेफ़रल कोड <small>Referral code — new customer, bill ₹5,000+ → ₹500 off</small><input name="referral" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: RAMES1234"></label>
-          <label class="ob-check" id="ord-rw-row" hidden><input type="checkbox" name="usereward"><span id="ord-rw-text"></span></label>
-          <div id="ord-off-msg" class="off-msg" aria-live="polite"></div>
-        </div>
-      </details>
-
       <details class="card ob-step" id="ob-pay" open>
-        <summary><h2><span class="ob-n">4</span> 💰 पैसे <small class="en">Payment</small></h2><span class="ob-peek" id="peek-pay"></span></summary>
+        <summary><h2><span class="ob-n">3</span> 💰 पैसे <small class="en">Payment</small></h2><span class="ob-peek" id="peek-pay"></span></summary>
         <p class="hint" id="ord-paid-before"></p>
         <p class="ob-q">ग्राहक ने अभी कितना दिया? <small class="en">How much did the customer pay now?</small></p>
         <div class="ob-choice" id="ord-pay" role="group">
@@ -206,7 +195,7 @@
       </details>
 
       <details class="card ob-step" id="ob-stage" open>
-        <summary><h2><span class="ob-n">5</span> 📦 ऑर्डर कहाँ है <small class="en">Order stage &amp; note</small></h2><span class="ob-peek" id="peek-stage"></span></summary>
+        <summary><h2><span class="ob-n">4</span> 📦 ऑर्डर कहाँ है <small class="en">Order stage &amp; note</small></h2><span class="ob-peek" id="peek-stage"></span></summary>
         <div id="ord-status-row">
           <input type="hidden" name="status" value="delivered">
           <div class="stage-ticks" id="ord-stage" role="radiogroup" aria-label="ऑर्डर कहाँ है">
@@ -217,6 +206,17 @@
           </div>
         </div>
         <label>📝 नोट <small>Note — optional</small><input name="note" maxlength="300" autocomplete="off"></label>
+      </details>
+
+      <details class="card ob-step ob-offers" id="ord-offers">
+        <summary><h2><span class="ob-n">5</span> 🎟️ छूट <small class="en">Coupon &amp; referral — optional</small></h2><span class="ob-peek" id="peek-off"></span></summary>
+        <div id="ord-off-old" hidden></div>
+        <div id="ord-off-new">
+          <label>🎟️ कूपन कोड <small>Coupon code</small><input name="coupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: DIWALI10"></label>
+          <label>🤝 रेफ़रल कोड <small>Referral code — new customer, bill ₹5,000+ → ₹500 off</small><input name="referral" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: RAMES1234"></label>
+          <label class="ob-check" id="ord-rw-row" hidden><input type="checkbox" name="usereward"><span id="ord-rw-text"></span></label>
+          <div id="ord-off-msg" class="off-msg" aria-live="polite"></div>
+        </div>
       </details>
 
       <div class="ob-bar">
@@ -828,6 +828,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=37"></script>
+<script type="module" src="app.js?v=38"></script>
 </body>
 </html>

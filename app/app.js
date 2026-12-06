@@ -1373,6 +1373,14 @@ function ordPeek() {
   const d = ordDiscount(); $('#peek-off').textContent = d > 0 ? `− ${rupee(d)}` : 'ज़रूरी नहीं';
   const paid = ordPaidNow(); $('#peek-pay').textContent = paid > 0 ? `अभी ${rupee(paid)} · ${MODE[ordMode] || ordMode}` : (ordPaidBefore > 0 ? `पहले ${rupee(ordPaidBefore)}` : 'कुछ नहीं मिला');
   $('#peek-stage').textContent = STAGE_HI[f.status.value] || '';
+  ordAutoNext();
+}
+// open the next part once the one before is filled (only once, so a part the user closes stays closed)
+let ordAuto = { items: false, pay: false };
+function ordAutoNext() {
+  const f = $('#ord-form'); if (!f || f.id.value) return;
+  if (!ordAuto.items && f.name.value.trim() && /^[6-9]\d{9}$/.test(f.phone.value.replace(/\D/g, '').slice(-10))) { ordAuto.items = true; $('#ob-items').open = true; }
+  if (!ordAuto.pay && ordItems().some((i) => i.name && i.qty > 0 && i.rate > 0)) { ordAuto.pay = true; $('#ob-pay').open = true; $('#ob-stage').open = true; }
 }
 function ordFoldAll(open) { document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = open; }); }
 // open the folded section that holds a field, then focus it
@@ -1494,7 +1502,9 @@ async function openOrderForm() {
   $('#ord-off-new').hidden = false; $('#ord-offers').hidden = false; $('#ord-rw-row').hidden = true;
   $('#ord-status-row').hidden = false; $('#ord-paid-before').textContent = ''; $('#ord-add').disabled = false;
   $('#ord-title').innerHTML = '➕ नया बिल / ऑर्डर <small class="en">New bill / order</small>';
-  ordFoldAll(true); $('#ord-offers').open = false; setOrdStage('delivered');
+  // new bill: start with the customer only, the next part opens by itself; edit: everything open
+  document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = editId ? d.id !== 'ord-offers' : d.id === 'ob-cust'; });
+  ordAuto = { items: !!editId, pay: !!editId }; setOrdStage('delivered');
   if (!editId) { ordItemRow(); return; }
   const { data: o, error } = await supabase.rpc('staff_order_detail', { p_order: editId });
   if (error || !o) { msg('#ord-msg', error ? friendly(error) : 'ऑर्डर नहीं मिला'); ordItemRow(); return; }
