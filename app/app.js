@@ -569,7 +569,7 @@ async function loadAttendance() {
   box.innerHTML = active.map((w) => {
     const a = map[w.id] || {};
     const b = (s, label) => `<button type="button" data-w="${w.id}" data-s="${s}" class="${a.status === s ? 'is-on' : ''}">${label}</button>`;
-    return `<div class="item wage-item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div></div>
+    return `<div class="item att-item ${a.status ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div></div>
       <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
       ${inoutHtml(w.id, a, ws)}
       <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label></div>`;
@@ -887,7 +887,7 @@ async function loadWatt() {
   if (!list.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। कंपनी से जुड़वाएँ।<br><small>No workers yet. Ask the company to add them.</small></div>'; $('#watt-summary').innerHTML = ''; return; }
   box.innerHTML = list.map((w) => {
     const b = (s, label) => `<button type="button" data-ww="${w.id}" data-s="${s}" class="${w.status === s ? 'is-on' : ''}">${label}</button>`;
-    return `<div class="item wage-item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}</div></div></div>
+    return `<div class="item att-item ${w.status ? 'st-' + w.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')}</div></div></div>
       <div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div>${inoutHtml(w.id, w, ws)}</div>`;
   }).join('');
   const c = { present: 0, half: 0, absent: 0, paid_leave: 0 }; let left = 0;
