@@ -447,3 +447,28 @@ body.role-carp .tabs{grid-template-columns:repeat(5,1fr)}
 .ref-stats small{display:block;font-size:11px;color:var(--muted)}.ref-stats b{display:block;font-size:20px}
 .ref-stats .big{background:var(--in-bg);border-color:#86EFAC}.ref-stats .big b{color:var(--in)}
 .item b.in{color:var(--in)}.item b.out{color:var(--out)}
+/* inventory */
+.inv-seg{grid-auto-flow:row;grid-template-columns:repeat(4,1fr)}
+@media(max-width:520px){.inv-seg{grid-template-columns:repeat(2,1fr)}}
+body.role-carp .inv-seg{grid-template-columns:repeat(2,1fr)}
+.inv-actions{margin:10px 0}
+.inv-form{margin:10px 0;border:2px solid var(--gold,#C79A52)}
+.inv-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.inv-abc{border:2px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+.inv-abc legend{font-weight:800;padding:0 4px}.inv-abc .check{align-items:flex-start}.inv-abc small{display:block}
+.pill.bad{background:var(--out-bg);color:var(--out)}
+.inv-total{text-align:center}.inv-total>b{display:block;font-size:30px;color:var(--ink)}.inv-total .row-btns{justify-content:center}
+.inv-g{margin-top:16px;padding:6px 10px;border-radius:10px}.inv-gA{background:#FEE2E2}.inv-gB{background:#FEF3C7}.inv-gC{background:#DCFCE7}
+.inv-item.now{border-left:6px solid var(--out)}.inv-item.soon{border-left:6px solid #D97706}
+.inv-bar{position:relative;height:10px;border-radius:999px;background:#EFE5D3;margin:8px 0;overflow:visible}
+.inv-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#C79A52,#15803D)}
+.inv-item.now .inv-bar i{background:var(--out)}.inv-item.soon .inv-bar i{background:#D97706}
+.inv-bar em{position:absolute;top:-3px;width:2px;height:16px;background:var(--ink)}
+.inv-delta{text-align:right}.inv-delta b{display:block;font-size:17px}.inv-delta small{color:var(--muted)}
+.inv-sumrow .in,.inv-delta .in{color:var(--in)}.inv-sumrow .out,.inv-delta .out{color:var(--out)}
+.inv-sumrow{display:grid;grid-template-columns:1fr auto auto auto;gap:10px;margin:4px 0;font-weight:700}
+.inv-need.warn{border:2px solid #F59E0B;background:#FFFBEB}
+.inv-rline{display:grid;grid-template-columns:1fr 110px 40px;gap:6px;align-items:center}
+.inv-rline .rm{border:0;background:#F2E3C8;border-radius:10px;min-height:44px;cursor:pointer}
+.side-n{margin-left:auto;background:var(--out);color:#fff;border-radius:999px;padding:0 8px;font-size:13px;line-height:22px}
+.item.off{opacity:.6}

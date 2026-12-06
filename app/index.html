@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=17">
+<link rel="stylesheet" href="app.css?v=18">
 </head>
 <body>
 <header class="bar">
@@ -56,11 +56,13 @@
     <button type="button" data-go="bills" class="only-mgr"><span class="ic">🧾</span><span><b>बिल बनाएँ / भेजें</b><small>Bills</small></span></button>
     <button type="button" data-go="recv" class="only-mgr"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
     <button type="button" data-go="cash" data-dir="out" class="only-mgr"><span class="ic">⬆️</span><span><b>पैसा गया</b><small>Money out</small></span></button>
+    <button type="button" data-go="inv" class="only-mgr"><span class="ic">📦</span><span><b>स्टॉक / इन्वेंटरी</b><small>Inventory (A·B·C)</small></span><b class="side-n" id="side-inv-n" hidden></b></button>
   </div>
   <div class="side-group only-carp"><h3>वर्कशॉप <small>Workshop</small></h3>
     <button type="button" data-go="work"  class="only-carp"><span class="ic">🔨</span><span><b>बनने वाला सामान</b><small>Workshop orders</small></span></button>
     <button type="button" data-go="watt"  class="only-carp"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
     <button type="button" data-go="mytasks" class="only-carp"><span class="ic">📋</span><span><b>मेरा काम</b><small>My work</small></span></button>
+    <button type="button" data-go="inv" class="only-carp"><span class="ic">📦</span><span><b>माल लगा / स्टॉक</b><small>Material used &amp; stock</small></span></button>
     <button type="button" data-go="myearn" class="only-carp"><span class="ic">💰</span><span><b>मेरी कमाई और हाज़िरी</b><small>My earnings &amp; attendance</small></span></button>
     <button type="button" data-go="recv" class="only-carp"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
   </div>
@@ -119,6 +121,7 @@
       <button type="button" data-qa="orders" data-go="orders" data-seg="ord">🛒<b>ऑर्डर</b><small>Orders</small></button>
       <button type="button" data-qa="remind" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
       <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
+      <button type="button" data-qa="inv" data-go="inv">📦<b>स्टॉक</b><small>Inventory</small><i class="qa-badge" id="qa-inv" hidden></i></button>
       <button type="button" data-qa="daywork" data-go="daywork">🏁<b>पूरा काम</b><small>Work done</small></button>
       <button type="button" data-qa="tasks" data-go="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
       <button type="button" data-qa="wage" data-go="wage">👷<b>मज़दूरी</b><small>Wages</small></button>
@@ -539,6 +542,91 @@
     </div>
   </section>
 
+  <!-- Inventory: A/B/C groups, stock in / used, buy list with estimated cost, recipes per furniture type -->
+  <section class="panel" id="tab-inv" hidden>
+    <div class="head"><h1>📦 स्टॉक / इन्वेंटरी <small class="en">Workshop inventory</small></h1><button type="button" class="btn btn-soft small" id="inv-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
+    <div class="toggle seg inv-seg" id="inv-seg" role="group" aria-label="कौन सी सूची">
+      <button type="button" data-iseg="buy" class="only-mgr">🛒 ख़रीदना है<small>To buy</small><b class="count" id="c-ibuy" hidden></b></button>
+      <button type="button" data-iseg="stock">📦 स्टॉक<small>Stock A·B·C</small></button>
+      <button type="button" data-iseg="log">📒 आया / लगा<small>Daily log</small></button>
+      <button type="button" data-iseg="recipe" class="only-mgr">🧩 किसमें क्या लगता<small>Recipes</small></button>
+    </div>
+    <div class="row-btns inv-actions">
+      <button type="button" class="btn btn-main only-mgr" data-invmove="in">⬇️ माल आया<small>Stock in</small></button>
+      <button type="button" class="btn btn-soft" data-invmove="use">⬆️ माल लगा<small>Used today</small></button>
+      <button type="button" class="btn btn-soft only-mgr" id="inv-new-item">➕ नया सामान<small>New item</small></button>
+    </div>
+
+    <form class="card form inv-form" id="inv-move-form" hidden novalidate>
+      <h2 id="inv-move-title">⬇️ माल आया <small class="en">Stock in</small></h2>
+      <div class="toggle" id="inv-kind" role="group" aria-label="क्या हुआ">
+        <button type="button" data-kind="in" class="in only-mgr">⬇️ आया<small>In</small></button>
+        <button type="button" data-kind="use" class="out">⬆️ लगा<small>Used</small></button>
+        <button type="button" data-kind="waste" class="out">🗑️ ख़राब<small>Waste</small></button>
+        <button type="button" data-kind="adjust" class="only-mgr">⚖️ गिनती ठीक<small>Correct</small></button>
+      </div>
+      <label>सामान <small>Item</small><select name="item" class="recv-select"></select></label>
+      <p class="hint" id="inv-move-stock"></p>
+      <label><span id="inv-qty-label">कितना <small>Quantity</small></span><input name="qty" type="number" inputmode="decimal" step="any" placeholder="0"></label>
+      <label class="only-mgr" id="inv-cost-row">दाम / यूनिट ₹ <small>Price per unit (keeps the estimate up to date)</small><input name="cost" type="number" inputmode="decimal" min="0" step="any" placeholder="₹"></label>
+      <label id="inv-order-row">किस ऑर्डर में लगा? <small>For which order — optional</small><select name="order" class="recv-select"><option value="">— कोई नहीं / none —</option></select></label>
+      <label>📅 तारीख़ <small>Date</small><input name="date" type="date"></label>
+      <label>📝 नोट <small>Note — bill no., who brought it</small><input name="note" maxlength="200" autocomplete="off"></label>
+      <label class="check only-mgr" id="inv-cash-row"><input type="checkbox" name="cash"> <span>💰 हिसाब में “पैसा गया” भी लिखें <small>Also add to cash book (money out)</small></span></label>
+      <div class="toggle only-mgr" id="inv-mode" role="group" hidden><button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button><button type="button" data-mode="upi">📱 UPI</button><button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button></div>
+      <p class="ob-q" id="inv-move-total"></p>
+      <div class="row-btns two"><button type="submit" class="btn btn-main">✔ सेव करें<small>Save</small></button><button type="button" class="btn btn-soft" data-close>✖ बंद<small>Close</small></button></div>
+      <p class="msg" id="inv-move-msg" role="status"></p>
+    </form>
+
+    <form class="card form inv-form only-mgr" id="inv-item-form" hidden novalidate>
+      <h2 id="inv-item-title">➕ नया सामान <small class="en">New inventory item</small></h2>
+      <input type="hidden" name="id">
+      <label>सामान का नाम <small>Item name</small><input name="name" maxlength="120" placeholder="जैसे: प्लाई 19mm, कब्ज़ा 4 इंच, फेविकोल"></label>
+      <div class="inv-2">
+        <label>किस तरह का <small>Type</small><select name="category" class="recv-select">
+          <option value="wood">🪵 लकड़ी / Wood</option><option value="ply">🟫 प्लाई / बोर्ड / Ply</option><option value="hardware">🔩 हार्डवेयर / Hardware</option><option value="polish">🎨 पॉलिश / पेंट / Polish</option>
+          <option value="foam">🧵 फोम / कपड़ा / Foam &amp; fabric</option><option value="glass">🪟 काँच / शीशा / Glass</option><option value="accessory">✨ एक्सेसरी / Accessory</option><option value="other">📦 अन्य / Other</option></select></label>
+        <label>इकाई <small>Unit</small><input name="unit" maxlength="20" list="inv-units" placeholder="sqft / kg / L / pcs"></label>
+      </div>
+      <datalist id="inv-units"><option value="sqft"><option value="cft"><option value="ft"><option value="m"><option value="sheet"><option value="kg"><option value="L"><option value="pcs"><option value="pair"><option value="set"><option value="box"><option value="roll"></datalist>
+      <fieldset class="inv-abc"><legend>ग्रुप <small>ABC group</small></legend>
+        <label class="check"><input type="radio" name="abc" value="A"> <span><b>A</b> — ज़रूरी और जल्दी चाहिए <small>Essential &amp; urgent (alert early)</small></span></label>
+        <label class="check"><input type="radio" name="abc" value="B" checked> <span><b>B</b> — ज़रूरी, पर जल्दी नहीं <small>Essential, not urgent</small></span></label>
+        <label class="check"><input type="radio" name="abc" value="C"> <span><b>C</b> — ज़रूरी नहीं, जल्दी नहीं <small>Not essential, not urgent</small></span></label>
+        <p class="hint" id="inv-abc-hint"></p>
+      </fieldset>
+      <div class="inv-2">
+        <label>कम से कम रखें <small>Minimum stock (alert below)</small><input name="min_stock" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+        <label>एक बार में मँगाएँ <small>Usual order qty</small><input name="reorder_qty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+        <label>दाम / यूनिट ₹ <small>Price per unit</small><input name="unit_cost" type="number" inputmode="decimal" min="0" step="any" placeholder="₹"></label>
+        <label>आने में दिन <small>Days to arrive</small><input name="lead_days" type="number" inputmode="numeric" min="0" max="90" step="1" value="3"></label>
+      </div>
+      <label id="inv-opening-row">अभी कितना है? <small>Stock now (opening)</small><input name="opening" type="number" inputmode="decimal" step="any" placeholder="0"></label>
+      <label>सप्लायर <small>Supplier — name / phone</small><input name="supplier" maxlength="120" autocomplete="off"></label>
+      <label>नोट <small>Note</small><input name="note" maxlength="300" autocomplete="off"></label>
+      <label class="check" id="inv-active-row" hidden><input type="checkbox" name="active" checked> <span>चालू है <small>Active — untick to hide</small></span></label>
+      <div class="row-btns two"><button type="submit" class="btn btn-main">✔ सेव करें<small>Save</small></button><button type="button" class="btn btn-soft" data-close>✖ बंद<small>Close</small></button></div>
+      <p class="msg" id="inv-item-msg" role="status"></p>
+    </form>
+
+    <form class="card form inv-form only-mgr" id="inv-recipe-form" hidden novalidate>
+      <h2 id="inv-recipe-title">🧩 फ़र्नीचर में क्या लगता है <small class="en">Materials per furniture type</small></h2>
+      <input type="hidden" name="id">
+      <p class="hint">ऑर्डर में यह शब्द आते ही इतना माल उस ऑर्डर के लिए रख लिया जाता है, और कम हो तो ख़रीदने की याद आती है। <span class="en">When an order item contains a keyword, this much material is reserved per piece; you get a buy alert if stock is short.</span></p>
+      <label>नाम <small>Name</small><input name="name" maxlength="120" placeholder="जैसे: डबल बेड 6x6"></label>
+      <label>पहचान शब्द <small>Keywords in the order item, comma separated</small><input name="keywords" maxlength="300" placeholder="पलंग, बेड, bed"></label>
+      <div id="inv-rlines"></div>
+      <button type="button" class="btn btn-soft" id="inv-rline-add">➕ और माल जोड़ें<small>Add material</small></button>
+      <label>नोट <small>Note</small><input name="note" maxlength="300"></label>
+      <div class="row-btns two"><button type="submit" class="btn btn-main">✔ सेव करें<small>Save</small></button><button type="button" class="btn btn-soft" data-close>✖ बंद<small>Close</small></button></div>
+      <button type="button" class="btn btn-soft small" id="inv-recipe-del" hidden>🗑️ हटाएँ<small>Delete</small></button>
+      <p class="msg" id="inv-recipe-msg" role="status"></p>
+    </form>
+
+    <div id="inv-body"><div class="empty">⏳</div></div>
+  </section>
+
   <!-- Referral (admin, MD, senior carpenter): own code, share, rewards -->
   <section class="panel" id="tab-refer" hidden>
     <div class="head"><h1>🤝 रेफ़र करें, इनाम पाएँ <small class="en">Refer &amp; earn</small></h1><button type="button" class="btn btn-soft small" id="ref-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
@@ -559,6 +647,7 @@
       <button type="button" data-go="kpi" class="only-mgr">🏆<b>कारीगर KPI</b><small>Workers KPI</small></button>
       <button type="button" data-go="report" class="only-mgr">📅<b>रोज़ का काम</b><small>Work report</small></button>
       <button type="button" data-go="myearn" class="only-carp">💰<b>मेरी कमाई</b><small>My earnings</small></button>
+      <button type="button" data-go="inv">📦<b>स्टॉक / इन्वेंटरी</b><small>Inventory</small></button>
       <button type="button" data-go="refer">🤝<b>रेफ़रल</b><small>Refer &amp; earn</small></button>
       <button type="button" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
       <button type="button" data-go="export" class="only-mgr">📤<b>डाउनलोड / Google Sheet</b><small>Export all data</small></button>
@@ -731,6 +820,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=28"></script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>

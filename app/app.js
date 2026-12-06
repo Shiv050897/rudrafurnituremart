@@ -101,9 +101,9 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
-const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'more'];
+const loaders = { inv: loadInv, refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['inv', 'refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'inv', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
@@ -152,6 +152,11 @@ async function loadHome() {
   if (enq.count) items.push(['📝', `${enq.count} नई पूछताछ — कॉल करें`, `${enq.count} new enquiries, call them`, 'orders', 'warn', 'enq']);
   if (ready) items.push(['🚚', `${ready} ऑर्डर डिलीवरी को तैयार`, `${ready} ready for delivery`, 'orders', 'warn', 'ord']);
   items.push(['🛒', `${open} ऑर्डर चल रहे हैं`, `${open} orders in progress`, 'orders', 'info', 'ord']);
+  if (myRole !== 'senior_carpenter') {
+    const { data: iv } = await supabase.rpc('inv_overview');
+    if (iv) { inv = iv; invBadges(); const b = invBuyItems(); const urgent = b.filter((i) => i.status === 'now').length;
+      if (b.length) items.splice(1, 0, ['📦', `${b.length} सामान मँगाना है${urgent ? ` (${urgent} अभी)` : ''} · ~${rupee(iv.buy_total)}`, `${b.length} items to buy · est. ${rupee(iv.buy_total)}`, 'inv', urgent ? 'warn' : 'info']); }
+  }
   if (myRole !== 'senior_carpenter') {
     const [{ count: logged }, { data: outc }, { count: tdone }] = await Promise.all([
       supabase.from('daily_work_log').select('id', { count: 'exact', head: true }).eq('work_date', day),
@@ -1370,6 +1375,14 @@ $('#ord-form').addEventListener('submit', async (e) => {
     toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`); ev.target.closest('button').outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓</span>`;
   });
   $('#ord-done').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  supabase.rpc('inv_order_needs', { p_order: orderId }).then(({ data: nd }) => {
+    if (!nd?.length) return;
+    const short = nd.filter((x) => x.status !== 'ok');
+    $('#ord-done').insertAdjacentHTML('beforeend', `<div class="card inv-need ${short.length ? 'warn' : ''}"><h2 class="sub">📦 इस ऑर्डर में लगेगा <small class="en">Material for this order</small></h2>
+      ${nd.map((x) => `<p class="inv-sumrow"><span>${esc(x.item)} <small>(${x.abc})</small></span><span>${qn(x.need)} ${esc(x.unit)}</span>${x.status === 'ok' ? '<span class="in">✓</span>' : `<span class="out">मँगाएँ ${qn(x.suggest)}${x.est_cost ? ` ~${rupee(x.est_cost)}` : ''}</span>`}</p>`).join('')}
+      ${short.length ? '<p class="hint">🔔 मैनेजर को ख़रीदने की याद भेज दी गई है। <span class="en">Buy reminder sent.</span></p><button type="button" class="btn btn-soft small" data-go-inv>🛒 ख़रीद सूची<small>Buy list</small></button>' : ''}</div>`);
+    $('#ord-done [data-go-inv]')?.addEventListener('click', () => { invSeg = 'buy'; showTab('inv'); });
+  });
 });
 
 // ---------- customer contacts (admin + MD): the promotional database ----------
@@ -1922,3 +1935,216 @@ async function loadRefer() {
   $('#ref-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('📋 लिंक कॉपी हो गया'); } catch { prompt('लिंक कॉपी करें / Copy link', link); } });
 }
 $('#ref-refresh').addEventListener('click', loadRefer);
+
+// ---------- inventory: A/B/C stock, stock in / used, buy list, recipes ----------
+// A = essential + urgent · B = essential, not urgent · C = not essential, not urgent
+const INV_CAT = { wood: '🪵', ply: '🟫', hardware: '🔩', polish: '🎨', foam: '🧵', glass: '🪟', accessory: '✨', other: '📦' };
+const INV_ABC = { A: ['🔴 A — ज़रूरी और जल्दी', 'Essential & urgent'], B: ['🟠 B — ज़रूरी, जल्दी नहीं', 'Essential, not urgent'], C: ['🟢 C — ज़रूरी नहीं, जल्दी नहीं', 'Not essential, not urgent'] };
+const INV_KIND = { in: ['⬇️ आया', 'In'], use: ['⬆️ लगा', 'Used'], waste: ['🗑️ ख़राब', 'Waste'], adjust: ['⚖️ गिनती ठीक', 'Correction'] };
+const qn = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return v.toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
+let inv = null, invSeg = null, invKind = 'in', invMode = 'cash', invLogFrom = '', invLogTo = '', invLogItem = '', invRecipes = [];
+const canInv = () => myRole !== 'senior_carpenter';
+async function loadInv() {
+  if (!invSeg) invSeg = canInv() ? 'buy' : 'stock';
+  const { data, error } = await supabase.rpc('inv_overview');
+  if (error) { $('#inv-body').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  inv = data; invBadges(); invFillSelects(); renderInv();
+}
+function invBuyItems() { return (inv?.items || []).filter((i) => i.status !== 'ok'); }
+function invBadges() {
+  const n = invBuyItems().length;
+  [['#c-ibuy'], ['#side-inv-n'], ['#qa-inv']].forEach(([s]) => { const e = $(s); if (e) { e.textContent = n || ''; e.hidden = !n; } });
+}
+function invStatusPill(i) {
+  return i.status === 'now' ? '<span class="pill bad">🚨 अभी मँगाएँ<small>Buy now</small></span>' : i.status === 'soon' ? '<span class="pill warn">⏳ जल्दी मँगाएँ<small>Buy soon</small></span>' : '<span class="pill ok">✓ ठीक</span>';
+}
+function invFillSelects() {
+  const f = $('#inv-move-form'); const cur = f.item.value;
+  f.item.innerHTML = '<option value="">— सामान चुनें / choose —</option>' + ['A', 'B', 'C'].map((g) => {
+    const its = inv.items.filter((i) => i.abc === g); if (!its.length) return '';
+    return `<optgroup label="${INV_ABC[g][0]}">${its.map((i) => `<option value="${i.id}">${INV_CAT[i.category] || ''} ${esc(i.name)} (${qn(i.stock)} ${esc(i.unit)})</option>`).join('')}</optgroup>`;
+  }).join('');
+  f.item.value = cur;
+  const oc = f.order.value;
+  f.order.innerHTML = '<option value="">— कोई नहीं / none —</option>' + (inv.open_orders || []).map((o) => `<option value="${o.id}">#${esc(o.order_number)} · ${esc(o.name)} — ${esc(o.items || '')}</option>`).join('');
+  f.order.value = oc;
+}
+function renderInv() {
+  document.querySelectorAll('#inv-seg [data-iseg]').forEach((b) => b.classList.toggle('is-on', b.dataset.iseg === invSeg));
+  const box = $('#inv-body');
+  if (!inv.items.length && invSeg !== 'log' && invSeg !== 'recipe') {
+    box.innerHTML = `<div class="empty">अभी कोई सामान नहीं जोड़ा। ${canInv() ? 'ऊपर “➕ नया सामान” से प्लाई, लकड़ी, कब्ज़े, पॉलिश, फोम जैसे सारे माल जोड़ें।' : 'एडमिन/MD से सामान जुड़वाएँ।'}<br><small>No inventory items yet.</small></div>`; return;
+  }
+  if (invSeg === 'buy') return renderInvBuy(box);
+  if (invSeg === 'stock') return renderInvStock(box);
+  if (invSeg === 'log') return renderInvLog(box);
+  if (invSeg === 'recipe') return renderInvRecipes(box);
+}
+function renderInvBuy(box) {
+  const list = invBuyItems();
+  if (!list.length) { box.innerHTML = '<div class="empty">✅ अभी कुछ ख़रीदना नहीं है — सारा माल काफ़ी है।<br><small>Nothing to buy right now.</small></div>'; return; }
+  const total = list.reduce((t, i) => t + (Number(i.est_cost) || 0), 0);
+  const text = `🛒 ख़रीद सूची — रुद्र फ़र्नीचर मार्ट (${hiDate(todayISO())})\n` + ['A', 'B', 'C'].map((g) => { const its = list.filter((i) => i.abc === g); return its.length ? `\n${g}:\n` + its.map((i) => `• ${i.name} — ${qn(i.suggest)} ${i.unit}${i.est_cost ? ` (~${rupee(i.est_cost)})` : ''}${i.supplier ? ` · ${i.supplier}` : ''}`).join('\n') : ''; }).join('') + `\n\nकुल अनुमान: ${rupee(total)}`;
+  box.innerHTML = `<div class="card inv-total"><p>कुल अनुमानित ख़र्च <small class="en">Estimated cost of everything to buy</small></p><b>${rupee(total)}</b>
+      <div class="row-btns"><a class="btn btn-soft small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">💬 सूची भेजें<small>Share list</small></a><button type="button" class="btn btn-soft small" id="inv-copy">📋 कॉपी<small>Copy</small></button></div>
+      <p class="hint">🚨 अभी = ऑर्डर के लिए माल कम है या ख़त्म · ⏳ जल्दी = आने के दिनों में कम से कम से नीचे चला जाएगा। मात्रा में चल रहे ऑर्डर, रोज़ की खपत और आने के दिन जुड़े हैं। <span class="en">Quantity covers open orders, daily use during delivery days and the minimum stock.</span></p></div>
+    ${['A', 'B', 'C'].map((g) => { const its = list.filter((i) => i.abc === g); if (!its.length) return '';
+      return `<h2 class="sub inv-g inv-g${g}">${INV_ABC[g][0]} <small class="en">${INV_ABC[g][1]} · ~${rupee(its.reduce((t, i) => t + (Number(i.est_cost) || 0), 0))}</small></h2>
+      <div class="list">${its.map((i) => `<div class="item inv-item ${i.status}"><div class="item-top"><div><div class="item-name">${INV_CAT[i.category] || ''} ${esc(i.name)}</div>
+          <div class="item-sub">स्टॉक ${qn(i.stock)} ${esc(i.unit)}${Number(i.reserved) ? ` · ऑर्डर के लिए ${qn(i.reserved)}` : ''} · कम से कम ${qn(i.min_stock)}${Number(i.avg_daily) ? ` · रोज़ ~${qn(i.avg_daily)}` : ''} · ${i.lead_days} दिन में आता</div>
+          <div class="item-sub"><b>मँगाएँ ${qn(i.suggest)} ${esc(i.unit)}</b>${i.est_cost ? ` · ~${rupee(i.est_cost)} (₹${qn(i.unit_cost)}/${esc(i.unit)})` : ''}${i.supplier ? ` · 🏪 ${esc(i.supplier)}` : ''}</div></div>${invStatusPill(i)}</div>
+        <div class="row-btns"><button type="button" class="btn btn-main small" data-invin="${i.id}">⬇️ माल आ गया<small>Received</small></button></div></div>`).join('')}</div>`; }).join('')}`;
+  $('#inv-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(text); toast('📋 सूची कॉपी हो गई'); } catch { prompt('Copy', text); } });
+  box.querySelectorAll('[data-invin]').forEach((b) => b.addEventListener('click', () => { const i = inv.items.find((x) => x.id === b.dataset.invin); openInvMove('in', i.id, i.suggest); }));
+}
+function renderInvStock(box) {
+  box.innerHTML = `${inv.stock_value != null ? `<p class="hint">स्टॉक की कुल क़ीमत ~${rupee(inv.stock_value)} <span class="en">Stock value</span></p>` : ''}
+    ${['A', 'B', 'C'].map((g) => { const its = inv.items.filter((i) => i.abc === g); if (!its.length) return '';
+      return `<h2 class="sub inv-g inv-g${g}">${INV_ABC[g][0]} <small class="en">${INV_ABC[g][1]} · ${its.length}</small></h2><div class="list">${its.map((i) => {
+        const pct = Math.max(4, Math.min(100, (Number(i.stock) / Math.max(Number(i.min_stock) * 2, Number(i.reserved) + Number(i.min_stock), 1)) * 100));
+        return `<div class="item inv-item ${i.status}"><div class="item-top"><div><div class="item-name">${INV_CAT[i.category] || ''} ${esc(i.name)}</div>
+          <div class="item-sub"><b>${qn(i.stock)} ${esc(i.unit)}</b>${Number(i.reserved) ? ` · ऑर्डर के लिए ${qn(i.reserved)} · बचा ${qn(i.available)}` : ''}${Number(i.avg_daily) ? ` · रोज़ ~${qn(i.avg_daily)}${i.days_left != null ? ` · ~${qn(i.days_left)} दिन चलेगा` : ''}` : ''}</div>
+          ${i.abc_hint && i.abc_hint !== i.abc ? `<div class="item-sub">💡 पिछले 90 दिन की खपत से सुझाव: ग्रुप ${i.abc_hint} <span class="en">(suggested by usage value)</span></div>` : ''}</div>${invStatusPill(i)}</div>
+          <div class="inv-bar"><i style="width:${pct}%"></i><em style="left:${Math.min(100, (Number(i.min_stock) / Math.max(Number(i.min_stock) * 2, Number(i.reserved) + Number(i.min_stock), 1)) * 100)}%"></em></div>
+          <div class="row-btns">${canInv() ? `<button type="button" class="btn btn-soft small" data-sin="${i.id}">⬇️ आया<small>In</small></button>` : ''}<button type="button" class="btn btn-soft small" data-suse="${i.id}">⬆️ लगा<small>Used</small></button>
+            <button type="button" class="btn btn-soft small" data-shist="${i.id}">📒 हिसाब<small>History</small></button>${canInv() ? `<button type="button" class="btn btn-soft small" data-sedit="${i.id}">✏️<small>बदलें</small></button>` : ''}</div></div>`; }).join('')}</div>`; }).join('')}`;
+  box.querySelectorAll('[data-sin]').forEach((b) => b.addEventListener('click', () => openInvMove('in', b.dataset.sin)));
+  box.querySelectorAll('[data-suse]').forEach((b) => b.addEventListener('click', () => openInvMove('use', b.dataset.suse)));
+  box.querySelectorAll('[data-shist]').forEach((b) => b.addEventListener('click', () => { invLogItem = b.dataset.shist; invSeg = 'log'; renderInv(); }));
+  box.querySelectorAll('[data-sedit]').forEach((b) => b.addEventListener('click', () => openInvItem(inv.items.find((x) => x.id === b.dataset.sedit))));
+}
+async function renderInvLog(box) {
+  if (!invLogFrom) { const d = new Date(); d.setDate(d.getDate() - 6); invLogFrom = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; invLogTo = todayISO(); }
+  box.innerHTML = `<div class="card inv-filter"><div class="inv-2"><label>से <small>From</small><input type="date" id="il-from" value="${invLogFrom}" max="${todayISO()}"></label><label>तक <small>To</small><input type="date" id="il-to" value="${invLogTo}" max="${todayISO()}"></label></div>
+      <label>सामान <small>Item</small><select id="il-item" class="recv-select"><option value="">सारा सामान / all items</option>${inv.items.map((i) => `<option value="${i.id}" ${i.id === invLogItem ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label></div>
+    <div id="il-sum"></div><div class="list" id="il-list"><div class="empty">⏳</div></div>`;
+  const reload = () => { invLogFrom = $('#il-from').value; invLogTo = $('#il-to').value; invLogItem = $('#il-item').value; renderInvLog(box); };
+  ['#il-from', '#il-to', '#il-item'].forEach((s) => $(s).addEventListener('change', reload));
+  const { data, error } = await supabase.rpc('inv_history', { p_item: invLogItem || null, p_from: invLogFrom || null, p_to: invLogTo || null, p_limit: 500 });
+  if (error) { $('#il-list').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const rows = data || [];
+  const sum = {}; rows.forEach((m) => { const s = sum[m.item_id] || (sum[m.item_id] = { name: m.item, unit: m.unit, in: 0, out: 0, val: 0 }); if (m.delta > 0) s.in += Number(m.delta); else s.out += -Number(m.delta); if (m.kind === 'in') s.val += Number(m.value) || 0; });
+  const ss = Object.values(sum);
+  $('#il-sum').innerHTML = ss.length ? `<div class="card"><h2 class="sub">कुल <small class="en">Totals for these dates</small></h2>${ss.map((s) => `<p class="inv-sumrow"><span>${esc(s.name)}</span><span class="in">+${qn(s.in)}</span><span class="out">−${qn(s.out)}</span><small>${esc(s.unit)}</small></p>`).join('')}
+      ${canInv() ? `<p class="hint">ख़रीद का कुल: ${rupee(ss.reduce((t, s) => t + s.val, 0))} <span class="en">Purchases value</span></p>` : ''}</div>` : '';
+  $('#il-list').innerHTML = rows.length ? rows.map((m) => `<div class="item"><div class="item-top"><div><div class="item-name">${INV_KIND[m.kind][0]} · ${esc(m.item)}</div>
+      <div class="item-sub">${hiDate(m.date)}${m.order_number ? ' · #' + esc(m.order_number) : ''}${m.by ? ' · ' + esc(m.by) : ''}${m.note ? ' · ' + esc(m.note) : ''}${m.cash ? ' · 💰 हिसाब में' : ''}</div></div>
+      <div class="inv-delta"><b class="${m.delta > 0 ? 'in' : 'out'}">${m.delta > 0 ? '+' : '−'}${qn(Math.abs(m.delta))} ${esc(m.unit)}</b>${m.value ? `<small>${rupee(m.value)}</small>` : ''}</div></div>
+      ${m.mine || isOwner() ? `<div class="row-btns"><button type="button" class="btn btn-soft small" data-undo="${m.id}">↩️ ग़लत था, हटाएँ<small>Undo</small></button></div>` : ''}</div>`).join('')
+    : '<div class="empty">इन तारीख़ों में कुछ दर्ज नहीं।<br><small>Nothing logged for these dates.</small></div>';
+  $('#il-list').querySelectorAll('[data-undo]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('यह एंट्री हटाएँ? स्टॉक वापस ठीक हो जाएगा।\nUndo this entry?')) return;
+    const { data: r, error: e } = await supabase.rpc('inv_move_undo', { p_id: Number(b.dataset.undo) });
+    if (e || !r?.ok) { toast(e ? friendly(e) : r.message); return; } toast('↩️ हटा दिया'); await loadInv();
+  }));
+}
+async function renderInvRecipes(box) {
+  const { data, error } = await supabase.rpc('inv_recipes_list');
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  invRecipes = data || [];
+  box.innerHTML = `<p class="hint">हर फ़र्नीचर में कितना माल लगता है, यहाँ लिखें। नया ऑर्डर आते ही उतना माल उस ऑर्डर के लिए गिना जाता है और कम हो तो 🔔 याद आती है — अंदाज़े के ख़र्च के साथ। <span class="en">Set what each furniture type uses; new orders reserve it and raise buy alerts with estimated cost.</span></p>
+    <button type="button" class="btn btn-main" id="inv-recipe-new">➕ नया फ़र्नीचर जोड़ें<small>New recipe</small></button>
+    <div class="list">${invRecipes.length ? invRecipes.map((r, k) => `<div class="item ${r.is_active ? '' : 'off'}"><div class="item-top"><div><div class="item-name">🧩 ${esc(r.name)}</div>
+        <div class="item-sub">🔎 ${r.keywords.map(esc).join(', ')}</div>
+        <div class="item-sub">${r.lines.map((l) => `${esc(l.item)} ${qn(l.qty)} ${esc(l.unit)}`).join(' · ')}</div></div><button type="button" class="btn btn-soft small" data-redit="${k}">✏️<small>बदलें</small></button></div></div>`).join('')
+      : '<div class="empty">अभी कुछ नहीं। जैसे: “डबल बेड” — पहचान शब्द “पलंग, बेड” — प्लाई 40 sqft, कब्ज़ा 8, पॉलिश 2 L।</div>'}</div>`;
+  $('#inv-recipe-new').addEventListener('click', () => openInvRecipe());
+  box.querySelectorAll('[data-redit]').forEach((b) => b.addEventListener('click', () => openInvRecipe(invRecipes[b.dataset.redit])));
+}
+
+// ----- forms -----
+function invCloseForms() { document.querySelectorAll('.inv-form').forEach((f) => { f.hidden = true; }); }
+function setInvKind(k) {
+  if (!canInv() && (k === 'in' || k === 'adjust')) k = 'use';
+  invKind = k; $('#inv-kind').querySelectorAll('[data-kind]').forEach((b) => b.classList.toggle('is-on', b.dataset.kind === k));
+  $('#inv-move-title').innerHTML = { in: '⬇️ माल आया <small class="en">Stock in (purchase)</small>', use: '⬆️ माल लगा <small class="en">Material used</small>', waste: '🗑️ माल ख़राब हुआ <small class="en">Wasted / damaged</small>', adjust: '⚖️ गिनती ठीक करें <small class="en">Stock correction (+ or −)</small>' }[k];
+  $('#inv-cost-row').hidden = k !== 'in' || !canInv(); $('#inv-cash-row').hidden = k !== 'in' || !canInv(); $('#inv-order-row').hidden = k !== 'use';
+  $('#inv-move-form').cash.checked = false; $('#inv-mode').hidden = true;
+  $('#inv-qty-label').innerHTML = k === 'adjust' ? 'कितना जोड़ें/घटाएँ <small>+ to add, − to reduce</small>' : 'कितना <small>Quantity</small>';
+  invMoveInfo();
+}
+function invMoveInfo() {
+  const f = $('#inv-move-form'); const i = inv?.items.find((x) => x.id === f.item.value);
+  $('#inv-move-stock').innerHTML = i ? `अभी स्टॉक: <b>${qn(i.stock)} ${esc(i.unit)}</b>${Number(i.reserved) ? ` · ऑर्डर के लिए ${qn(i.reserved)}` : ''} ${invStatusPill(i)}` : '';
+  if (i && invKind === 'in' && !f.cost.value && i.unit_cost) f.cost.value = i.unit_cost;
+  const q = Number(f.qty.value) || 0, c = Number(f.cost.value) || 0;
+  $('#inv-move-total').textContent = invKind === 'in' && q > 0 && c > 0 ? `कुल ${rupee(q * c)} · Total` : '';
+}
+function openInvMove(kind, itemId, qty) {
+  invCloseForms(); const f = $('#inv-move-form'); f.reset(); f.date.value = todayISO(); f.date.max = todayISO(); msg('#inv-move-msg', '');
+  if (itemId) f.item.value = itemId; if (qty) f.qty.value = qty;
+  setInvKind(kind); f.hidden = false; f.scrollIntoView({ behavior: 'smooth', block: 'start' }); (itemId ? f.qty : f.item).focus();
+}
+$('#inv-kind').querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => setInvKind(b.dataset.kind)));
+$('#inv-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { invMode = b.dataset.mode; $('#inv-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x === b)); }));
+['item', 'qty', 'cost'].forEach((n) => $('#inv-move-form')[n].addEventListener('input', invMoveInfo));
+$('#inv-move-form').item.addEventListener('change', () => { $('#inv-move-form').cost.value = ''; invMoveInfo(); });
+$('#inv-move-form').cash.addEventListener('change', (e) => { $('#inv-mode').hidden = !e.target.checked; });
+$('#inv-move-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  if (!f.item.value) { msg('#inv-move-msg', 'सामान चुनें। / Choose the item.'); f.item.focus(); return; }
+  const q = Number(f.qty.value);
+  if (!q || (invKind !== 'adjust' && q < 0)) { msg('#inv-move-msg', 'मात्रा लिखें। / Enter the quantity.'); f.qty.focus(); return; }
+  if (f.cash.checked && !(Number(f.cost.value) > 0)) { msg('#inv-move-msg', 'हिसाब में लिखने के लिए दाम लिखें। / Enter the price to add it to the cash book.'); f.cost.focus(); return; }
+  const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+  const { data, error } = await supabase.rpc('inv_move', { p_item: f.item.value, p_kind: invKind, p_qty: q, p_unit_cost: Number(f.cost.value) || null, p_order: (invKind === 'use' && f.order.value) || null, p_note: f.note.value.trim() || null, p_date: f.date.value || null, p_cash: f.cash.checked, p_mode: invMode });
+  btn.disabled = false;
+  if (error || !data?.ok) { msg('#inv-move-msg', error ? friendly(error) : data.message); return; }
+  const i = inv.items.find((x) => x.id === f.item.value);
+  toast(`✅ ${i?.name || ''}: अब ${qn(data.stock)} ${i?.unit || ''}${data.cash ? ' · हिसाब में जुड़ा' : ''}`);
+  const keep = invKind; f.hidden = true; await loadInv();
+  if (keep === 'use' && myRole === 'senior_carpenter') openInvMove('use');
+});
+function openInvItem(i) {
+  invCloseForms(); const f = $('#inv-item-form'); f.reset(); msg('#inv-item-msg', '');
+  f.id.value = i?.id || ''; $('#inv-item-title').innerHTML = i ? `✏️ ${esc(i.name)} <small class="en">Edit item</small>` : '➕ नया सामान <small class="en">New inventory item</small>';
+  $('#inv-opening-row').hidden = !!i; $('#inv-active-row').hidden = !i;
+  if (i) {
+    f.name.value = i.name; f.category.value = i.category; f.unit.value = i.unit; f.querySelector(`[name=abc][value=${i.abc}]`).checked = true;
+    f.min_stock.value = i.min_stock; f.reorder_qty.value = i.reorder_qty; f.unit_cost.value = i.unit_cost ?? ''; f.lead_days.value = i.lead_days; f.supplier.value = i.supplier || ''; f.note.value = i.note || ''; f.active.checked = true;
+  } else { f.lead_days.value = 3; f.unit.value = 'pcs'; }
+  $('#inv-abc-hint').textContent = i?.abc_hint ? `💡 पिछले 90 दिन की खपत के हिसाब से सुझाव: ग्रुप ${i.abc_hint} · Suggested by 90-day usage value: ${i.abc_hint}` : '🔔 A और B का माल कम होते ही याद आती है; C की सिर्फ़ ख़त्म होने/ऑर्डर के लिए कम पड़ने पर। · A and B alert early; C only when it runs out.';
+  f.hidden = false; f.scrollIntoView({ behavior: 'smooth', block: 'start' }); f.name.focus();
+}
+$('#inv-new-item').addEventListener('click', () => openInvItem());
+$('#inv-item-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  if (!f.name.value.trim()) { msg('#inv-item-msg', 'सामान का नाम लिखें। / Enter the name.'); f.name.focus(); return; }
+  const p = { id: f.id.value || null, name: f.name.value.trim(), category: f.category.value, unit: f.unit.value.trim() || 'pcs', abc: f.querySelector('[name=abc]:checked')?.value || 'B',
+    min_stock: f.min_stock.value, reorder_qty: f.reorder_qty.value, unit_cost: f.unit_cost.value, lead_days: f.lead_days.value, supplier: f.supplier.value.trim(), note: f.note.value.trim(),
+    opening: f.id.value ? null : f.opening.value, is_active: f.id.value ? f.active.checked : true };
+  const { data, error } = await supabase.rpc('inv_item_save', { p });
+  if (error || !data?.ok) { msg('#inv-item-msg', error ? friendly(error) : data.message); return; }
+  toast('✅ सामान सेव'); f.hidden = true; invSeg = 'stock'; loadInv();
+});
+function invRecipeLine(l = {}) {
+  const d = document.createElement('div'); d.className = 'inv-rline';
+  d.innerHTML = `<select class="recv-select" data-f="item"><option value="">— माल चुनें / material —</option>${inv.items.map((i) => `<option value="${i.id}" ${i.id === l.item_id ? 'selected' : ''}>${esc(i.name)} (${esc(i.unit)})</option>`).join('')}</select>
+    <input data-f="qty" type="number" inputmode="decimal" min="0" step="any" placeholder="कितना / qty per piece" value="${l.qty ?? ''}"><button type="button" class="rm" aria-label="हटाएँ">✖</button>`;
+  d.querySelector('.rm').addEventListener('click', () => d.remove());
+  $('#inv-rlines').appendChild(d); return d;
+}
+function openInvRecipe(r) {
+  invCloseForms(); const f = $('#inv-recipe-form'); f.reset(); msg('#inv-recipe-msg', ''); $('#inv-rlines').innerHTML = '';
+  f.id.value = r?.id || ''; f.name.value = r?.name || ''; f.keywords.value = (r?.keywords || []).join(', '); f.note.value = r?.note || '';
+  (r?.lines?.length ? r.lines : [{}]).forEach((l) => invRecipeLine(l));
+  $('#inv-recipe-del').hidden = !r; f.hidden = false; f.scrollIntoView({ behavior: 'smooth', block: 'start' }); f.name.focus();
+}
+$('#inv-rline-add').addEventListener('click', () => invRecipeLine().querySelector('select').focus());
+$('#inv-recipe-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  const lines = [...document.querySelectorAll('#inv-rlines .inv-rline')].map((d) => ({ item_id: d.querySelector('[data-f=item]').value, qty: Number(d.querySelector('[data-f=qty]').value) || 0 })).filter((l) => l.item_id && l.qty > 0);
+  const p = { id: f.id.value || null, name: f.name.value.trim(), keywords: f.keywords.value.split(/[,،]/).map((x) => x.trim()).filter(Boolean), note: f.note.value.trim(), lines };
+  const { data, error } = await supabase.rpc('inv_recipe_save', { p });
+  if (error || !data?.ok) { msg('#inv-recipe-msg', error ? friendly(error) : data.message); return; }
+  toast('✅ सेव हो गया'); f.hidden = true; await loadInv();
+});
+$('#inv-recipe-del').addEventListener('click', async () => {
+  const f = $('#inv-recipe-form'); if (!f.id.value || !confirm('इसे हटाएँ? / Delete this recipe?')) return;
+  const { data, error } = await supabase.rpc('inv_recipe_delete', { p_id: f.id.value });
+  if (error || !data?.ok) { toast(error ? friendly(error) : 'नहीं हटा'); return; } f.hidden = true; loadInv();
+});
+document.querySelectorAll('.inv-form [data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('form').hidden = true; }));
+document.querySelectorAll('[data-invmove]').forEach((b) => b.addEventListener('click', () => openInvMove(b.dataset.invmove)));
+document.querySelectorAll('#inv-seg [data-iseg]').forEach((b) => b.addEventListener('click', () => { invSeg = b.dataset.iseg; invCloseForms(); renderInv(); }));
+$('#inv-refresh').addEventListener('click', loadInv);
