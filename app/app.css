@@ -477,3 +477,26 @@ body.role-carp .inv-seg{grid-template-columns:repeat(2,1fr)}
 #pay-list .pay-hl{outline:3px solid #F59E0B;outline-offset:2px}
 .pay-was{background:var(--half-bg);border:1px solid #F59E0B;border-radius:12px;padding:8px 12px;color:var(--ink)}
 .btn-reduce{border-color:#FCA5A5!important;color:var(--out)!important}
+
+/* ---------- compact icons: smaller symbols, thinner borders, less clutter ---------- */
+.att-btns{gap:5px}
+.att-btns button{min-height:54px;font-size:13.5px;padding:4px 2px;border-width:1.5px;border-radius:10px}
+.att-btns .ic,.tile .ic{font-size:17px;line-height:1;margin-bottom:2px}
+.att-btns small{font-size:10.5px}
+.chip{font-size:13px;padding:3px 10px}
+.inout{gap:6px}
+.inout button{min-height:42px;font-size:14px;border-width:1.5px;border-radius:10px}
+.inout button small{font-size:11px}
+.inout input{min-height:40px;width:92px;font-size:15px}
+.tabs button{font-size:17px;min-height:58px}
+.tabs button span{font-size:12.5px}
+.qa button{font-size:19px;min-height:66px;border-width:1.5px}
+.qa button b{font-size:13px}
+.big-tiles>*{font-size:22px;min-height:84px;border-width:1.5px;border-radius:16px}
+.big-tiles b{font-size:15px}
+.todo-item .ic,#tab-home .todo-item .ic{font-size:19px}
+.todo-item .go,#tab-home .todo-item .go{font-size:22px}
+.side-group .ic{font-size:18px;width:26px}
+.cb-dir button span{font-size:22px}
+.medal{font-size:22px}
+.toggle button{min-height:44px}
