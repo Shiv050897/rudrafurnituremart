@@ -171,8 +171,21 @@ async function loadHome() {
   const rows = cash.data || [];
   const tin = rows.filter((r) => r.direction === 'in').reduce((s, r) => s + Number(r.amount), 0);
   const tout = rows.filter((r) => r.direction === 'out').reduce((s, r) => s + Number(r.amount), 0);
-  $('#home-money').innerHTML = `<span class="lbl">💰 आज<small>Today</small></span><span class="in">⬇️ <b>${rupee(tin)}</b></span><span class="out">⬆️ <b>${rupee(tout)}</b></span><span>= <b>${rupee(tin - tout)}</b></span>`;
-  $('#home-money').onclick = () => showTab('cash');
+  // money is folded: amounts show only after tapping (today's cash + बकाया both ways)
+  const hm = $('#home-money'); const wasOpen = hm.querySelector('details')?.open;
+  const { data: du } = await supabase.rpc('dues_list');
+  const nOpen = (k) => (du?.rows || []).filter((r) => r.kind === k && !r.settled_at).length;
+  hm.innerHTML = `<details class="hm-fold" ${wasOpen ? 'open' : ''}><summary><span>💰 आज का हिसाब और बकाया<small>Today's money &amp; dues — tap to see</small></span></summary>
+    <div class="hm-body">
+      <div class="hm-row"><span>⬇️ आज आया<small>Money in today</small></span><b class="in">${rupee(tin)}</b></div>
+      <div class="hm-row"><span>⬆️ आज गया<small>Money out today</small></span><b class="out">${rupee(tout)}</b></div>
+      <div class="hm-row tot"><span>= आज की बचत<small>Net today</small></span><b>${rupee(tin - tout)}</b></div>
+      <div class="hm-row"><span>📒 कंपनी को देना है<small>Company owes${nOpen('we_owe') ? ` · ${nOpen('we_owe')} जगह` : ''}</small></span><b class="out">${rupee(du?.we_owe || 0)}</b></div>
+      <div class="hm-row"><span>📒 कंपनी को लेना है<small>Owed to company${nOpen('they_owe') ? ` · ${nOpen('they_owe')} लोग` : ''}</small></span><b class="in">${rupee(du?.they_owe || 0)}</b></div>
+      <div class="row-btns"><button type="button" class="btn btn-soft small" data-hm="cash">💰 हिसाब खोलें<small>Cash book</small></button><button type="button" class="btn btn-soft small" data-hm="dues">📒 बकाया देखें<small>Dues</small></button></div>
+    </div></details>`;
+  hm.querySelector('[data-hm=cash]').addEventListener('click', () => showTab('cash'));
+  hm.querySelector('[data-hm=dues]').addEventListener('click', () => { showTab('cash'); const d = $('#dues-box'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const qb = $('#qa-pay'); qb.hidden = !pay.count; qb.textContent = pay.count || '';
   $('#orders-dot').hidden = !(pay.count || enq.count);
 }
@@ -678,6 +691,7 @@ async function loadCashToday() {
   $('#cash-today').innerHTML = `<p>📅 आज का हिसाब <small>Today · ${hiDate(todayISO())}</small></p><div><span class="in">⬇️ आया<b>${rupee(ti)}</b></span><span class="out">⬆️ गया<b>${rupee(to)}</b></span><span>💰 बचा<b>${rupee(ti - to)}</b></span></div>`;
 }
 async function loadCash() {
+  loadDues();
   const m = $('#cash-month').value;
   const { data, error } = await supabase.from('shop_cashbook').select('*').gte('entry_date', monthStart(m)).lte('entry_date', monthEnd(m)).order('entry_date', { ascending: false }).order('created_at', { ascending: false });
   if (error) { toast(friendly(error)); return; }
@@ -2365,3 +2379,75 @@ function foldify(box) {
 }
 new MutationObserver((muts) => { const seen = new Set(); for (const m of muts) if (!seen.has(m.target)) { seen.add(m.target); foldify(m.target); } })
   .observe(document.getElementById('app'), { childList: true, subtree: true });
+
+// ---------- बकाया (dues): what the company owes and what others owe; folded, details on tap ----------
+let duesKind = 'we_owe', dues = null;
+async function loadDues() {
+  const { data, error } = await supabase.rpc('dues_list');
+  if (error) { $('#dues-list').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  dues = data; renderDues();
+}
+function renderDues() {
+  const d = dues || { rows: [], we_owe: 0, they_owe: 0 };
+  $('#dues-peek').innerHTML = `<span class="out">देना ${rupee(d.we_owe)}</span> · <span class="in">लेना ${rupee(d.they_owe)}</span>`;
+  const open = (k) => d.rows.filter((r) => r.kind === k && !r.settled_at).length;
+  $('#dues-n-we').textContent = open('we_owe') ? `· ${open('we_owe')}` : ''; $('#dues-n-they').textContent = open('they_owe') ? `· ${open('they_owe')}` : '';
+  $('#dues-seg').querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('is-on', b.dataset.k === duesKind));
+  const rows = d.rows.filter((r) => r.kind === duesKind);
+  const we = duesKind === 'we_owe';
+  const box = $('#dues-list');
+  box.innerHTML = rows.length ? rows.map((r, i) => {
+    const late = !r.settled_at && r.due_date && r.due_date < todayISO();
+    return `<div class="item due-item ${r.settled_at ? 'settled' : ''} ${late ? 'late' : ''}"><div class="item-top"><div><div class="item-name">${esc(r.party)}</div>
+        <div class="item-sub">${[r.note && esc(r.note), hiDate(r.entry_date), r.due_date && `${late ? '⚠️ ' : '⏰ '}${hiDate(r.due_date)} तक`].filter(Boolean).join(' · ')}</div></div>
+        <div class="due-left ${we ? 'out' : 'in'}">${r.settled_at ? '✓ चुकता<small>Settled</small>' : `${rupee(r.left)}<small>${we ? 'देना बाक़ी' : 'लेना बाक़ी'}</small>`}</div></div>
+      <p class="hint">कुल ${rupee(r.amount)} · ${we ? 'दिया' : 'मिला'} ${rupee(r.paid)}${r.phone ? ` · 📱 ${esc(r.phone)}` : ''}</p>
+      ${r.settled_at ? '' : `<form class="due-settle" data-i="${i}" novalidate><input name="amt" class="amount" type="number" inputmode="numeric" min="1" step="1" value="${Math.round(r.left)}" aria-label="रक़म">
+        <select name="mode" class="recv-select"><option value="cash">💵 नकद</option><option value="upi">📱 UPI</option><option value="bank">🏦 बैंक</option></select>
+        <button type="submit" class="btn btn-main">${we ? '⬆️ चुकाया<small>Paid — adds money out</small>' : '⬇️ पैसे मिले<small>Received — adds money in</small>'}</button></form>`}
+      <div class="row-btns">${!we && r.phone && !r.settled_at ? `<a class="btn btn-soft small" target="_blank" rel="noopener" href="https://wa.me/91${r.phone}?text=${encodeURIComponent(`नमस्ते ${r.party} जी 🙏 रुद्र फ़र्नीचर मार्ट से याद दिला रहे हैं — आपका ₹${Math.round(r.left).toLocaleString('en-IN')} बाक़ी है${r.note ? ` (${r.note})` : ''}। कृपया जल्दी भेज दें। धन्यवाद! 📞 94517 13626`)}">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}
+        <button type="button" class="btn btn-soft small" data-dedit="${i}">✏️ बदलें<small>Edit</small></button>${r.payments.length ? '' : `<button type="button" class="btn btn-soft small" data-ddel="${i}">🗑️ हटाएँ<small>Delete</small></button>`}</div>
+      ${r.payments.length ? `<div class="due-pays">${r.payments.map((p) => `<p><span>${hiDate(p.paid_on)} · ${MODE[p.mode] || p.mode}${p.note ? ' · ' + esc(p.note) : ''}</span><b>${rupee(p.amount)}</b><button type="button" class="del" data-pundo="${p.id}">↩️</button></p>`).join('')}</div>` : ''}
+    </div>`;
+  }).join('') : `<div class="empty">${we ? 'कंपनी पर कोई बकाया नहीं।' : 'किसी पर कंपनी का बकाया नहीं।'}<br><small>${we ? 'Nothing the company owes.' : 'Nobody owes the company.'}</small></div>`;
+  box.querySelectorAll('.due-settle').forEach((f) => f.addEventListener('submit', async (e) => {
+    e.preventDefault(); const r = rows[f.dataset.i]; const amt = Number(f.amt.value);
+    if (!(amt > 0)) { toast('रक़म लिखें'); return; }
+    if (!confirm(`${r.party}: ${rupee(amt)} ${we ? 'चुकाया' : 'मिला'} — “रोज़ का हिसाब” में भी जुड़ेगा।\n${we ? 'Paid' : 'Received'} ${rupee(amt)}?`)) return;
+    const b = f.querySelector('button'); b.disabled = true;
+    const { data: res, error } = await supabase.rpc('due_settle', { p_id: r.id, p_amount: amt, p_mode: f.mode.value, p_note: null, p_date: null });
+    b.disabled = false;
+    if (error || !res?.ok) { toast(error ? friendly(error) : res.message); return; }
+    toast(res.left > 0 ? `✓ ${rupee(amt)} — अभी ${rupee(res.left)} बाक़ी` : '✓ पूरा चुकता'); loadCash();
+  }));
+  box.querySelectorAll('[data-dedit]').forEach((b) => b.addEventListener('click', () => openDueForm(rows[b.dataset.dedit])));
+  box.querySelectorAll('[data-ddel]').forEach((b) => b.addEventListener('click', async () => {
+    const r = rows[b.dataset.ddel]; if (!confirm(`${r.party} का बकाया हटाएँ?\nDelete this due?`)) return;
+    const { data: res, error } = await supabase.rpc('due_delete', { p_id: r.id });
+    if (error || !res?.ok) { toast(error ? friendly(error) : res.message); return; } toast('हटा दिया'); loadDues();
+  }));
+  box.querySelectorAll('[data-pundo]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('यह भुगतान ग़लत था? हटाने से “रोज़ का हिसाब” से भी हट जाएगा।\nUndo this payment?')) return;
+    const { data: res, error } = await supabase.rpc('due_payment_undo', { p_id: b.dataset.pundo });
+    if (error || !res?.ok) { toast(error ? friendly(error) : res.message); return; } toast('↩️ हटा दिया'); loadCash();
+  }));
+}
+function openDueForm(r) {
+  const f = $('#due-form'); f.reset(); msg('#due-msg', ''); f.id.value = r?.id || '';
+  f.entry_date.value = r?.entry_date || todayISO(); f.entry_date.disabled = !!r;
+  if (r) { f.party.value = r.party; f.amount.value = Number(r.amount); f.phone.value = r.phone || ''; f.due_date.value = r.due_date || ''; f.note.value = r.note || ''; }
+  $('#due-form-title').textContent = r ? `✏️ ${r.party} — बदलें / Edit` : (duesKind === 'we_owe' ? '⬆️ कंपनी को किसे देना है? · Company owes' : '⬇️ किससे लेना है? · Owed to the company');
+  f.hidden = false; f.party.focus();
+}
+$('#dues-seg').querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => { duesKind = b.dataset.k; $('#due-form').hidden = true; renderDues(); }));
+$('#due-add-open').addEventListener('click', () => openDueForm());
+$('#due-cancel').addEventListener('click', () => { $('#due-form').hidden = true; });
+$('#due-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target;
+  const p = { id: f.id.value || null, kind: duesKind, party: f.party.value.trim(), amount: f.amount.value, phone: f.phone.value.trim(), entry_date: f.entry_date.value, due_date: f.due_date.value, note: f.note.value.trim() };
+  if (!p.party) { msg('#due-msg', 'नाम लिखें / Enter the name'); f.party.focus(); return; }
+  if (!(Number(p.amount) > 0)) { msg('#due-msg', 'रक़म लिखें / Enter the amount'); f.amount.focus(); return; }
+  const { data, error } = await supabase.rpc('due_save', { p });
+  if (error || !data?.ok) { msg('#due-msg', error ? friendly(error) : data.message); return; }
+  f.hidden = true; toast('✓ बकाया सेव'); loadDues();
+});

@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=24">
+<link rel="stylesheet" href="app.css?v=25">
 </head>
 <body>
 <header class="bar">
@@ -710,6 +710,25 @@
   <!-- Cash book -->
   <section class="panel" id="tab-cash" hidden>
     <div class="head"><h1>💰 रोज़ का हिसाब <small class="en">Daily cash book</small></h1></div>
+    <details class="card dues" id="dues-box">
+      <summary><h2>📒 बकाया <small class="en">Dues — we owe / owed to us</small></h2><span class="dues-peek" id="dues-peek"></span></summary>
+      <div class="toggle" id="dues-seg" role="group" aria-label="कौन सा बकाया">
+        <button type="button" data-k="we_owe" class="out is-on">⬆️ हमें देना है<small>We owe <b id="dues-n-we"></b></small></button>
+        <button type="button" data-k="they_owe" class="in">⬇️ हमें लेना है<small>Owed to us <b id="dues-n-they"></b></small></button>
+      </div>
+      <button type="button" class="btn btn-soft due-add" id="due-add-open">➕ नया बकाया लिखें<small>Add a due</small></button>
+      <form class="form due-form" id="due-form" hidden novalidate>
+        <input type="hidden" name="id">
+        <p class="hint" id="due-form-title"></p>
+        <label>किसका <small>Name / party</small><input name="party" maxlength="120" autocomplete="off" placeholder="जैसे: गुप्ता प्लाई / रमेश"></label>
+        <div class="row"><label>💰 रक़म ₹ <small>Amount</small><input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1"></label><label>📱 मोबाइल <small>Optional</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="off"></label></div>
+        <div class="row"><label>📅 तारीख़ <small>Date</small><input name="entry_date" type="date"></label><label>⏰ कब तक <small>Due by — optional</small><input name="due_date" type="date"></label></div>
+        <label>📝 किस बात का <small>Details</small><input name="note" maxlength="300" autocomplete="off" placeholder="जैसे: प्लाई का बिल नं. 45"></label>
+        <div class="row-btns two"><button type="submit" class="btn btn-main">✔ सेव करें<small>Save</small></button><button type="button" class="btn btn-soft" id="due-cancel">✖ बंद<small>Close</small></button></div>
+        <p class="msg" id="due-msg" role="status"></p>
+      </form>
+      <div id="dues-list" class="list"></div>
+    </details>
     <div id="cash-today" class="cb-today"></div>
     <form id="cash-form" class="card cq" novalidate>
       <div class="cq-top">
@@ -828,6 +847,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=38"></script>
+<script type="module" src="app.js?v=39"></script>
 </body>
 </html>
