@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=30">
+<link rel="stylesheet" href="app.css?v=31">
 </head>
 <body>
 <header class="bar">
@@ -117,23 +117,34 @@
       <button type="button" data-qa="bill" data-go="order" class="main">➕<b>नया बिल</b><small>New bill</small></button>
       <button type="button" data-qa="in" data-go="cash" data-dir="in" class="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
       <button type="button" data-qa="out" data-go="cash" data-dir="out" class="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
-      <button type="button" data-qa="att" data-go="att">✅<b>हाज़िरी</b><small>Attendance</small></button>
+      <button type="button" data-qa="plan" data-go="plan" class="plan">📝<b>मेरी योजना</b><small>My day</small><i class="qa-badge" id="qa-plan" hidden></i></button>
     </div>
     <h2 class="home-h">📌 ध्यान दें <small class="en">Needs attention</small></h2>
     <div class="todo" id="todo"></div>
-    <h2 class="home-h">⚡ सारे काम <small class="en">All shortcuts</small></h2>
-    <div class="qa" id="qa">
+    <div id="qa-groups">
+    <h2 class="home-h">💰 पैसे और बिल <small class="en">Money &amp; bills</small></h2>
+    <div class="qa">
       <button type="button" data-qa="recv" data-go="recv">📲<b>पैसे लें</b><small>Receive</small></button>
       <button type="button" data-qa="verify" data-go="orders" data-seg="pay">💳<b>पैसे जाँचें</b><small>Verify</small><i class="qa-badge" id="qa-pay" hidden></i></button>
-      <button type="button" data-qa="orders" data-go="orders" data-seg="ord">🛒<b>ऑर्डर</b><small>Orders</small></button>
-      <button type="button" data-qa="remind" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
       <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
-      <button type="button" data-qa="plan" data-go="plan">📝<b>मेरी योजना</b><small>My day</small><i class="qa-badge" id="qa-plan" hidden></i></button>
+    </div>
+    <h2 class="home-h">🛒 ऑर्डर और माल <small class="en">Orders &amp; stock</small></h2>
+    <div class="qa">
+      <button type="button" data-qa="orders" data-go="orders" data-seg="ord">🛒<b>ऑर्डर</b><small>Orders</small></button>
       <button type="button" data-qa="inv" data-go="inv">📦<b>स्टॉक</b><small>Inventory</small><i class="qa-badge" id="qa-inv" hidden></i></button>
-      <button type="button" data-qa="daywork" data-go="daywork">🏁<b>पूरा काम</b><small>Work done</small></button>
-      <button type="button" data-qa="tasks" data-go="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
+    </div>
+    <h2 class="home-h">👷 कारीगर <small class="en">Workers</small></h2>
+    <div class="qa">
+      <button type="button" data-qa="att" data-go="att">✅<b>हाज़िरी</b><small>Attendance</small></button>
       <button type="button" data-qa="wage" data-go="wage">👷<b>मज़दूरी</b><small>Wages</small></button>
+      <button type="button" data-qa="tasks" data-go="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
+      <button type="button" data-qa="daywork" data-go="daywork">🏁<b>पूरा काम</b><small>Work done</small></button>
+    </div>
+    <h2 class="home-h">📅 याद और रिपोर्ट <small class="en">Reminders &amp; reports</small></h2>
+    <div class="qa">
+      <button type="button" data-qa="remind" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
       <button type="button" data-qa="month" data-go="month">📊<b>महीना</b><small>Month</small></button>
+    </div>
     </div>
     <div class="home-money" id="home-money"></div>
   </section>
@@ -878,6 +889,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=42"></script>
+<script type="module" src="app.js?v=43"></script>
 </body>
 </html>

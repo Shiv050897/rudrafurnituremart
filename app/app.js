@@ -128,8 +128,9 @@ const ACTIVE_ORDER = ['received', 'confirmed', 'design_approved', 'manufacturing
 async function loadHome() {
   const now = new Date(); const h = now.getHours();
   $('#hello').innerHTML = `${h < 12 ? 'सुप्रभात 🌅' : h < 17 ? 'नमस्ते 🙏' : 'शुभ संध्या 🌇'} <small class="en">Today's work</small>`;
-  const used = useGet('qa'); const qa = $('#qa');
-  [...qa.children].map((b, i) => [b, used[b.dataset.qa] || 0, i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).forEach(([b]) => qa.appendChild(b));
+  // most-used shortcuts first inside each group
+  const used = useGet('qa');
+  document.querySelectorAll('#qa-groups .qa').forEach((qa) => [...qa.children].map((b, i) => [b, used[b.dataset.qa] || 0, i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).forEach(([b]) => qa.appendChild(b)));
   $('#today-date').textContent = hiDate(todayISO());
   const day = todayISO();
   const [att, pay, enq, ord, cash] = await Promise.all([

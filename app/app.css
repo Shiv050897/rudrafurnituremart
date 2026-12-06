@@ -683,3 +683,46 @@ h1 small.en,h2 small.en{font-size:12.5px;color:var(--muted);font-weight:500}
 .seg button{font-size:14px;padding:6px 4px}
 .seg button .count{position:static!important;display:inline-block;vertical-align:middle;margin-left:4px;transform:none!important;min-width:18px;height:18px;line-height:18px;font-size:11px;border-radius:999px}
 .seg button .count:empty,.seg button .count[hidden]{display:none}
+
+/* ================= Bigger, easier-to-read text ================= */
+body{font-size:18px}
+h1{font-size:26px}h2{font-size:20px}
+h1 small.en,h2 small.en{font-size:14px}
+.hint,.item-sub,.msg{font-size:15px}
+.item-name{font-size:18px}
+small{font-size:13px}
+label{font-size:16px}
+input,select,textarea{font-size:18px!important}
+.btn{font-size:17px}.btn small{font-size:12.5px}
+.btn.small,.btn-small{font-size:15.5px}
+/* Today */
+.home-head h1{font-size:25px}
+.home-head .today{font-size:15px}
+.home-h{font-size:16.5px;margin:18px 2px 8px}
+.home-h small.en{font-size:13px}
+.qa-main{gap:8px}
+.qa-main button{min-height:86px;font-size:23px}
+.qa-main button b{font-size:15.5px}.qa-main button small{font-size:11.5px}
+.qa-main .plan{background:#FFF7E6;border-color:#F3D9A4}
+.qa{grid-template-columns:repeat(4,1fr)}
+.qa button{min-height:72px!important;font-size:21px!important}
+.qa button b{font-size:14.5px!important}
+.todo-item{min-height:60px;padding:10px 12px}
+#tab-home .todo-item b,.todo-item b{font-size:17px}
+.todo-item small{font-size:13.5px}
+.todo-item .ic,#tab-home .todo-item .ic{font-size:21px}
+/* menus & tabs */
+.side-group > button,.side-group > a{min-height:48px;font-size:17px}
+.side-group > button b,.side-group > a b{font-size:17px}
+.side-group > button small,.side-group > a small{font-size:13px}
+.side-group h3{font-size:13px}
+.side-group .ic{font-size:19px;width:28px}
+.tabs button{min-height:62px;font-size:20px}
+.tabs button span{font-size:13.5px}.tabs button em{font-size:11px}
+/* lists / attendance / chips */
+.af-name b{font-size:19px}.af-name small{font-size:14px}
+.af-st{font-size:14px}
+.chip{font-size:14.5px}
+.att-btns button{font-size:15px;min-height:60px}.att-btns small{font-size:12px}
+.seg button{font-size:15.5px}
+.toggle button{font-size:16px}
