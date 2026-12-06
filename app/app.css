@@ -476,3 +476,4 @@ body.role-carp .inv-seg{grid-template-columns:repeat(2,1fr)}
 .del.edit{color:var(--ink2)}
 #pay-list .pay-hl{outline:3px solid #F59E0B;outline-offset:2px}
 .pay-was{background:var(--half-bg);border:1px solid #F59E0B;border-radius:12px;padding:8px 12px;color:var(--ink)}
+.btn-reduce{border-color:#FCA5A5!important;color:var(--out)!important}

@@ -714,19 +714,12 @@ async function loadWages() {
     const dueText = due > 0 ? `देना बाक़ी ${rupee(due)}<small>To pay</small>` : due === 0 ? 'हिसाब पूरा ✓<small>Settled</small>' : `ज़्यादा दिया ${rupee(-due)}<small>Overpaid</small>`;
     return `<div class="item wage-item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़</div></div><div class="due ${cls}">${dueText}</div></div>
       <div class="wage-grid"><div>✅ पूरे दिन<small>Full days</small><b>${w.full_days}</b></div><div>🌗 आधे दिन<small>Half days</small><b>${w.half_days}</b></div><div>🏖️ छुट्टी · ⏱ OT<small>Leave · overtime</small><b>${w.leave_days} · ${Number(w.ot_hours)}घं</b></div><div>💰 कमाई<small>Earned</small><b>${rupee(w.earned)}</b></div><div>⏩ एडवांस<small>Advance</small><b>${rupee(w.advance)}</b></div><div>💵 मज़दूरी दी<small>Paid</small><b>${rupee(w.wage_paid)}</b></div></div>
-      <div class="row-btns" style="margin-top:10px"><button type="button" class="btn btn-main btn-small" data-pay="${w.id}" data-name="${esc(w.name)}" data-due="${Math.max(0, due)}">💵 पैसे दें <small>Pay</small></button>${Number(w.wage_paid) + Number(w.advance) + Number(w.bonus || 0) > 0 ? `<button type="button" class="btn btn-soft btn-small" data-fixw="${w.id}">✏️ दिया हुआ ठीक करें <small>Correct a payment</small></button>` : ''}</div></div>`;
+      <div class="row-btns" style="margin-top:10px"><button type="button" class="btn btn-main btn-small" data-pay="${w.id}" data-name="${esc(w.name)}" data-due="${Math.max(0, due)}">💵 पैसे दें <small>Pay</small></button>${Number(w.wage_paid) + Number(w.advance) + Number(w.bonus || 0) > 0 ? `<button type="button" class="btn btn-soft btn-small btn-reduce" data-reduce="${w.id}" data-name="${esc(w.name)}">➖ घटाएँ <small>Reduce</small></button>` : ''}</div></div>`;
   }).join('');
   box.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => openPay(b.dataset.pay, b.dataset.name, b.dataset.due)));
-  box.querySelectorAll('[data-fixw]').forEach((b) => b.addEventListener('click', () => {
-    const rows = [...document.querySelectorAll(`#pay-list [data-pworker="${b.dataset.fixw}"]`)];
-    document.querySelectorAll('#pay-list .pay-hl').forEach((r) => r.classList.remove('pay-hl'));
-    rows.forEach((r) => r.classList.add('pay-hl'));
-    if (rows.length === 1) { rows[0].querySelector('[data-editpay]')?.click(); return; }
-    rows[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    toast('👇 जो भुगतान ग़लत है, उस पर “✏️ ठीक करें” दबाएँ');
-  }));
+  box.querySelectorAll('[data-reduce]').forEach((b) => b.addEventListener('click', () => openReduce(b.dataset.reduce, b.dataset.name)));
   const payBox = $('#pay-list');
-  const prow = pays.data || [];
+  const prow = pays.data || []; wagePays = prow;
   if (!prow.length) { payBox.innerHTML = '<div class="empty">इस महीने अभी कोई भुगतान नहीं।<br><small>No payments this month.</small></div>'; return; }
   const name = (id) => workers.find((w) => w.id === id)?.name || '';
   payBox.innerHTML = prow.map((p, i) => `<div class="item" data-pworker="${p.worker_id}"><div class="item-top"><div><div class="item-name">${esc(name(p.worker_id))} · ${KIND[p.kind]}</div><div class="item-sub">${hiDate(p.paid_on)} · ${MODE[p.mode]}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div style="text-align:right"><div class="amt-out">${rupee(p.amount)}</div><button type="button" class="del edit" data-editpay="${i}">✏️ ठीक करें</button> <button type="button" class="del" data-delpay="${p.id}">🗑 हटाएँ</button></div></div></div>`).join('');
@@ -739,8 +732,46 @@ async function loadWages() {
     toast('हटा दिया'); loadWages();
   }));
 }
+// ➖ Reduce: take an amount off what was paid this month (newest payment first; a payment that reaches 0 is removed)
+let wagePays = [], reduceWorker = null;
+function paidByKind(workerId) { const t = { wage: 0, advance: 0, bonus: 0 }; wagePays.filter((p) => p.worker_id === workerId).forEach((p) => { t[p.kind] += Number(p.amount) || 0; }); return t; }
+function reduceInfo() {
+  const t = paidByKind(reduceWorker); const f = $('#pay-form');
+  $('#pay-was').innerHTML = `इस महीने दिया: 💰 मज़दूरी <b>${rupee(t.wage)}</b> · ⏩ एडवांस <b>${rupee(t.advance)}</b> · 🎁 बोनस <b>${rupee(t.bonus)}</b><br>${KIND[payKind]} में से ज़्यादा से ज़्यादा ${rupee(t[payKind])} घटा सकते हैं। <span class="en">Paid this month; you can reduce up to ${rupee(t[payKind])} from ${payKind}.</span>`;
+  f.amount.max = t[payKind] || '';
+}
+function openReduce(workerId, name) {
+  const f = $('#pay-form'); f.reset(); f.worker_id.value = workerId; f.pay_id.value = ''; f.dataset.mode = 'reduce'; reduceWorker = workerId;
+  const t = paidByKind(workerId);
+  setPayKind(t.wage > 0 ? 'wage' : t.advance > 0 ? 'advance' : 'bonus');
+  $('#pay-title').textContent = `➖ ${name} — दिया हुआ घटाएँ`; $('#pay-msg').textContent = '';
+  $('#pay-was').hidden = false; reduceInfo();
+  $('#pay-hint').innerHTML = 'ग़लत ज़्यादा लिखा था? जितना ज़्यादा लिखा, उतना यहाँ लिखें। “रोज़ का हिसाब” भी अपने आप ठीक हो जाएगा। <span class="en">Enter how much was entered too much; the cash book is corrected too.</span>';
+  document.querySelectorAll('.pay-only').forEach((x) => { x.hidden = true; });
+  $('#pay-sheet').hidden = false; f.amount.focus();
+}
+async function saveReduce() {
+  const f = $('#pay-form'); const amt = Math.round(Number(f.amount.value) * 100) / 100; const t = paidByKind(reduceWorker);
+  if (!(amt > 0)) { msg('#pay-msg', 'कितना घटाना है, लिखें। / Enter the amount to reduce.'); f.amount.focus(); return; }
+  if (amt > t[payKind] + 0.001) { msg('#pay-msg', `${KIND[payKind]} में इस महीने सिर्फ़ ${rupee(t[payKind])} दिया है। / Only ${rupee(t[payKind])} paid as ${payKind}.`); f.amount.focus(); return; }
+  if (!confirm(`${KIND[payKind]} में से ${rupee(amt)} घटाएँ? “रोज़ का हिसाब” भी बदल जाएगा।\nReduce ${payKind} by ${rupee(amt)}?`)) return;
+  const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+  let left = amt; const why = f.note.value.trim();
+  const list = wagePays.filter((p) => p.worker_id === reduceWorker && p.kind === payKind).sort((a, b) => (b.paid_on > a.paid_on ? 1 : b.paid_on < a.paid_on ? -1 : 0));
+  for (const p of list) {
+    if (left <= 0.001) break;
+    const take = Math.min(left, Number(p.amount)); const rest = Math.round((Number(p.amount) - take) * 100) / 100;
+    const note = `${p.note ? p.note + ' · ' : ''}घटाया ₹${take}${why ? ' (' + why + ')' : ''}`.slice(0, 200);
+    const { error } = rest > 0.001
+      ? await supabase.from('shop_worker_payments').update({ amount: rest, note }).eq('id', p.id)
+      : await supabase.from('shop_worker_payments').delete().eq('id', p.id);
+    if (error) { btn.disabled = false; msg('#pay-msg', friendly(error)); loadWages(); return; }
+    left = Math.round((left - take) * 100) / 100;
+  }
+  btn.disabled = false; $('#pay-sheet').hidden = true; toast(`➖ ${rupee(amt)} घटा दिया ✓`); loadWages();
+}
 function openPayEdit(p, name) {
-  const f = $('#pay-form'); f.reset(); f.worker_id.value = p.worker_id; f.pay_id.value = p.id;
+  const f = $('#pay-form'); f.reset(); f.worker_id.value = p.worker_id; f.pay_id.value = p.id; f.dataset.mode = ''; document.querySelectorAll('.pay-only').forEach((x) => { x.hidden = false; });
   f.amount.value = Number(p.amount); f.mode.value = p.mode; f.paid_on.value = p.paid_on; f.note.value = p.note || '';
   setPayKind(p.kind); $('#pay-title').textContent = `✏️ ${name} का भुगतान ठीक करें`; $('#pay-msg').textContent = '';
   $('#pay-was').hidden = false; $('#pay-was').innerHTML = `पहले दर्ज: <b>${rupee(p.amount)}</b> ${KIND[p.kind]} · ${hiDate(p.paid_on)} · ${MODE[p.mode]} <span class="en">Saved earlier — change the amount and save. To remove it fully, use 🗑 हटाएँ.</span>`;
@@ -748,7 +779,7 @@ function openPayEdit(p, name) {
   $('#pay-sheet').hidden = false; f.amount.focus(); f.amount.select();
 }
 function openPay(workerId, name, due) {
-  const f = $('#pay-form'); f.reset(); f.worker_id.value = workerId; f.pay_id.value = ''; f.paid_on.value = todayISO();
+  const f = $('#pay-form'); f.reset(); f.worker_id.value = workerId; f.pay_id.value = ''; f.dataset.mode = ''; f.amount.removeAttribute('max'); document.querySelectorAll('.pay-only').forEach((x) => { x.hidden = false; }); f.paid_on.value = todayISO();
   $('#pay-was').hidden = true; $('#pay-hint').innerHTML = 'यह रक़म “रोज़ का हिसाब” में भी अपने आप जुड़ जाएगी। <span class="en">Also added to the cash book.</span>';
   if (Number(due) > 0) f.amount.value = due;
   setPayKind('wage'); $('#pay-title').textContent = `${name} को पैसे दें`; $('#pay-msg').textContent = '';
@@ -848,10 +879,11 @@ function setupForms() {
   });
 
   const pf = $('#pay-form');
-  pf.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => setPayKind(b.dataset.kind)));
+  pf.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => { setPayKind(b.dataset.kind); if (pf.dataset.mode === 'reduce') reduceInfo(); }));
   $('#pay-cancel').addEventListener('click', () => { $('#pay-sheet').hidden = true; });
   pf.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (pf.dataset.mode === 'reduce') return saveReduce();
     const amount = Number(pf.amount.value);
     if (!(amount > 0)) { msg('#pay-msg', 'सही रक़म लिखें। / Enter the amount.'); pf.amount.focus(); return; }
     const row = { amount, kind: payKind, mode: pf.mode.value, paid_on: pf.paid_on.value || todayISO(), note: pf.note.value.trim() || null };

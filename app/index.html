@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=19">
+<link rel="stylesheet" href="app.css?v=20">
 </head>
 <body>
 <header class="bar">
@@ -789,11 +789,11 @@
     </div>
     <div class="row">
       <label>💰 रक़म ₹ <small>Amount</small><input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1" required></label>
-      <label>कैसे <small>How</small><select name="mode"><option value="cash">💵 नकद / Cash</option><option value="upi">📱 UPI</option><option value="bank">🏦 बैंक / Bank</option></select></label>
+      <label class="pay-only">कैसे <small>How</small><select name="mode"><option value="cash">💵 नकद / Cash</option><option value="upi">📱 UPI</option><option value="bank">🏦 बैंक / Bank</option></select></label>
     </div>
     <div class="row">
-      <label>📅 तारीख़ <small>Date</small><input name="paid_on" type="date" required></label>
-      <label>📝 नोट <small>Note, optional</small><input name="note" maxlength="200"></label>
+      <label class="pay-only">📅 तारीख़ <small>Date</small><input name="paid_on" type="date" required></label>
+      <label>📝 नोट <small>Note / reason, optional</small><input name="note" maxlength="200"></label>
     </div>
     <p class="hint" id="pay-hint">यह रक़म “रोज़ का हिसाब” में भी अपने आप जुड़ जाएगी। <span class="en">Also added to the cash book.</span></p>
     <div class="row-btns"><button class="btn btn-main btn-big" type="submit">✔ सेव करें <small>Save</small></button><button class="btn btn-soft" type="button" id="pay-cancel">✖ बंद <small>Close</small></button></div>
@@ -821,6 +821,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=33"></script>
+<script type="module" src="app.js?v=34"></script>
 </body>
 </html>
