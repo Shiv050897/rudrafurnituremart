@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=16">
+<link rel="stylesheet" href="app.css?v=17">
 </head>
 <body>
 <header class="bar">
@@ -85,6 +85,7 @@
   </div>
   <div class="side-group"><h3>और <small>More</small></h3>
     <a href="../admin/" target="_blank" rel="noopener" class="only-owner"><span class="ic">🛋️</span><span><b>एडमिन पोर्टल</b><small>Admin portal (owner)</small></span></a>
+    <button type="button" data-go="refer" class=""><span class="ic">🤝</span><span><b>रेफ़र करें, इनाम पाएँ</b><small>Referral</small></span></button>
     <button type="button" data-go="remind" class=""><span class="ic">⏰</span><span><b>रिमाइंडर</b><small>Reminders</small></span></button>
     <a href="../" target="_blank" rel="noopener" class=""><span class="ic">🌐</span><span><b>वेबसाइट</b><small>Website</small></span></a>
     <a href="tel:9451713626" class=""><span class="ic">📞</span><span><b>दुकान का फ़ोन</b><small>Call shop</small></span></a>
@@ -169,8 +170,19 @@
         <button type="button" class="btn btn-soft ob-add" id="ord-add">➕ और सामान जोड़ें<small>Add another item</small></button>
       </div>
 
+      <div class="card ob-step ob-offers" id="ord-offers">
+        <h2><span class="ob-n">3</span> 🎟️ छूट <small class="en">Coupon &amp; referral — optional</small></h2>
+        <div id="ord-off-old" hidden></div>
+        <div id="ord-off-new">
+          <label>🎟️ कूपन कोड <small>Coupon code</small><input name="coupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: DIWALI10"></label>
+          <label>🤝 रेफ़रल कोड <small>Referral code — new customer, bill ₹5,000+ → ₹500 off</small><input name="referral" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: RAMES1234"></label>
+          <label class="ob-check" id="ord-rw-row" hidden><input type="checkbox" name="usereward"><span id="ord-rw-text"></span></label>
+          <div id="ord-off-msg" class="off-msg" aria-live="polite"></div>
+        </div>
+      </div>
+
       <div class="card ob-step">
-        <h2><span class="ob-n">3</span> 💰 पैसे <small class="en">Payment</small></h2>
+        <h2><span class="ob-n">4</span> 💰 पैसे <small class="en">Payment</small></h2>
         <p class="hint" id="ord-paid-before"></p>
         <p class="ob-q">ग्राहक ने अभी कितना दिया? <small class="en">How much did the customer pay now?</small></p>
         <div class="ob-choice" id="ord-pay" role="group">
@@ -198,7 +210,7 @@
 
       <div class="ob-bar">
         <div class="ob-sum">
-          <span>कुल<small>Total</small><b id="ord-total">₹0</b></span>
+          <span>कुल<small>Total</small><b id="ord-total">₹0</b><i class="ob-disc" id="ord-disc" hidden></i></span>
           <span class="ok">मिला<small>Paid</small><b id="ord-paid-sum">₹0</b></span>
           <span class="due">बाक़ी<small>Pending</small><b id="ord-pending">₹0</b></span>
         </div>
@@ -527,6 +539,12 @@
     </div>
   </section>
 
+  <!-- Referral (admin, MD, senior carpenter): own code, share, rewards -->
+  <section class="panel" id="tab-refer" hidden>
+    <div class="head"><h1>🤝 रेफ़र करें, इनाम पाएँ <small class="en">Refer &amp; earn</small></h1><button type="button" class="btn btn-soft small" id="ref-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
+    <div id="ref-box"><div class="empty">⏳</div></div>
+  </section>
+
   <!-- More -->
   <section class="panel" id="tab-more" hidden>
     <div class="head"><h1>और काम <small class="en">More</small></h1></div>
@@ -541,6 +559,7 @@
       <button type="button" data-go="kpi" class="only-mgr">🏆<b>कारीगर KPI</b><small>Workers KPI</small></button>
       <button type="button" data-go="report" class="only-mgr">📅<b>रोज़ का काम</b><small>Work report</small></button>
       <button type="button" data-go="myearn" class="only-carp">💰<b>मेरी कमाई</b><small>My earnings</small></button>
+      <button type="button" data-go="refer">🤝<b>रेफ़रल</b><small>Refer &amp; earn</small></button>
       <button type="button" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
       <button type="button" data-go="export" class="only-mgr">📤<b>डाउनलोड / Google Sheet</b><small>Export all data</small></button>
       <button type="button" data-go="gst" class="only-owner">🧾<b>GST सेटिंग</b><small>GST number &amp; rates</small></button>
@@ -712,6 +731,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=27"></script>
+<script type="module" src="app.js?v=28"></script>
 </body>
 </html>

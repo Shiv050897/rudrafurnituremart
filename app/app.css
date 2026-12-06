@@ -433,3 +433,17 @@ body.role-carp .tabs{grid-template-columns:repeat(5,1fr)}
 .sy-card{padding:12px}.sy-card .btn-big{width:100%;margin:6px 0}
 .sy-file{display:block;width:100%;text-align:center;cursor:pointer;margin:6px 0;box-sizing:border-box}
 .sy-item.made{opacity:.75}
+/* coupons & referral */
+.ob-disc{display:block;font-style:normal;font-size:11px;color:var(--in);font-weight:700}
+.ob-check{display:flex!important;align-items:flex-start;gap:10px;background:var(--in-bg);border:1px solid #86EFAC;border-radius:12px;padding:10px 12px;font-weight:600}
+.ob-check input{width:24px;height:24px;flex:0 0 auto;margin-top:2px}
+.ob-check small{display:block;font-size:12px;color:var(--muted)}
+.off-msg p{margin:6px 0;font-weight:700;font-size:15px}.off-msg .ok{color:var(--in)}.off-msg .bad{color:var(--out)}
+.off-saved{background:var(--in-bg);border:1px solid #86EFAC;border-radius:12px;padding:10px 12px}.off-saved p{margin:4px 0;font-weight:700}
+.ref-card{text-align:center}.ref-code{font-size:34px;font-weight:800;letter-spacing:3px;margin:4px 0 12px;color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace}
+.ref-card .row-btns{justify-content:center}
+.ref-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.ref-stats span{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 4px;text-align:center;font-weight:700;font-size:14px}
+.ref-stats small{display:block;font-size:11px;color:var(--muted)}.ref-stats b{display:block;font-size:20px}
+.ref-stats .big{background:var(--in-bg);border-color:#86EFAC}.ref-stats .big b{color:var(--in)}
+.item b.in{color:var(--in)}.item b.out{color:var(--out)}

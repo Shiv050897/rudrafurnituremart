@@ -142,6 +142,23 @@ async function orderBundle(orderId: string) {
   return { order, items: items || [], pays: pays || [], invoice: bill?.invoice_number || "", billData: bill?.bill_data || null };
 }
 
+// Coupon / referral / reward lines on an order: [English label for the PDF, Hindi+English label for email, amount]
+function discountLines(o: any): [string, string, number][] {
+  const out: [string, string, number][] = [];
+  if (Number(o.coupon_discount) > 0 && o.coupon_code) out.push([`Coupon ${o.coupon_code}`, `🎟️ कूपन ${o.coupon_code} · Coupon`, Number(o.coupon_discount)]);
+  if (Number(o.referral_discount) > 0 && o.referral_code) out.push([`Referral discount (${o.referral_code})`, `🤝 रेफ़रल छूट ${o.referral_code} · Referral`, Number(o.referral_discount)]);
+  if (Number(o.reward_used) > 0) out.push(["Referral reward used", "🎁 रेफ़रल इनाम · Referral reward", Number(o.reward_used)]);
+  const rest = Number(o.discount || 0) - out.reduce((t, x) => t + x[2], 0);
+  if (rest > 0.009) out.push([o.coupon_code && !out.length ? `Coupon ${o.coupon_code}` : "Discount", o.coupon_code && !out.length ? `🎟️ कूपन ${o.coupon_code} · Coupon` : "छूट · Discount", rest]);
+  return out;
+}
+// Email rows for the discount: items total, each discount, so the customer sees exactly what was taken off
+function discountRows(o: any): Row[] {
+  const l = discountLines(o);
+  if (!l.length) return [];
+  return [["सामान का कुल · Items total", rupee(o.subtotal)] as Row, ...l.map(([, hi, v]) => [hi, "− " + rupee(v)] as Row)];
+}
+
 // One receipt per verified payment: "paid" = all verified payments up to and including this one.
 const MODE_NAME: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer" };
 function receiptData(b: any, shop: any, paymentId?: string) {
@@ -162,6 +179,7 @@ function receiptData(b: any, shop: any, paymentId?: string) {
     payRef: thisPay?.transaction_reference || "", paidOn: IST(thisPay?.verified_at || thisPay?.submitted_at || new Date()),
     items: b.items.map((i: any) => ({ name: i.product_name, detail: i.selected_size || i.custom_dimensions || "", qty: i.quantity, rate: Number(i.unit_price || 0), amount: Number(i.line_total ?? Number(i.unit_price || 0) * i.quantity) })),
     subtotal: Number(o.subtotal || 0), delivery: Number(o.delivery_charge || 0), discount: Number(o.discount || 0), total,
+    discounts: discountLines(o).map(([label, , amount]) => ({ label, amount })),
     paid: paidToDate, thisPayment: Number(thisPay?.amount || paidToDate), balance: Math.max(0, total - paidToDate), isPartial,
     verifiedBy: thisPay?.verified_by || null,
   };
@@ -177,8 +195,10 @@ function billData(b: any, shop: any) {
   d.payMode = [...new Set(b.pays.map((p: any) => MODE_NAME[p.mode] || "UPI"))].join(" + ") || d.payMode;
   if (bd.gst_applied) {
     const by: Record<string, { taxable: number; tax: number }> = {};
+    // a discount lowers the taxable value of every item in the same proportion
+    const gross = Number(d.subtotal || 0); const factor = gross > 0 && d.discount > 0 ? Math.max(0, (gross - d.discount) / gross) : 1;
     for (const it of (bd.items || [])) {
-      const r = Number(it.gst_rate || 0); const q = Number(it.quantity || 1); const base = Number(it.unit_price || 0) * q;
+      const r = Number(it.gst_rate || 0); const q = Number(it.quantity || 1); const base = Number(it.unit_price || 0) * q * factor;
       by[r] = by[r] || { taxable: 0, tax: 0 }; by[r].taxable += base; by[r].tax += base * r / 100;
     }
     d.gst = Object.entries(by).filter(([r]) => Number(r) > 0).map(([r, v]) => ({ rate: Number(r), taxable: v.taxable, cgst: v.tax / 2, sgst: v.tax / 2 }));
@@ -263,7 +283,7 @@ async function sendCustomer(row: Record<string, any>) {
     subject = `🛒 ऑर्डर मिल गया · Order received — ${o.order_number}`;
     html = customerPage("🛒 आपका ऑर्डर मिल गया", `नमस्ते ${esc(o.customer_name)} जी 🙏`,
       "रुद्र फ़र्नीचर मार्ट पर ऑर्डर करने के लिए धन्यवाद। हम जल्दी ही आपको कॉल करके ऑर्डर पक्का करेंगे। भुगतान होते ही आपकी रसीद (PDF) इसी ईमेल पर आ जाएगी।<br><span style='color:#6E5D4B;font-size:13px'>Thank you for your order. We will call you soon to confirm it. Your receipt (PDF) will be emailed as soon as payment is received.</span>",
-      [["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ["कुल रक़म · Total", rupee(o.total)], ["डिलीवरी पता · Address", [o.address_line, o.city, o.pincode].filter(Boolean).join(", ")]],
+      [["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ...discountRows(o), ["कुल रक़म · Total", rupee(o.total)], ["डिलीवरी पता · Address", [o.address_line, o.city, o.pincode].filter(Boolean).join(", ")]],
       "", ["💳 भुगतान करें / बिल देखें · Pay or view bill", `${SITE}/order-bill.html`]);
   } else if (row.kind === "customer_bill") {
     if (!b.invoice) return { ok: false, error: "no approved bill for this order" };
@@ -272,7 +292,7 @@ async function sendCustomer(row: Record<string, any>) {
     subject = `🧾 आपका बिल · Your bill ${d.receiptNo} — ${o.order_number}`;
     html = customerPage("🧾 आपका बिल तैयार है", `नमस्ते ${esc(o.customer_name)} जी 🙏`,
       `रुद्र फ़र्नीचर मार्ट से ख़रीदारी के लिए धन्यवाद। आपका बिल (PDF) इस ईमेल के साथ लगा है।<br><span style='color:#6E5D4B;font-size:13px'>Thank you for shopping with us. Your bill (PDF) is attached to this email.</span>`,
-      [["बिल नंबर · Bill no.", d.receiptNo], ["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ["कुल रक़म · Total", rupee(d.total)], ["मिला · Paid", rupee(d.paid)], ["बाक़ी · Balance", d.balance > 0 ? rupee(d.balance) : "कुछ बाक़ी नहीं ✓ · Nil"], ["GSTIN", d.gstin || ""]],
+      [["बिल नंबर · Bill no.", d.receiptNo], ["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ...discountRows(o), ["कुल रक़म · Total", rupee(d.total)], ["मिला · Paid", rupee(d.paid)], ["बाक़ी · Balance", d.balance > 0 ? rupee(d.balance) : "कुछ बाक़ी नहीं ✓ · Nil"], ["GSTIN", d.gstin || ""]],
       `<div style="margin:16px 0 0;background:#DCFCE7;border:1px solid #86EFAC;border-radius:12px;padding:12px 14px;color:#14532D">📎 <b>बिल PDF नीचे लगा है</b> · Bill PDF attached below<br><span style="font-size:13px">${esc(filename)}</span></div>`,
       ["🧾 बिल ऑनलाइन देखें · View bill online", `${SITE}/order-bill.html`]);
   } else {
@@ -282,7 +302,7 @@ async function sendCustomer(row: Record<string, any>) {
     subject = d.isPartial ? `✅ ${rupee(d.thisPayment)} का भुगतान मिला · Part payment received — ${o.order_number}` : `✅ भुगतान मिल गया · Payment received — ${o.order_number}`;
     html = customerPage(d.isPartial ? "✅ आपका आंशिक भुगतान मिल गया" : "✅ आपका भुगतान मिल गया, धन्यवाद!", `नमस्ते ${esc(o.customer_name)} जी 🙏`,
       `हमें आपका <b>${rupee(d.thisPayment)}</b> का भुगतान मिल गया है। आपकी रसीद (PDF) इस ईमेल के साथ लगी है — उसे खोलकर डाउनलोड कर लें।<br><span style='color:#6E5D4B;font-size:13px'>We have received your payment of ${pdfMoney(d.thisPayment)}. Your receipt PDF is attached to this email — open it to download.</span>`,
-      [["रसीद नंबर · Receipt no.", d.receiptNo], ["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ["कुल रक़म · Order total", rupee(d.total)], ["अब तक मिला · Paid so far", rupee(d.paid)], ["बाक़ी · Balance", d.balance > 0 ? rupee(d.balance) : "कुछ बाक़ी नहीं ✓ · Nil"], ["भुगतान का तरीका · Paid by", d.payMode], ["UPI नंबर / UTR", d.payMode === "UPI" ? d.payRef : ""]],
+      [["रसीद नंबर · Receipt no.", d.receiptNo], ["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ...discountRows(o), ["कुल रक़म · Order total", rupee(d.total)], ["अब तक मिला · Paid so far", rupee(d.paid)], ["बाक़ी · Balance", d.balance > 0 ? rupee(d.balance) : "कुछ बाक़ी नहीं ✓ · Nil"], ["भुगतान का तरीका · Paid by", d.payMode], ["UPI नंबर / UTR", d.payMode === "UPI" ? d.payRef : ""]],
       `<div style="margin:16px 0 0;background:#DCFCE7;border:1px solid #86EFAC;border-radius:12px;padding:12px 14px;color:#14532D">📎 <b>रसीद PDF नीचे लगी है</b> · Receipt PDF attached below<br><span style="font-size:13px">${esc(filename)}</span></div>`,
       ["🧾 बिल ऑनलाइन देखें · View bill online", `${SITE}/order-bill.html`]);
   }
@@ -315,7 +335,7 @@ async function sendCustomer(row: Record<string, any>) {
   const payList = b.pays.map((p: any) => `${IST(p.verified_at || p.submitted_at)} · ${rupee(p.amount)} · ${MODE_NAME[p.mode] || "UPI"}${p.transaction_reference ? " · " + p.transaction_reference : ""}`).join("\n");
   const teamHtml = page(isBill ? `🧾 भुगतान वेरिफ़ाई · बिल बना — ${esc(d2.receiptNo)}` : d2.isPartial ? "✅ भुगतान वेरिफ़ाई हुआ (आंशिक) · Part payment verified" : "✅ भुगतान वेरिफ़ाई हुआ · Payment verified",
     `<b>${esc(o.customer_name)}</b> का भुगतान वेरिफ़ाई हो गया। ${isBill ? "बिल PDF साथ में लगा है।" : hasBill ? "बिल और रसीद दोनों PDF साथ में लगे हैं।" : "रसीद PDF साथ में लगी है — बिल बनते ही वह भी ईमेल होगा।"}<br><span style="color:#6E5D4B;font-size:13px">Payment verified. ${isBill ? "Bill PDF attached." : hasBill ? "Bill and receipt PDFs attached." : "Receipt PDF attached; the bill will be emailed when it is made."}</span>`,
-    [["बिल · Bill", isBill ? d2.receiptNo : ""], ["ऑर्डर · Order", o.order_number], ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", o.phone], ["यह भुगतान · This payment", isBill ? "" : `${rupee(d2.thisPayment)} (${d2.payMode})`], ["अब तक मिला · Paid so far", rupee(d2.paid)], ["कुल · Total", rupee(d2.total)], ["बाक़ी · Balance", d2.balance > 0 ? rupee(d2.balance) : "—"], ["UPI नंबर / UTR", d2.payRef], [isBill ? "किसने बनाया · Made by" : "किसने वेरिफ़ाई किया · Verified by", byText], ["बिल · Bill no.", !isBill && b.invoice ? b.invoice : ""], ["सारे भुगतान · All payments", payList]],
+    [["बिल · Bill", isBill ? d2.receiptNo : ""], ["ऑर्डर · Order", o.order_number], ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", o.phone], ["यह भुगतान · This payment", isBill ? "" : `${rupee(d2.thisPayment)} (${d2.payMode})`], ["अब तक मिला · Paid so far", rupee(d2.paid)], ...discountRows(o), ["कुल · Total", rupee(d2.total)], ["बाक़ी · Balance", d2.balance > 0 ? rupee(d2.balance) : "—"], ["UPI नंबर / UTR", d2.payRef], [isBill ? "किसने बनाया · Made by" : "किसने वेरिफ़ाई किया · Verified by", byText], ["बिल · Bill no.", !isBill && b.invoice ? b.invoice : ""], ["सारे भुगतान · All payments", payList]],
     o.phone, o.customer_name, ["🛒 ऐप में ऑर्डर देखें · Open orders", `${SITE}/app/#orders`]).replace("</table>", `</table><div style="margin:14px 0 0;background:${customerOk ? "#DCFCE7" : "#FEF3C7"};border:1px solid ${customerOk ? "#86EFAC" : "#F59E0B"};border-radius:12px;padding:12px 14px;color:${customerOk ? "#14532D" : "#78350F"}">${forward}</div>`);
   const r2 = await sendTeam({ subject: isBill ? `🧾 वेरिफ़ाई + बिल · ${d2.receiptNo} — ${o.customer_name} · ${rupee(d2.total)}` : `✅ भुगतान वेरिफ़ाई · ${rupee(d2.thisPayment)} — ${o.customer_name} · ${o.order_number}${b.invoice ? " · बिल " + b.invoice : ""}`, html: teamHtml, attachments: teamAttach }, `rfm-team-${row.id}`);
   const note = [customerOk ? "" : customerNote, r2.note].filter(Boolean).join("; ");

@@ -176,7 +176,8 @@ export async function buildReceipt(lib, d) {
   const trow = (k, v, o = {}) => { text(k, tx + 10, ty, { size: o.size || 10, font: o.bold ? B : R, color: o.color || C.muted }); right(v, W - M - 10, ty, { size: o.size || 10, font: o.bold ? B : R, color: o.color || C.ink }); ty -= o.gap || 16; };
   trow('Subtotal', money(d.subtotal));
   if (Number(d.delivery)) trow('Delivery', money(d.delivery));
-  if (Number(d.discount)) trow('Discount', '- ' + money(d.discount));
+  if (d.discounts && d.discounts.length) { for (const x of d.discounts) trow(toLatin(x.label), '- ' + money(x.amount)); }
+  else if (Number(d.discount)) trow('Discount', '- ' + money(d.discount));
   hline(tx + 10, W - M - 10, ty + 8, C.line);
   if (d.gst && d.gst.length) {
     for (const g of d.gst) {

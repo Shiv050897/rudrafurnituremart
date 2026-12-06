@@ -35,6 +35,7 @@ function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.
 function msg(sel, text, ok) { const n = $(sel); n.textContent = text; n.className = 'msg ' + (ok ? 'ok' : 'bad'); }
 function friendly(error) {
   const m = String(error?.message || error || '');
+  if (/^(🎟️|🤝|🎁|🧾)/u.test(m)) return m;
   if (/row-level security|permission|Not authorized/i.test(m)) return 'अनुमति नहीं है। कंपनी के खाते से लॉग इन करें।';
   if (/phone/i.test(m)) return 'मोबाइल नंबर 10 अंकों का होना चाहिए।';
   if (/foreign key|violates.*restrict/i.test(m)) return 'इस कारीगर के भुगतान दर्ज हैं, इसलिए हटा नहीं सकते। “अभी काम कर रहा है” का निशान हटा दें।';
@@ -100,9 +101,9 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
-const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'more'];
+const loaders = { refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
@@ -1193,6 +1194,8 @@ function reminderLink(o, upi) {
 
 // ---------- new bill / order, or edit an old order ----------
 let ordMode = 'cash', ordPaidBefore = 0, ordPay = 'none';
+// Offers on the bill: ordOffer = live preview from the server, ordOfferOld = offers already saved on the order (edit)
+let ordOffer = null, ordOfferOld = null, ordBilled = false, offTimer = null, offSeq = 0;
 function ordItemRow(it = {}) {
   const d = document.createElement('div'); d.className = 'ord-item';
   d.innerHTML = `<div class="oi-top"><b class="oi-no"></b><button type="button" class="rm" aria-label="हटाएँ">✖ हटाएँ<small>Remove</small></button></div>
@@ -1203,20 +1206,85 @@ function ordItemRow(it = {}) {
       <label class="oi-rate">दाम ₹ <small>Price</small><input data-f="rate" type="number" inputmode="numeric" min="0" step="1" placeholder="₹" value="${it.rate != null ? Math.round(it.rate) : ''}"></label>
     </div>
     <p class="ln">= ₹0</p>`;
-  d.querySelectorAll('input').forEach((i) => i.addEventListener('input', ordCalc));
-  d.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { const q = d.querySelector('[data-f=qty]'); q.value = Math.max(1, (Number(q.value) || 1) + Number(b.dataset.d)); ordCalc(); }));
+  d.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { ordCalc(); ordOfferRefresh(); }));
+  d.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { const q = d.querySelector('[data-f=qty]'); q.value = Math.max(1, (Number(q.value) || 1) + Number(b.dataset.d)); ordCalc(); ordOfferRefresh(); }));
   d.querySelector('.rm').addEventListener('click', () => { if (document.querySelectorAll('#ord-items .ord-item').length > 1) d.remove(); else d.querySelectorAll('input').forEach((i) => { i.value = i.dataset.f === 'qty' ? 1 : ''; }); ordCalc(); });
   $('#ord-items').appendChild(d); ordCalc();
   return d;
 }
 function ordItems() { return [...document.querySelectorAll('#ord-items .ord-item')].map((r) => ({ name: r.querySelector('[data-f=name]').value.trim(), size: r.querySelector('[data-f=size]').value.trim(), qty: Number(r.querySelector('[data-f=qty]').value) || 0, rate: Number(r.querySelector('[data-f=rate]').value) || 0 })); }
-function ordTotal() { return ordItems().reduce((t, i) => t + i.qty * i.rate, 0); }
+function ordSubtotal() { return ordItems().reduce((t, i) => t + i.qty * i.rate, 0); }
+function ordDiscount() {
+  if (ordOfferOld) return Number(ordOfferOld.discount) || 0;
+  return ordOffer && Math.abs(Number(ordOffer.subtotal) - ordSubtotal()) < 0.01 ? Number(ordOffer.discount) || 0 : 0;
+}
+function ordTotal() { return Math.max(0, ordSubtotal() - ordDiscount()); }
+// Only the parts that passed go to the server, so a bad code never blocks saving the bill
+function ordOffersToSend() {
+  if (ordOfferOld || !ordOffer || Math.abs(Number(ordOffer.subtotal) - ordSubtotal()) >= 0.01) return null;
+  const o = {};
+  if (ordOffer.coupon?.ok) o.coupon = ordOffer.coupon.code;
+  if (ordOffer.referral?.ok) o.referral = ordOffer.referral.code;
+  if (Number(ordOffer.reward?.used) > 0) o.reward = Number(ordOffer.reward.used);
+  return Object.keys(o).length ? o : null;
+}
+function offerLines(x) {
+  // x: saved offers (orders) or preview → [[label, amount]]
+  if (!x) return [];
+  if (x.coupon !== undefined || x.referral !== undefined || x.reward?.available !== undefined) {
+    return [x.coupon?.ok && [`🎟️ कूपन ${x.coupon.code}`, x.coupon.discount], x.referral?.ok && [`🤝 रेफ़रल ${x.referral.code}`, x.referral.discount], Number(x.reward?.used) > 0 && ['🎁 रेफ़रल इनाम', x.reward.used]].filter(Boolean);
+  }
+  return [x.coupon_code && [`🎟️ कूपन ${x.coupon_code}`, x.coupon_discount], x.referral_code && [`🤝 रेफ़रल ${x.referral_code}`, x.referral_discount], Number(x.reward_used) > 0 && [`🎁 रेफ़रल इनाम${x.reward_code ? ' (' + x.reward_code + ')' : ''}`, x.reward_used]].filter(Boolean);
+}
+function ordOfferRender() {
+  const box = $('#ord-off-msg'); const p = ordOffer; const f = $('#ord-form');
+  const parts = [];
+  if (p?.coupon) parts.push(p.coupon.ok ? `<p class="ok">✅ कूपन ${esc(p.coupon.code)}: −${rupee(p.coupon.discount)}</p>` : `<p class="bad">${esc(p.coupon.message)}</p>`);
+  if (p?.referral) parts.push(p.referral.ok ? `<p class="ok">✅ रेफ़रल ${esc(p.referral.code)} (${esc(p.referral.owner)} ने भेजा): −${rupee(p.referral.discount)}</p>` : `<p class="bad">${esc(p.referral.message)}</p>`);
+  if (p?.reward && Number(p.reward.used) > 0) parts.push(`<p class="ok">✅ रेफ़रल इनाम: −${rupee(p.reward.used)}</p>`);
+  else if (p?.reward?.message) parts.push(`<p class="bad">${esc(p.reward.message)}</p>`);
+  box.innerHTML = parts.join('');
+  const avail = Number(p?.reward?.available) || 0;
+  $('#ord-rw-row').hidden = !(avail > 0);
+  if (avail > 0) $('#ord-rw-text').innerHTML = `🎁 इस ग्राहक का रेफ़रल इनाम <b>${rupee(avail)}</b> बाक़ी है — इस बिल में लगाएँ <small>Use referral reward on this bill</small>`;
+  else f.usereward.checked = false;
+}
+async function ordOfferFetch() {
+  offTimer = null;
+  if (ordOfferOld || ordBilled) return;
+  const f = $('#ord-form'); const sub = ordSubtotal(); const phone = f.phone.value.replace(/\D/g, '').slice(-10);
+  const coupon = f.coupon.value.trim(), referral = f.referral.value.trim();
+  if (!(sub > 0) || (!coupon && !referral && !/^[6-9]\d{9}$/.test(phone))) { ordOffer = null; ordOfferRender(); ordCalc(); return; }
+  const my = ++offSeq;
+  const { data, error } = await supabase.rpc('staff_offer_preview', { p_subtotal: sub, p_phone: phone || null, p_coupon: coupon || null, p_referral: referral || null, p_reward: f.usereward.checked ? 1e9 : 0, p_order: f.id.value || null });
+  if (my !== offSeq) return;
+  if (error) { ordOffer = null; $('#ord-off-msg').innerHTML = `<p class="bad">${esc(friendly(error))}</p>`; ordCalc(); return; }
+  ordOffer = data; ordOfferRender(); ordCalc();
+}
+function ordOfferRefresh() { clearTimeout(offTimer); offTimer = setTimeout(ordOfferFetch, 350); }
+function ordOfferOldRender(o) {
+  const old = $('#ord-off-old'); const lines = offerLines(o.offers);
+  ordOfferOld = lines.length ? o.offers : null;
+  $('#ord-off-new').hidden = !!ordOfferOld || ordBilled;
+  $('#ord-offers').hidden = ordBilled && !ordOfferOld;
+  old.hidden = !ordOfferOld;
+  old.innerHTML = ordOfferOld ? `<div class="off-saved">${lines.map(([k, v]) => `<p>${esc(k)} <b>−${rupee(v)}</b></p>`).join('')}
+      <p class="hint">कुल छूट ${rupee(ordOfferOld.discount)} · Total discount</p>
+      ${ordBilled ? '' : `<button type="button" class="btn btn-soft small" id="ord-off-clear">✖ छूट हटाएँ<small>Remove offers</small></button>`}</div>` : '';
+  $('#ord-off-clear')?.addEventListener('click', async () => {
+    if (!confirm('इस बिल की सारी छूट हटाएँ? (कूपन, रेफ़रल, इनाम वापस हो जाएँगे)\nRemove all offers from this bill?')) return;
+    const { data, error } = await supabase.rpc('staff_apply_offers', { p_order: o.id, p_offers: { clear: 'true' } });
+    if (error || !data?.ok) { toast(error ? friendly(error) : data.message); return; }
+    toast('✓ छूट हटा दी'); editOrder(o.id);
+  });
+}
 function ordPaidNow() { const left = Math.max(0, ordTotal() - ordPaidBefore); return ordPay === 'full' ? left : ordPay === 'part' ? (Number($('#ord-form').paid.value) || 0) : 0; }
 function ordCalc() {
   let n = 0;
   document.querySelectorAll('#ord-items .ord-item').forEach((r) => { const q = Number(r.querySelector('[data-f=qty]').value) || 0, p = Number(r.querySelector('[data-f=rate]').value) || 0; r.querySelector('.ln').textContent = `= ${rupee(q * p)}`; r.querySelector('.oi-no').textContent = `सामान ${++n} · Item ${n}`; });
-  const tot = ordTotal(), paid = ordPaidNow();
+  const tot = ordTotal(), paid = ordPaidNow(), disc = ordDiscount();
   $('#ord-total').textContent = rupee(tot);
+  $('#ord-disc').hidden = !(disc > 0); $('#ord-disc').textContent = disc > 0 ? `${rupee(ordSubtotal())} − छूट ${rupee(disc)}` : '';
   $('#ord-paid-sum').textContent = rupee(ordPaidBefore + paid);
   $('#ord-pending').textContent = rupee(Math.max(0, tot - ordPaidBefore - paid));
 }
@@ -1233,6 +1301,8 @@ async function openOrderForm() {
   f.reset(); $('#ord-items').innerHTML = ''; $('#ord-done').hidden = true; $('#ord-done').innerHTML = ''; msg('#ord-msg', ''); ordPaidBefore = 0; f.id.value = '';
   f.date.value = todayISO(); f.date.max = todayISO(); f.date.disabled = false;
   setOrdMode('cash'); setOrdPay('none'); $('#ord-save').hidden = false;
+  ordOffer = null; ordOfferOld = null; ordBilled = false; $('#ord-off-msg').innerHTML = ''; $('#ord-off-old').hidden = true; $('#ord-off-old').innerHTML = '';
+  $('#ord-off-new').hidden = false; $('#ord-offers').hidden = false; $('#ord-rw-row').hidden = true;
   $('#ord-status-row').hidden = false; $('#ord-paid-before').textContent = ''; $('#ord-add').disabled = false;
   $('#ord-title').innerHTML = '➕ नया बिल / ऑर्डर <small class="en">New bill / order</small>';
   if (!editId) { ordItemRow(); f.status.value = 'delivered'; return; }
@@ -1245,11 +1315,14 @@ async function openOrderForm() {
   $('#ord-paid-before').innerHTML = `पहले मिला / Paid earlier: <b>${rupee(ordPaidBefore)}</b>${(o.payments || []).filter((p) => p.status === 'verified').map((p) => ` · ${new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${rupee(p.amount)} (${MODE[p.mode] || p.mode})`).join('')}${o.billed ? '<br>🧾 बिल बन चुका है — सामान नहीं बदलेगा, सिर्फ़ ग्राहक की जानकारी / Bill made: only customer details can change' : ''}`;
   (o.items || []).forEach((it) => ordItemRow(it)); if (!(o.items || []).length) ordItemRow();
   if (o.billed) document.querySelectorAll('#ord-items input, #ord-items button, #ord-add').forEach((x) => { x.disabled = true; });
-  ordCalc();
+  ordBilled = !!o.billed; ordOfferOldRender(o);
+  ordCalc(); ordOfferRefresh();
 }
 function editOrder(id) { sessionStorage.setItem('rfm-edit-order', id); showTab('order'); }
 $('#ord-add').addEventListener('click', () => { const r = ordItemRow(); r.querySelector('.nm').focus(); });
 $('#ord-form').paid.addEventListener('input', ordCalc);
+['coupon', 'referral', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordOfferRefresh));
+$('#ord-form').usereward.addEventListener('change', ordOfferRefresh);
 $('#ord-pay').querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => setOrdPay(b.dataset.pay)));
 $('#ord-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setOrdMode(b.dataset.mode)));
 $('#ord-form').addEventListener('submit', async (e) => {
@@ -1260,17 +1333,22 @@ $('#ord-form').addEventListener('submit', async (e) => {
   if (!/^[6-9]\d{9}$/.test(cust.phone.replace(/\D/g, '').slice(-10))) { msg('#ord-msg', 'सही 10 अंकों का मोबाइल लिखें। / Enter a valid mobile.'); f.phone.focus(); return; }
   if (!items.length || items.some((i) => !i.name || !(i.qty > 0))) { msg('#ord-msg', 'हर सामान का नाम और नग लिखें। / Fill every item.'); return; }
   if (items.some((i) => !(i.rate > 0))) { msg('#ord-msg', 'हर सामान का दाम लिखें। / Enter the price of every item.'); return; }
-  const total = items.reduce((t, i) => t + i.qty * i.rate, 0), paid = ordPaidNow();
+  if (offTimer) { clearTimeout(offTimer); await ordOfferFetch(); }
+  const offers = ordOffersToSend(); const disc = ordDiscount();
+  const typed = (f.coupon.value.trim() && !offers?.coupon) || (f.referral.value.trim() && !offers?.referral);
+  if (typed && !ordOfferOld && !confirm('⚠️ लिखा हुआ कूपन/रेफ़रल कोड नहीं चला — बिना उस छूट के सेव करें?\nThe code you typed did not work. Save without it?')) return;
+  const total = Math.max(0, items.reduce((t, i) => t + i.qty * i.rate, 0) - disc), paid = ordPaidNow();
   if (ordPay === 'part' && !(paid > 0)) { msg('#ord-msg', 'कितने रुपये मिले, वह लिखें। / Enter the amount received.'); f.paid.focus(); return; }
   if (paid > total - ordPaidBefore + 0.01) { msg('#ord-msg', `मिले पैसे बाक़ी से ज़्यादा हैं — बाक़ी ${rupee(total - ordPaidBefore)} / More than the balance`); return; }
-  if (!confirm(`कुल ${rupee(total)} · अभी मिले ${rupee(paid)} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
+  if (!confirm(`${disc > 0 ? `सामान ${rupee(total + disc)} − छूट ${rupee(disc)}\n` : ''}कुल ${rupee(total)} · अभी मिले ${rupee(paid)} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
   const btn = $('#ord-save'); btn.disabled = true;
   let res, orderId = f.id.value, orderNo = '';
   if (!orderId) {
-    res = await supabase.rpc('staff_new_order', { p_customer: cust, p_items: items, p_payment: paid > 0 ? { amount: paid, mode: ordMode } : null, p_date: f.date.value || todayISO(), p_status: f.status.value, p_note: f.note.value.trim() || null });
+    res = await supabase.rpc('staff_new_order', { p_customer: cust, p_items: items, p_payment: paid > 0 ? { amount: paid, mode: ordMode } : null, p_date: f.date.value || todayISO(), p_status: f.status.value, p_note: f.note.value.trim() || null, p_offers: offers });
     if (!res.error && res.data?.ok) { orderId = res.data.order_id; orderNo = res.data.order_number; }
   } else {
     res = await supabase.rpc('staff_update_order', { p_order: orderId, p_customer: cust, p_items: document.querySelector('#ord-items input:disabled') ? null : items });
+    if (!res.error && res.data?.ok && offers) res = await supabase.rpc('staff_apply_offers', { p_order: orderId, p_offers: offers });
     if (!res.error && res.data?.ok && paid > 0) res = await supabase.rpc('record_payment', { p_order_id: orderId, p_amount: paid, p_mode: ordMode, p_ref: null });
   }
   btn.disabled = false;
@@ -1280,7 +1358,8 @@ $('#ord-form').addEventListener('submit', async (e) => {
   const bal = Math.max(0, Number(o.total) - Number(o.paid)); const upi = await upiId();
   msg('#ord-msg', `✅ सेव हो गया — ऑर्डर #${o.order_number} · ${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`, true);
   $('#ord-done').hidden = false;
-  $('#ord-done').innerHTML = `<div class="card"><p class="ord-total">कुल ${rupee(o.total)} · मिला ${rupee(o.paid)} · <b>बाक़ी ${rupee(bal)}</b></p><div class="row-btns">
+  const offTxt = offerLines(o.offers).map(([k, v]) => `${esc(k)} −${rupee(v)}`).join(' · ');
+  $('#ord-done').innerHTML = `<div class="card">${offTxt ? `<p class="hint">🎟️ छूट: ${offTxt}</p>` : ''}<p class="ord-total">कुल ${rupee(o.total)} · मिला ${rupee(o.paid)} · <b>बाक़ी ${rupee(bal)}</b></p><div class="row-btns">
       ${bal <= 0.009 ? `<button type="button" class="btn btn-main" id="ord-bill">🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill (customer + company)</small></button>` : `<a class="btn btn-main" href="${reminderLink({ ...o, customer_name: o.name }, upi)}" target="_blank" rel="noopener">💬 बाक़ी पैसे की याद दिलाएँ<small>WhatsApp reminder</small></a>`}
       <button type="button" class="btn btn-soft" id="ord-new">➕ एक और बिल<small>Another</small></button></div></div>`;
   $('#ord-new').addEventListener('click', () => { openOrderForm(); window.scrollTo({ top: 0 }); });
@@ -1808,3 +1887,38 @@ async function showVerifiedCard(orderId, d) {
       ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(order, shopUpi || '')}" target="_blank" rel="noopener">💬 बाक़ी की याद<small>Balance reminder</small></a>` : ''}`;
   });
 }
+
+// ---------- referral (admin, MD, senior carpenter): own code, share link, rewards ----------
+const REF_KIND = { earned: '✅ इनाम मिला', used_on_bill: '🧾 बिल में लगा', paid_cash: '💵 नकद मिला', reversed: '↩️ इनाम वापस', refund: '↩️ बिल से इनाम लौटा' };
+async function loadRefer() {
+  const box = $('#ref-box');
+  const { data: r, error } = await supabase.rpc('my_referral');
+  if (error || !r) { box.innerHTML = `<div class="empty">${esc(error ? friendly(error) : 'कोड नहीं बना')}</div>`; return; }
+  const link = `${location.origin}/refer.html?code=${encodeURIComponent(r.code)}`;
+  const share = `नमस्ते 🙏 रुद्र फ़र्नीचर मार्ट (जौनपुर) से ₹5,000 या ज़्यादा की ख़रीद पर ₹500 की छूट पाएँ! बिल बनवाते समय मेरा कोड बताएँ: ${r.code}\n${link}`;
+  const ST = (x) => x.status === 'qualified' ? `<span class="pill ok">✅ इनाम ${rupee(x.reward)}</span>` : x.status === 'cancelled' ? '<span class="pill">❌ रद्द</span>' : '<span class="pill warn">⏳ पूरा भुगतान बाक़ी</span>';
+  box.innerHTML = `<div class="card ref-card">
+      <p class="hint">आपका रेफ़रल कोड <small class="en">Your referral code</small></p>
+      <p class="ref-code">${esc(r.code)}</p>
+      <div class="row-btns"><a class="btn btn-main" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">💬 WhatsApp पर भेजें<small>Share on WhatsApp</small></a>
+        <button type="button" class="btn btn-soft" id="ref-copy">📋 लिंक कॉपी<small>Copy link</small></button></div>
+      <p class="hint">नए ग्राहक को ₹5,000+ के बिल पर <b>₹500 छूट</b>। ग्राहक का पूरा भुगतान होते ही आपको इनाम: 1–2 रेफ़रल पर ₹500, 3–5 पर ₹750, 6 से आगे ₹1,000 हर एक।<span class="en">New customer gets ₹500 off a ₹5,000+ bill. You earn ₹500 (1–2), ₹750 (3–5), ₹1,000 (6+) once their order is fully paid.</span></p>
+    </div>
+    <div class="ref-stats">
+      <span class="big">बाक़ी इनाम<small>Balance</small><b>${rupee(r.balance)}</b></span>
+      <span>कमाया<small>Earned</small><b>${rupee(r.earned)}</b></span>
+      <span>बिल में लगा<small>Used on bills</small><b>${rupee(r.used)}</b></span>
+      <span>नकद मिला<small>Paid in cash</small><b>${rupee(r.paid)}</b></span>
+      <span>पूरे रेफ़रल<small>Done</small><b>${r.qualified}</b></span>
+      <span>अगला इनाम<small>Next reward</small><b>${rupee(r.next_reward)}</b></span>
+    </div>
+    <p class="hint">💵 इनाम नकद लेने के लिए एडमिन से कहें, या अपनी ख़रीद के बिल में लगवाएँ${r.phone ? ` (आपका मोबाइल ${esc(r.phone)} बिल पर लिखा हो)` : ' — इसके लिए एडमिन आपके खाते में मोबाइल नंबर जोड़ दें'}। <span class="en">Ask the admin for cash, or use it on your own bill${r.phone ? ` (bill mobile ${esc(r.phone)})` : ''}.</span></p>
+    <h2 class="sub">🙋 मेरे रेफ़रल <small class="en">My referrals</small></h2>
+    <div class="list">${(r.referrals || []).length ? r.referrals.map((x) => `<div class="item"><div class="item-top"><div><div class="item-name">${esc(x.friend || 'ग्राहक')}</div>
+        <div class="item-sub">${new Date(x.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}${x.order_number ? ' · #' + esc(x.order_number) : ''}${x.order_total ? ' · ' + rupee(x.order_total) : ''}${x.seq ? ' · रेफ़रल #' + x.seq : ''}</div></div>${ST(x)}</div></div>`).join('')
+      : '<div class="empty">अभी कोई रेफ़रल नहीं। ऊपर से अपना कोड भेजें।<br><small>No referrals yet — share your code.</small></div>'}</div>
+    ${(r.ledger || []).length ? `<h2 class="sub">📒 इनाम का हिसाब <small class="en">Reward history</small></h2><div class="list">${r.ledger.map((l) => `<div class="item"><div class="item-top"><div><div class="item-name">${REF_KIND[l.kind] || esc(l.kind)}</div>
+        <div class="item-sub">${new Date(l.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}${l.order_number ? ' · #' + esc(l.order_number) : ''}${l.note ? ' · ' + esc(l.note) : ''}</div></div><b class="${l.amount > 0 ? 'in' : 'out'}">${l.amount > 0 ? '+' : '−'}${rupee(Math.abs(l.amount))}</b></div></div>`).join('')}</div>` : ''}`;
+  $('#ref-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('📋 लिंक कॉपी हो गया'); } catch { prompt('लिंक कॉपी करें / Copy link', link); } });
+}
+$('#ref-refresh').addEventListener('click', loadRefer);
