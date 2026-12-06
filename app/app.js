@@ -1403,10 +1403,21 @@ function ordPeek() {
 }
 // open the next part once the one before is filled (only once, so a part the user closes stays closed)
 let ordAuto = { items: false, pay: false };
+// …and move the page to it once the user pauses typing (any new keystroke restarts the wait)
+let ordGo = null;
+function ordScrollTo(sel, focusSel, delay) { if (ordGo) clearTimeout(ordGo.t); ordGo = { sel, focusSel, delay }; ordGo.t = setTimeout(ordGoNow, delay); }
+function ordGoNow() {
+  const g = ordGo; ordGo = null; if (!g || $('#tab-order').hidden) return;
+  const el = $(g.sel); if (!el) return;
+  if (!g.focusSel) document.activeElement?.blur?.();   // closes the phone keyboard before moving
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (g.focusSel) setTimeout(() => $(g.focusSel)?.focus({ preventScroll: true }), 450);
+}
 function ordAutoNext() {
   const f = $('#ord-form'); if (!f || f.id.value) return;
-  if (!ordAuto.items && f.name.value.trim() && /^[6-9]\d{9}$/.test(f.phone.value.replace(/\D/g, '').slice(-10))) { ordAuto.items = true; $('#ob-items').open = true; }
-  if (!ordAuto.pay && ordItems().some((i) => i.name && i.qty > 0 && i.rate > 0)) { ordAuto.pay = true; $('#ob-pay').open = true; $('#ob-stage').open = true; }
+  if (ordGo) { clearTimeout(ordGo.t); ordGo.t = setTimeout(ordGoNow, ordGo.delay); }
+  if (!ordAuto.items && f.name.value.trim() && /^[6-9]\d{9}$/.test(f.phone.value.replace(/\D/g, '').slice(-10))) { ordAuto.items = true; $('#ob-items').open = true; ordScrollTo('#ob-items', '#ord-items .nm', 1000); }
+  if (!ordAuto.pay && ordItems().some((i) => i.name && i.qty > 0 && i.rate > 0)) { ordAuto.pay = true; $('#ob-pay').open = true; $('#ob-stage').open = true; ordScrollTo('#ob-pay', null, 1600); }
 }
 function ordFoldAll(open) { document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = open; }); }
 // open the folded section that holds a field, then focus it
@@ -1530,7 +1541,7 @@ async function openOrderForm() {
   $('#ord-title').innerHTML = '➕ नया बिल / ऑर्डर <small class="en">New bill / order</small>';
   // new bill: start with the customer only, the next part opens by itself; edit: everything open
   document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = editId ? d.id !== 'ord-offers' : d.id === 'ob-cust'; });
-  ordAuto = { items: !!editId, pay: !!editId }; setOrdStage('delivered');
+  ordAuto = { items: !!editId, pay: !!editId }; if (ordGo) { clearTimeout(ordGo.t); ordGo = null; } setOrdStage('delivered');
   if (!editId) { ordItemRow(); return; }
   const { data: o, error } = await supabase.rpc('staff_order_detail', { p_order: editId });
   if (error || !o) { msg('#ord-msg', error ? friendly(error) : 'ऑर्डर नहीं मिला'); ordItemRow(); return; }
@@ -1547,11 +1558,18 @@ async function openOrderForm() {
 function editOrder(id) { sessionStorage.setItem('rfm-edit-order', id); showTab('order'); }
 $('#ord-add').addEventListener('click', () => { const r = ordItemRow(); r.querySelector('.nm').focus(); });
 $('#ord-form').paid.addEventListener('input', ordCalc);
-$('#ord-stage').querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => setOrdStage(b.dataset.st)));
+$('#ord-stage').querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => { setOrdStage(b.dataset.st); if (!$('#ord-form').id.value) ordScrollTo('#ord-offers', null, 400); }));
 ['name', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordPeek));
 ['coupon', 'referral', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordOfferRefresh));
 $('#ord-form').usereward.addEventListener('change', ordOfferRefresh);
-$('#ord-pay').querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => setOrdPay(b.dataset.pay)));
+$('#ord-pay').querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => {
+  setOrdPay(b.dataset.pay);
+  if ($('#ord-form').id.value) return;
+  if (b.dataset.pay === 'part') { setTimeout(() => $('#ord-form').paid.focus(), 50); return; }
+  ordScrollTo(b.dataset.pay === 'none' ? '#ob-stage' : '#ord-mode-row', null, 350);
+}));
+$('#ord-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { if (!$('#ord-form').id.value) ordScrollTo('#ob-stage', null, 400); }));
+$('#ord-form').paid.addEventListener('input', () => { if (!$('#ord-form').id.value && Number($('#ord-form').paid.value) > 0) ordScrollTo('#ord-mode-row', null, 1600); });
 $('#ord-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setOrdMode(b.dataset.mode)));
 $('#ord-form').addEventListener('submit', async (e) => {
   e.preventDefault();

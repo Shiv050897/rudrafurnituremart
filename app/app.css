@@ -598,3 +598,5 @@ details.fold[open]>summary{border-bottom:1px solid var(--line);background:#FBF6E
 .plan-team-list p{margin:4px 0;display:flex;gap:6px;font-weight:600}.plan-team-list p.done{color:var(--muted);text-decoration:line-through}
 .plan-team-list small{color:var(--muted);font-weight:500}
 .af-undo{margin-top:10px;width:100%;color:var(--out)!important}
+/* auto-move lands each section just below the top bar */
+#ord-form .ob-step,#ord-mode-row,.ob-bar{scroll-margin-top:90px}
