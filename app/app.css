@@ -582,3 +582,19 @@ details.fold[open]>summary{border-bottom:1px solid var(--line);background:#FBF6E
 .hm-row b{font-size:17px}.hm-row b.in{color:var(--in)}.hm-row b.out{color:var(--out)}
 .hm-row.tot{border-bottom:2px solid var(--line)}
 .hm-body .row-btns{margin-top:10px}
+
+/* मेरी योजना (day plan) */
+.plan-day{display:flex;align-items:center;gap:8px;margin:8px 0}.plan-day b{flex:1;text-align:center;font-size:16px}
+.plan-add{margin-bottom:10px}.plan-rem{align-self:end;padding-bottom:8px}.plan-rem small{display:block;font-size:11px;color:var(--muted)}
+.plan-item .item-top{flex-wrap:nowrap;align-items:center}
+.plan-main{flex:1;min-width:0}.plan-main .item-name{font-size:16px}
+.plan-tick{flex:0 0 30px;width:30px;height:30px;border:2px solid #C9B697;border-radius:8px;background:#fff;cursor:pointer;display:grid;place-items:center;padding:0}
+.plan-tick.on{background:var(--in);border-color:var(--in)}.plan-tick.on::after{content:'✓';color:#fff;font-weight:900;font-size:18px}
+.plan-item.done .item-name{text-decoration:line-through;color:var(--muted)}
+.plan-done-box,.plan-old{margin-top:12px}
+.plan-done-box>summary,.plan-old>summary{cursor:pointer;font-weight:800;list-style:none}
+.plan-done-box>summary::-webkit-details-marker,.plan-old>summary::-webkit-details-marker{display:none}
+.plan-old{border:2px solid #F59E0B;background:#FFFBEB}
+.plan-team-list p{margin:4px 0;display:flex;gap:6px;font-weight:600}.plan-team-list p.done{color:var(--muted);text-decoration:line-through}
+.plan-team-list small{color:var(--muted);font-weight:500}
+.af-undo{margin-top:10px;width:100%;color:var(--out)!important}

@@ -101,9 +101,9 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { inv: loadInv, refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['inv', 'refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
-const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'inv', 'more'];
+const loaders = { plan: loadPlan, inv: loadInv, refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['plan', 'inv', 'refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'inv', 'plan', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
@@ -587,6 +587,12 @@ async function loadAttendance() {
       <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label>`);
   }).join('');
   bindFold(box, 'att');
+  box.querySelectorAll('[data-undo-att]').forEach((b) => b.addEventListener('click', async () => {
+    const w = active.find((x) => x.id === b.dataset.undoAtt);
+    if (!confirm(`${w?.name || ''} की ${day} की हाज़िरी हटाएँ? (आया/गया समय और ओवरटाइम भी हटेगा)\nUndo this attendance?`)) return;
+    const { error: e } = await supabase.from('shop_attendance').delete().eq('worker_id', b.dataset.undoAtt).eq('work_date', day);
+    if (e) { toast(friendly(e)); return; } toast('↩️ हाज़िरी हटा दी'); loadAttendance();
+  }));
   box.querySelectorAll('.att-btns button').forEach((btn) => btn.addEventListener('click', () => markAttendance(btn.dataset.w, btn.dataset.s)));
   box.querySelectorAll('[data-ot]').forEach((inp) => inp.addEventListener('change', () => saveOvertime(inp.dataset.ot, inp.value)));
   bindInOut(box, day, loadAttendance);
@@ -601,7 +607,7 @@ function attFold(screen, w, a, ws, sub, body) {
   const time = [tin && `${tin}${tout ? '–' + tout : ''}`, late && '⏰ देर', ot && `+${ot}घं OT`].filter(Boolean).join(' · ');
   return `<details class="item att-item att-fold ${a.status ? 'st-' + a.status : 'st-none'}" data-wid="${w.id}" ${attOpen[screen] === w.id ? 'open' : ''}>
     <summary><span class="af-name"><b>${esc(w.name)}</b><small>${sub}${time ? ' · ' + time : ''}</small></span><span class="af-st af-${a.status || 'none'}">${st ? `${st[0]} ${st[1]}` : '⏳ बाक़ी'}</span><span class="af-arrow" aria-hidden="true">›</span></summary>
-    <div class="af-body">${body}</div></details>`;
+    <div class="af-body">${body}${a.status ? `<button type="button" class="btn btn-soft small af-undo" data-undo-att="${w.id}">↩️ हाज़िरी हटाएँ<small>Undo — marked by mistake</small></button>` : ''}</div></details>`;
 }
 function bindFold(box, screen) {
   box.querySelectorAll('details.att-fold').forEach((d) => d.addEventListener('toggle', () => {
@@ -965,6 +971,12 @@ async function loadWatt() {
     return attFold('watt', w, { status: w.status, check_in: w.in, check_out: w.out, overtime_hours: w.overtime }, ws, esc(w.work_type || ''), `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div>${inoutHtml(w.id, w, ws)}`);
   }).join('');
   bindFold(box, 'watt');
+  box.querySelectorAll('[data-undo-att]').forEach((b) => b.addEventListener('click', async () => {
+    const w = list.find((x) => x.id === b.dataset.undoAtt);
+    if (!confirm(`${w?.name || ''} की हाज़िरी हटाएँ?\nUndo this attendance?`)) return;
+    const { data: r, error: e } = await supabase.rpc('workshop_clear_attendance', { p_worker: b.dataset.undoAtt, p_date: day });
+    if (e || !r?.ok) { toast(e ? friendly(e) : r.message); return; } toast('↩️ हाज़िरी हटा दी'); loadWatt();
+  }));
   const c = { present: 0, half: 0, absent: 0, paid_leave: 0 }; let left = 0;
   list.forEach((w) => { if (c[w.status] != null) c[w.status]++; else left++; });
   $('#watt-summary').innerHTML = `<span class="chip in">✅ ${c.present}</span><span class="chip half">🌗 ${c.half}</span><span class="chip out">❌ ${c.absent}</span><span class="chip leave">🏖️ ${c.paid_leave}</span>${left ? `<span class="chip">⏳ बाक़ी / Left ${left}</span>` : '<span class="chip in">सबकी हाज़िरी लग गई / All done</span>'}`;
@@ -2451,3 +2463,95 @@ $('#due-form').addEventListener('submit', async (e) => {
   if (error || !data?.ok) { msg('#due-msg', error ? friendly(error) : data.message); return; }
   f.hidden = true; toast('✓ बकाया सेव'); loadDues();
 });
+
+// ---------- मेरी योजना: plan the day, reminders, pending / done ----------
+let planDay = null, planWho = 'me', planUid = null;
+const istISO = (d) => { const x = new Date(d); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return istISO(d); };
+const remAt = (iso, t) => new Date(`${iso}T${t}:00+05:30`).toISOString();
+async function loadPlan() {
+  if (!planDay) planDay = todayISO();
+  if (!planUid) { const { data: { session } } = await supabase.auth.getSession(); planUid = session?.user?.id; }
+  const dd = new Date(planDay + 'T12:00:00');
+  $('#plan-date-txt').textContent = `${planDay === todayISO() ? 'आज · ' : ''}${hiDate(planDay)} · ${DAY_HI[dd.getDay()]}`;
+  $('#plan-who').querySelectorAll('[data-who]').forEach((b) => b.classList.toggle('is-on', b.dataset.who === planWho));
+  $('#plan-mine').hidden = planWho !== 'me'; $('#plan-team').hidden = planWho !== 'team';
+  if (planWho === 'team') return loadPlanTeam();
+  const [{ data, error }, { data: old }] = await Promise.all([
+    supabase.from('day_plans').select('*').eq('user_id', planUid).eq('plan_date', planDay).order('plan_time', { ascending: true, nullsFirst: false }).order('created_at'),
+    planDay === todayISO() ? supabase.from('day_plans').select('id,title,plan_date,plan_time,reminder_id').eq('user_id', planUid).eq('status', 'pending').lt('plan_date', planDay).order('plan_date', { ascending: false }).limit(30) : Promise.resolve({ data: [] }),
+  ]);
+  if (error) { $('#plan-pending').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const rows = data || []; const pend = rows.filter((r) => r.status === 'pending'), done = rows.filter((r) => r.status === 'done');
+  $('#plan-chips').innerHTML = `<span class="chip half">⏳ बाक़ी ${pend.length}</span><span class="chip in">✅ हो गया ${done.length}</span>${(old || []).length ? `<span class="chip out">📌 पुराना बाक़ी ${old.length}</span>` : ''}`;
+  if (planDay === todayISO()) { const q = $('#qa-plan'); if (q) { q.textContent = pend.length || ''; q.hidden = !pend.length; } }
+  const row = (r) => `<div class="item plan-item ${r.status}" data-nofold><div class="item-top">
+      <button type="button" class="plan-tick ${r.status === 'done' ? 'on' : ''}" data-ptick="${r.id}" aria-label="${r.status === 'done' ? 'वापस बाक़ी करें' : 'हो गया'}"></button>
+      <div class="plan-main"><div class="item-name">${esc(r.title)}</div><div class="item-sub">${[r.plan_time && '⏰ ' + r.plan_time.slice(0, 5), r.reminder_id && r.status === 'pending' && '🔔', r.note && esc(r.note), r.done_at && '✓ ' + new Date(r.done_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')}</div></div>
+      ${r.status === 'pending' ? `<button type="button" class="del" data-pnext="${r.id}" title="कल पर डालें">➡️ कल</button>` : ''}<button type="button" class="del" data-pdel="${r.id}" aria-label="हटाएँ">🗑</button></div></div>`;
+  $('#plan-pending').innerHTML = pend.length ? pend.map(row).join('') : `<div class="empty">${rows.length ? '🎉 सब काम हो गए!' : 'अभी कुछ नहीं लिखा। ऊपर से आज का काम जोड़ें।'}<br><small>${rows.length ? 'All done!' : 'Nothing planned yet.'}</small></div>`;
+  $('#plan-done').innerHTML = done.length ? done.map(row).join('') : '<div class="empty">अभी कुछ नहीं हुआ।<br><small>Nothing done yet.</small></div>';
+  $('#plan-done-n').textContent = done.length ? `· ${done.length}` : '';
+  $('#plan-old').innerHTML = (old || []).length ? `<details class="card plan-old"><summary>📌 पिछले दिनों का बाक़ी काम <small class="en">Pending from earlier days</small> <b>${old.length}</b></summary>
+      <div class="list">${old.map((r) => `<div class="item" data-nofold><div class="item-top"><div><div class="item-name">${esc(r.title)}</div><div class="item-sub">${hiDate(r.plan_date)}</div></div><button type="button" class="btn btn-soft small" data-pbring="${r.id}">⬇️ आज में<small>Move to today</small></button></div></div>`).join('')}</div>
+      <button type="button" class="btn btn-soft small" id="plan-bring-all">⬇️ सब आज में लाएँ<small>Move all to today</small></button></details>` : '';
+  bindPlan(rows.concat(old || []));
+}
+function bindPlan(all) {
+  const find = (id) => all.find((r) => r.id === id);
+  document.querySelectorAll('#tab-plan [data-ptick]').forEach((b) => b.addEventListener('click', async () => {
+    const r = find(b.dataset.ptick); const done = r.status !== 'done';
+    const { error } = await supabase.from('day_plans').update({ status: done ? 'done' : 'pending', done_at: done ? new Date().toISOString() : null }).eq('id', r.id);
+    if (error) { toast(friendly(error)); return; }
+    if (done && r.reminder_id) await supabase.from('reminders').update({ done_at: new Date().toISOString() }).eq('id', r.reminder_id).is('done_at', null);
+    toast(done ? '✅ हो गया' : '⏳ वापस बाक़ी'); loadPlan(); checkReminders?.();
+  }));
+  document.querySelectorAll('#tab-plan [data-pdel]').forEach((b) => b.addEventListener('click', async () => {
+    const r = find(b.dataset.pdel); if (!confirm(`“${r.title}” हटाएँ?\nDelete?`)) return;
+    if (r.reminder_id) await supabase.from('reminders').delete().eq('id', r.reminder_id);
+    const { error } = await supabase.from('day_plans').delete().eq('id', r.id);
+    if (error) { toast(friendly(error)); return; } toast('हटा दिया'); loadPlan();
+  }));
+  const move = async (r, to) => {
+    const { error } = await supabase.from('day_plans').update({ plan_date: to }).eq('id', r.id);
+    if (error) { toast(friendly(error)); return false; }
+    if (r.reminder_id && r.plan_time) await supabase.from('reminders').update({ remind_at: remAt(to, r.plan_time.slice(0, 5)), done_at: null }).eq('id', r.reminder_id);
+    return true;
+  };
+  document.querySelectorAll('#tab-plan [data-pnext]').forEach((b) => b.addEventListener('click', async () => { const r = find(b.dataset.pnext); if (await move(r, addDays(r.plan_date, 1))) { toast('➡️ कल पर डाल दिया'); loadPlan(); } }));
+  document.querySelectorAll('#tab-plan [data-pbring]').forEach((b) => b.addEventListener('click', async () => { if (await move(find(b.dataset.pbring), todayISO())) { toast('⬇️ आज में आ गया'); loadPlan(); } }));
+  $('#plan-bring-all')?.addEventListener('click', async () => { for (const r of all.filter((x) => x.plan_date < todayISO() && x.status !== 'done')) await move(r, todayISO()); toast('⬇️ सब आज में आ गए'); loadPlan(); });
+}
+async function loadPlanTeam() {
+  const box = $('#plan-team'); box.innerHTML = '<div class="empty">⏳</div>';
+  const [{ data, error }, { data: people }] = await Promise.all([
+    supabase.from('day_plans').select('user_id,title,plan_time,status,done_at').eq('plan_date', planDay).order('plan_time', { ascending: true, nullsFirst: false }),
+    supabase.rpc('team_people'),
+  ]);
+  if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const by = {}; (data || []).forEach((r) => { (by[r.user_id] = by[r.user_id] || []).push(r); });
+  const WHO = { admin: '👑 एडमिन', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर' };
+  const ppl = (people || []).filter((p) => by[p.id]).concat(Object.keys(by).filter((id) => !(people || []).some((p) => p.id === id)).map((id) => ({ id, email: '', role: '' })));
+  box.innerHTML = ppl.length ? `<div class="list">${ppl.map((p) => { const rs = by[p.id]; const dn = rs.filter((r) => r.status === 'done').length;
+      return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(p.name || (p.email || '').split('@')[0] || 'टीम')}</div><div class="item-sub">${WHO[p.role] || ''}</div></div><span class="pill ${dn === rs.length ? 'ok' : 'warn'}">✅ ${dn} / ${rs.length}</span></div>
+        <div class="plan-team-list">${rs.map((r) => `<p class="${r.status}"><span>${r.status === 'done' ? '✅' : '⏳'}</span>${esc(r.title)}${r.plan_time ? ` <small>⏰ ${r.plan_time.slice(0, 5)}</small>` : ''}</p>`).join('')}</div></div>`; }).join('')}</div>`
+    : '<div class="empty">इस दिन किसी ने योजना नहीं लिखी।<br><small>No plans for this day.</small></div>';
+}
+$('#plan-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target; const title = f.title.value.trim();
+  if (!title) { msg('#plan-msg', 'क्या करना है, लिखें। / Write the task.'); f.title.focus(); return; }
+  const t = f.time.value; let reminder_id = null;
+  if (t && f.remind.checked) {
+    const at = remAt(planDay, t);
+    if (new Date(at) > new Date()) {
+      const { data: rm, error: re } = await supabase.from('reminders').insert({ title: '📝 ' + title, note: f.note.value.trim() || null, remind_at: at, for_user: planUid, created_by: planUid }).select('id').single();
+      if (re) { msg('#plan-msg', friendly(re)); return; } reminder_id = rm.id;
+    } else toast('⏰ यह समय निकल चुका है — याद नहीं दिलाएँगे');
+  }
+  const { error } = await supabase.from('day_plans').insert({ plan_date: planDay, title, note: f.note.value.trim() || null, plan_time: t || null, reminder_id });
+  if (error) { msg('#plan-msg', friendly(error)); if (reminder_id) await supabase.from('reminders').delete().eq('id', reminder_id); return; }
+  msg('#plan-msg', ''); f.reset(); f.remind.checked = true; toast(reminder_id ? `✅ जुड़ गया · 🔔 ${t} पर याद` : '✅ जुड़ गया'); f.title.focus(); loadPlan();
+});
+document.querySelectorAll('#tab-plan [data-pday]').forEach((b) => b.addEventListener('click', () => { const n = Number(b.dataset.pday); planDay = n === 0 ? todayISO() : addDays(planDay || todayISO(), n); loadPlan(); }));
+$('#plan-who').querySelectorAll('[data-who]').forEach((b) => b.addEventListener('click', () => { planWho = b.dataset.who; loadPlan(); }));
+$('#plan-refresh').addEventListener('click', loadPlan);

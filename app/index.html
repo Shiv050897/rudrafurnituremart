@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=25">
+<link rel="stylesheet" href="app.css?v=26">
 </head>
 <body>
 <header class="bar">
@@ -62,6 +62,7 @@
     <button type="button" data-go="work"  class="only-carp"><span class="ic">🔨</span><span><b>बनने वाला सामान</b><small>Workshop orders</small></span></button>
     <button type="button" data-go="watt"  class="only-carp"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
     <button type="button" data-go="mytasks" class="only-carp"><span class="ic">📋</span><span><b>मेरा काम</b><small>My work</small></span></button>
+    <button type="button" data-go="plan" class="only-carp"><span class="ic">📝</span><span><b>मेरी योजना</b><small>My day plan</small></span></button>
     <button type="button" data-go="inv" class="only-carp"><span class="ic">📦</span><span><b>माल लगा / स्टॉक</b><small>Material used &amp; stock</small></span></button>
     <button type="button" data-go="myearn" class="only-carp"><span class="ic">💰</span><span><b>मेरी कमाई और हाज़िरी</b><small>My earnings &amp; attendance</small></span></button>
     <button type="button" data-go="recv" class="only-carp"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
@@ -87,6 +88,7 @@
   </div>
   <div class="side-group"><h3>और <small>More</small></h3>
     <a href="../admin/" target="_blank" rel="noopener" class="only-owner"><span class="ic">🛋️</span><span><b>एडमिन पोर्टल</b><small>Admin portal (owner)</small></span></a>
+    <button type="button" data-go="plan" class=""><span class="ic">📝</span><span><b>मेरी योजना</b><small>My day plan</small></span></button>
     <button type="button" data-go="refer" class=""><span class="ic">🤝</span><span><b>रेफ़र करें, इनाम पाएँ</b><small>Referral</small></span></button>
     <button type="button" data-go="remind" class=""><span class="ic">⏰</span><span><b>रिमाइंडर</b><small>Reminders</small></span></button>
     <a href="../" target="_blank" rel="noopener" class=""><span class="ic">🌐</span><span><b>वेबसाइट</b><small>Website</small></span></a>
@@ -121,6 +123,7 @@
       <button type="button" data-qa="orders" data-go="orders" data-seg="ord">🛒<b>ऑर्डर</b><small>Orders</small></button>
       <button type="button" data-qa="remind" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
       <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
+      <button type="button" data-qa="plan" data-go="plan">📝<b>मेरी योजना</b><small>My day</small><i class="qa-badge" id="qa-plan" hidden></i></button>
       <button type="button" data-qa="inv" data-go="inv">📦<b>स्टॉक</b><small>Inventory</small><i class="qa-badge" id="qa-inv" hidden></i></button>
       <button type="button" data-qa="daywork" data-go="daywork">🏁<b>पूरा काम</b><small>Work done</small></button>
       <button type="button" data-qa="tasks" data-go="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
@@ -635,6 +638,29 @@
     <div id="inv-body"><div class="empty">⏳</div></div>
   </section>
 
+  <!-- मेरी योजना: plan the day, reminders, pending / done (admin, MD, senior carpenter; admin can see the team) -->
+  <section class="panel" id="tab-plan" hidden>
+    <div class="head"><h1>📝 मेरी योजना <small class="en">My day plan</small></h1><button type="button" class="btn btn-soft small" id="plan-refresh">🔄 <small>Refresh</small></button></div>
+    <div class="toggle seg only-owner" id="plan-who" role="group"><button type="button" data-who="me" class="is-on">🙋 मेरी<small>Mine</small></button><button type="button" data-who="team">👥 टीम<small>Team</small></button></div>
+    <div class="plan-day"><button type="button" class="btn btn-soft small" data-pday="-1" aria-label="पिछला दिन">◀</button><b id="plan-date-txt"></b><button type="button" class="btn btn-soft small" data-pday="1" aria-label="अगला दिन">▶</button><button type="button" class="btn btn-soft small" data-pday="0">आज<small>Today</small></button></div>
+    <div id="plan-mine">
+      <form class="card form plan-add" id="plan-form" novalidate>
+        <label>क्या करना है? <small>What to do</small><input name="title" maxlength="200" autocomplete="off" placeholder="जैसे: गुप्ता प्लाई से माल लाना"></label>
+        <div class="row"><label>⏰ कब <small>Time — optional</small><input name="time" type="time"></label>
+          <label class="check plan-rem"><input type="checkbox" name="remind" checked> <span>🔔 याद दिलाएँ<small>Remind me at this time</small></span></label></div>
+        <label>📝 नोट <small>Note — optional</small><input name="note" maxlength="300" autocomplete="off"></label>
+        <button type="submit" class="btn btn-main">➕ योजना में जोड़ें<small>Add to plan</small></button>
+        <p class="msg" id="plan-msg" role="status"></p>
+      </form>
+      <div class="chips" id="plan-chips"></div>
+      <div id="plan-old"></div>
+      <h2 class="sub">⏳ बाक़ी <small class="en">Pending</small></h2>
+      <div class="list" id="plan-pending"></div>
+      <details class="card plan-done-box" id="plan-done-box"><summary>✅ हो गया <small class="en">Done</small> <b id="plan-done-n"></b></summary><div class="list" id="plan-done"></div></details>
+    </div>
+    <div id="plan-team" hidden></div>
+  </section>
+
   <!-- Referral (admin, MD, senior carpenter): own code, share, rewards -->
   <section class="panel" id="tab-refer" hidden>
     <div class="head"><h1>🤝 रेफ़र करें, इनाम पाएँ <small class="en">Refer &amp; earn</small></h1><button type="button" class="btn btn-soft small" id="ref-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
@@ -655,6 +681,7 @@
       <button type="button" data-go="kpi" class="only-mgr">🏆<b>कारीगर KPI</b><small>Workers KPI</small></button>
       <button type="button" data-go="report" class="only-mgr">📅<b>रोज़ का काम</b><small>Work report</small></button>
       <button type="button" data-go="myearn" class="only-carp">💰<b>मेरी कमाई</b><small>My earnings</small></button>
+      <button type="button" data-go="plan">📝<b>मेरी योजना</b><small>My day plan</small></button>
       <button type="button" data-go="inv">📦<b>स्टॉक / इन्वेंटरी</b><small>Inventory</small></button>
       <button type="button" data-go="refer">🤝<b>रेफ़रल</b><small>Refer &amp; earn</small></button>
       <button type="button" data-go="remind">⏰<b>रिमाइंडर</b><small>Reminders</small></button>
@@ -847,6 +874,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=39"></script>
+<script type="module" src="app.js?v=40"></script>
 </body>
 </html>
