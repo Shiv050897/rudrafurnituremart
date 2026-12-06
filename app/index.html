@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=27">
+<link rel="stylesheet" href="app.css?v=28">
 </head>
 <body>
 <header class="bar">
@@ -739,6 +739,7 @@
     <div class="head"><h1>💰 रोज़ का हिसाब <small class="en">Daily cash book</small></h1></div>
     <details class="card dues" id="dues-box">
       <summary><h2>📒 बकाया <small class="en">Dues — we owe / owed to us</small></h2><span class="dues-peek" id="dues-peek"></span></summary>
+      <p class="dues-tot" id="dues-tot"></p>
       <div class="toggle" id="dues-seg" role="group" aria-label="कौन सा बकाया">
         <button type="button" data-k="we_owe" class="out is-on">⬆️ हमें देना है<small>We owe <b id="dues-n-we"></b></small></button>
         <button type="button" data-k="they_owe" class="in">⬇️ हमें लेना है<small>Owed to us <b id="dues-n-they"></b></small></button>
@@ -756,7 +757,6 @@
       </form>
       <div id="dues-list" class="list"></div>
     </details>
-    <div id="cash-today" class="cb-today"></div>
     <form id="cash-form" class="card cq" novalidate>
       <div class="cq-top">
         <div class="cq-dir" role="group" aria-label="पैसा आया या गया">
@@ -765,9 +765,6 @@
         </div>
         <input name="entry_date" type="date" aria-label="तारीख़ / Date" class="cq-date">
       </div>
-      <p class="cq-lbl" id="cb-cat-q">किस काम का? <small>What for</small></p>
-      <div class="cq-cats" id="cat-tiles" role="group" aria-label="किस काम का"></div>
-      <input type="hidden" name="category">
       <div class="cq-row">
         <input name="amount" class="cq-amt" type="number" inputmode="numeric" min="1" step="1" placeholder="₹ रक़म" aria-label="रक़म / Amount" enterkeyhint="done">
         <div class="cq-mode" id="cash-mode" role="group" aria-label="कैसे">
@@ -776,6 +773,9 @@
           <button type="button" data-mode="bank">🏦<small>बैंक</small></button>
         </div>
       </div>
+      <p class="cq-lbl" id="cb-cat-q">किस काम का? <small>What for</small></p>
+      <div class="cq-cats" id="cat-tiles" role="group" aria-label="किस काम का"></div>
+      <input type="hidden" name="category">
       <div class="cq-row2">
         <input name="party" maxlength="120" placeholder="👤 किससे / किसको (ज़रूरी नहीं)" aria-label="नाम / Person" autocomplete="off" list="cq-parties">
         <input name="note" maxlength="300" placeholder="📝 नोट (ज़रूरी नहीं)" aria-label="नोट / Note" autocomplete="off">
@@ -785,6 +785,7 @@
       <button class="btn btn-big" type="submit" id="cb-save">✔ सेव करें<small>Save</small></button>
       <p class="msg" id="cash-msg" role="status"></p>
     </form>
+    <div id="cash-today" class="cb-today"></div>
     <div class="cb-month-head">
       <h2>📒 इस महीने का हिसाब <small class="en">This month</small></h2>
       <label class="date">📅 <input type="month" id="cash-month" aria-label="महीना / Month"></label>
@@ -874,6 +875,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=41"></script>
+<script type="module" src="app.js?v=42"></script>
 </body>
 </html>

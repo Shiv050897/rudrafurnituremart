@@ -672,7 +672,7 @@ function fillCategories() {
   $('#cat-tiles').querySelectorAll('.cq-cat').forEach((t) => t.addEventListener('click', () => {
     f.category.value = t.dataset.cat;
     $('#cat-tiles').querySelectorAll('.cq-cat').forEach((x) => x.classList.toggle('is-on', x === t));
-    cbPreview(); if (!f.amount.value) f.amount.focus();
+    cbPreview(); if (!f.amount.value) f.amount.focus({ preventScroll: true }); else document.activeElement?.blur?.();
   }));
   $('#cb-cat-q').innerHTML = attDir === 'in' ? 'किस काम का पैसा आया? <small>What for</small>' : 'किस काम में पैसा गया? <small>What for</small>';
   $('#cash-form').classList.toggle('is-out', attDir === 'out');
@@ -865,7 +865,9 @@ function setupForms() {
   const cf = $('#cash-form'); cf.entry_date.value = todayISO(); cf.entry_date.max = todayISO(); fillCategories();
   $('#cash-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { cashMode = b.dataset.mode; $('#cash-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x === b)); cbPreview(); }));
   ['amount', 'party', 'entry_date'].forEach((n) => cf[n].addEventListener('input', cbPreview));
-  cf.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => { attDir = b.dataset.dir; cf.querySelectorAll('[data-dir]').forEach((x) => x.classList.toggle('is-on', x === b)); fillCategories(); }));
+  cf.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => { attDir = b.dataset.dir; cf.querySelectorAll('[data-dir]').forEach((x) => x.classList.toggle('is-on', x === b)); fillCategories();
+    // quick entry: form to the top, cursor in the amount
+    cf.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => cf.amount.focus({ preventScroll: true }), 300); }));
   cf.addEventListener('submit', async (e) => {
     e.preventDefault();
     const amount = Number(cf.amount.value);
@@ -2419,7 +2421,9 @@ async function loadDues() {
 }
 function renderDues() {
   const d = dues || { rows: [], we_owe: 0, they_owe: 0 };
-  $('#dues-peek').innerHTML = `<span class="out">देना ${rupee(d.we_owe)}</span> · <span class="in">लेना ${rupee(d.they_owe)}</span>`;
+  const nOpenAll = d.rows.filter((r) => !r.settled_at).length;
+  $('#dues-peek').textContent = nOpenAll ? `${nOpenAll} खुले · देखने के लिए दबाएँ` : 'दबाएँ';   // amounts only after opening
+  $('#dues-tot').innerHTML = `<span class="out">⬆️ कंपनी को देना <b>${rupee(d.we_owe)}</b></span><span class="in">⬇️ कंपनी को लेना <b>${rupee(d.they_owe)}</b></span>`;
   const open = (k) => d.rows.filter((r) => r.kind === k && !r.settled_at).length;
   $('#dues-n-we').textContent = open('we_owe') ? `· ${open('we_owe')}` : ''; $('#dues-n-they').textContent = open('they_owe') ? `· ${open('they_owe')}` : '';
   $('#dues-seg').querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('is-on', b.dataset.k === duesKind));

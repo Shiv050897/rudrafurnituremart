@@ -600,3 +600,13 @@ details.fold[open]>summary{border-bottom:1px solid var(--line);background:#FBF6E
 .af-undo{margin-top:10px;width:100%;color:var(--out)!important}
 /* auto-move lands each section just below the top bar */
 #ord-form .ob-step,#ord-mode-row,.ob-bar{scroll-margin-top:90px}
+
+/* quick cash entry: amount right under आया/गया, categories in a 2-row sliding strip (no long scroll) */
+#cash-form{scroll-margin-top:84px}
+#cash-form .cq-row{margin-top:8px}
+#cash-form .cq-lbl{margin:8px 0 4px;font-size:13px}
+.cq-cats{display:grid!important;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:max-content;gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.cq-cat{white-space:nowrap;min-height:38px;font-size:14px;padding:4px 11px;scroll-snap-align:start}
+.dues-tot{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 8px;font-size:14px;font-weight:700}
+.dues-tot .out{color:var(--out)}.dues-tot .in{color:var(--in)}.dues-tot b{font-size:16px}
+.dues:not([open]) .dues-tot{display:none}
