@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=34">
+<link rel="stylesheet" href="app.css?v=37">
 </head>
 <body>
 <header class="bar">
@@ -173,101 +173,147 @@
   </section>
 
 
-  <!-- New / edit bill & full order details + installments -->
+  <!-- New / edit bill & full order details + installments (fast mobile-first flow) -->
   <section class="panel" id="tab-order" hidden>
-    <div class="head">
-      <h1 id="ord-title">➕ नया बिल / ऑर्डर <small class="en">New bill / order</small></h1>
-      <button type="button" class="btn btn-soft small" id="ord-new-reset" hidden>➕ नया<small>New</small></button>
+    <div class="head ord-head">
+      <h1 id="ord-title">➕ नया ऑर्डर <small class="en">New order / bill</small></h1>
+      <div class="ord-head-btns">
+        <button type="button" class="btn btn-soft small" id="ord-lookup-toggle">🔎 ID खोजें</button>
+        <button type="button" class="btn btn-soft small" id="ord-new-reset" hidden>➕ नया</button>
+      </div>
     </div>
 
-    <!-- Search any order by Unique Order ID right from this page -->
-    <div class="card ord-lookup" id="ord-lookup">
-      <label class="ord-lookup-lbl">🔎 यूनिक ऑर्डर ID से ऑर्डर खोलें <small>Find &amp; open any order by Unique ID (RFM-...), name or phone</small>
-        <input type="search" id="ord-id-search" placeholder="जैसे: RFM-261207-… या नाम / मोबाइल लिखें" autocomplete="off">
-      </label>
+    <!-- Collapsible Order ID Search Drawer -->
+    <div class="card ord-lookup" id="ord-lookup" hidden>
+      <div class="ord-lookup-bar">
+        <input type="search" id="ord-id-search" placeholder="🔎 ऑर्डर ID (RFM-...), नाम या मोबाइल लिखें" autocomplete="off">
+        <button type="button" class="btn btn-soft small" id="ord-lookup-close" aria-label="बंद">✖</button>
+      </div>
       <div id="ord-id-results" class="ord-id-results" hidden></div>
     </div>
 
-    <!-- Unique Order ID Banner -->
-    <div class="ord-uid-banner" id="ord-uid-banner">
-      <span class="ord-uid-tag" id="ord-uid-text">🆔 सेव करने पर यूनिक ऑर्डर ID (RFM-...) अपने आप बनेगी <small>Unique Order ID assigned on save</small></span>
-      <button type="button" class="btn btn-soft small" id="ord-uid-copy" hidden>📋 कॉपी<small>Copy ID</small></button>
+    <!-- Unique Order ID Banner (compact — shown prominently when editing or after save) -->
+    <div class="ord-uid-banner" id="ord-uid-banner" hidden>
+      <span class="ord-uid-tag" id="ord-uid-text"></span>
+      <button type="button" class="btn btn-soft small" id="ord-uid-copy">📋 कॉपी</button>
     </div>
     <div class="row-btns ord-quick-links" id="ord-quick-links" hidden></div>
 
-    <form class="form ob" id="ord-form" novalidate>
+    <form class="form ob ob-fast" id="ord-form" novalidate>
       <input type="hidden" name="id">
-      <label class="ob-date">📅 ऑर्डर की तारीख़ <small>Order date</small><input name="date" type="date"></label>
 
-      <details class="card ob-step" id="ob-cust" open>
-        <summary><h2><span class="ob-n">1</span> 🙋 ग्राहक और पता <small class="en">Customer &amp; address</small></h2><span class="ob-peek" id="peek-cust"></span></summary>
-        <label>नाम <small>Name</small><input name="name" maxlength="120" autocomplete="off" placeholder="जैसे: रमेश यादव"></label>
-        <label>📱 मोबाइल <small>Mobile (10 digits)</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="98XXXXXXXX"></label>
-        <label>📧 ईमेल <small>Email — optional, bill goes here</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="ज़रूरी नहीं / optional"></label>
-        <label>🏠 पूरा पता <small>Address — optional</small><input name="address" maxlength="300" autocomplete="off" placeholder="गाँव / मोहल्ला / लैंडमार्क"></label>
-        <div class="row">
-          <label>📍 शहर / गाँव <small>City</small><input name="city" maxlength="80" autocomplete="off" list="cu-cities" placeholder="Jaunpur"></label>
-          <label>📮 पिन कोड <small>Pincode</small><input name="pincode" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="222125"></label>
+      <!-- 1. Customer (always open, compact 2-col top + optional address drawer) -->
+      <div class="card ob-card" id="ob-cust">
+        <div class="ob-card-head">
+          <h2><span class="ob-n">1</span> 🙋 ग्राहक <small class="en">Customer</small></h2>
+          <label class="ob-inline-date">📅 <input name="date" type="date" aria-label="ऑर्डर की तारीख़"></label>
         </div>
-      </details>
+        <div class="ob-grid2">
+          <label class="ob-fld">नाम * <small>Name</small><input name="name" maxlength="120" autocomplete="off" enterkeyhint="next" placeholder="जैसे: रमेश यादव"></label>
+          <label class="ob-fld">📱 मोबाइल * <small>10 digits</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="off" enterkeyhint="next" placeholder="98XXXXXXXX"></label>
+        </div>
+        <div id="ord-cust-sugg" class="ord-cust-sugg" hidden></div>
+        <details class="ob-extra" id="ob-cust-extra">
+          <summary>➕ पता, शहर, ईमेल <small>Address, city, email (optional)</small></summary>
+          <div class="ob-extra-body">
+            <label class="ob-fld">🏠 पूरा पता <small>Address</small><input name="address" maxlength="300" autocomplete="off" placeholder="गाँव / मोहल्ला / लैंडमार्क"></label>
+            <div class="ob-grid2">
+              <label class="ob-fld">📍 शहर / गाँव <small>City</small><input name="city" maxlength="80" autocomplete="off" list="cu-cities" placeholder="Jaunpur"></label>
+              <label class="ob-fld">📮 पिन कोड <small>Pincode</small><input name="pincode" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="222125"></label>
+            </div>
+            <label class="ob-fld">📧 ईमेल <small>Email — bill goes here</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="ज़रूरी नहीं / optional"></label>
+          </div>
+        </details>
+      </div>
 
-      <details class="card ob-step" id="ob-items" open>
-        <summary><h2><span class="ob-n">2</span> 🛋️ सामान और डिलीवरी <small class="en">Items &amp; delivery</small></h2><span class="ob-peek" id="peek-items"></span></summary>
+      <!-- 2. Items (always open, 1-tap furniture chips + compact rows) -->
+      <div class="card ob-card" id="ob-items">
+        <div class="ob-card-head">
+          <h2><span class="ob-n">2</span> 🛋️ सामान <small class="en">Items</small></h2>
+          <span class="ob-card-sum" id="peek-items">₹0</span>
+        </div>
+        <div class="ob-chips" id="ord-item-chips" aria-label="जल्दी सामान चुनें">
+          <button type="button" data-preset="पलंग (Bed)">🛏️ पलंग</button>
+          <button type="button" data-preset="सोफ़ा सेट (Sofa)">🛋️ सोफ़ा</button>
+          <button type="button" data-preset="अलमारी (Almirah)">🚪 अलमारी</button>
+          <button type="button" data-preset="डाइनिंग टेबल (Dining)">🍽️ डाइनिंग</button>
+          <button type="button" data-preset="ड्रेसिंग टेबल (Dressing)">🪞 ड्रेसिंग</button>
+          <button type="button" data-preset="दीवान (Diwan)">🛋️ दीवान</button>
+          <button type="button" data-preset="मेज़ (Table)">🪑 मेज़</button>
+          <button type="button" data-preset="कुर्सी (Chair)">🪑 कुर्सी</button>
+          <button type="button" data-preset="TV यूनिट">📺 TV यूनिट</button>
+        </div>
         <div id="ord-items"></div>
-        <button type="button" class="btn btn-soft ob-add" id="ord-add">➕ और सामान जोड़ें<small>Add another item</small></button>
-        <label class="ord-delivery-row">🚚 डिलीवरी चार्ज ₹ (ज़रूरी नहीं) <small>Delivery charge, optional</small><input name="delivery" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
-      </details>
+        <div class="ob-items-foot">
+          <button type="button" class="btn btn-soft small ob-add-sm" id="ord-add">➕ और सामान</button>
+          <label class="ob-deliv-inline"><span>🚚 डिलीवरी ₹</span><input name="delivery" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
+        </div>
+      </div>
 
-      <details class="card ob-step" id="ob-pay" open>
-        <summary><h2><span class="ob-n">3</span> 💰 पैसे और किस्तें <small class="en">Payments &amp; installments (with date)</small></h2><span class="ob-peek" id="peek-pay"></span></summary>
+      <!-- 3. Payments & Installments (1-tap full / add installment / none, with date received) -->
+      <div class="card ob-card" id="ob-pay">
+        <div class="ob-card-head">
+          <h2><span class="ob-n">3</span> 💰 पैसे और किस्तें <small class="en">Installments</small></h2>
+          <span class="ob-card-sum" id="peek-pay">₹0</span>
+        </div>
         <div id="ord-inst-history" hidden></div>
-        <p class="hint" id="ord-paid-before"></p>
-        <p class="ob-q">किस्तें जोड़ें (मिलने की तारीख़ के साथ) <small class="en">Add installment(s) along with date received</small></p>
-        <div class="quick ord-inst-quick">
+        <p class="hint" id="ord-paid-before" hidden></p>
+        <div class="ob-pay-quick" id="ord-pay-quick">
+          <button type="button" id="ord-inst-full" class="is-good">✅ पूरा मिला<small>Full paid</small></button>
           <button type="button" id="ord-inst-add">➕ किस्त जोड़ें<small>Add installment</small></button>
-          <button type="button" id="ord-inst-full">✅ पूरा बाक़ी भरें<small>Fill full balance</small></button>
+          <button type="button" id="ord-inst-none">⏳ कुछ नहीं<small>Pay later</small></button>
         </div>
         <div id="ord-inst-rows" class="ord-inst-rows"></div>
         <button type="button" class="btn btn-main ord-inst-save-now" id="ord-inst-save-now" hidden>✔ ऊपर भरी किस्तें अभी सेव करें<small>Save entered installment(s) now</small></button>
-      </details>
+      </div>
 
-      <details class="card ob-step" id="ob-stage" open>
-        <summary><h2><span class="ob-n">4</span> 📦 ऑर्डर की स्थिति और विवरण <small class="en">Order stage &amp; all details</small></h2><span class="ob-peek" id="peek-stage"></span></summary>
+      <!-- 4. Stage, Notes & Offers (compact stage chips + collapsible details/offers) -->
+      <div class="card ob-card" id="ob-stage">
+        <div class="ob-card-head">
+          <h2><span class="ob-n">4</span> 📦 स्थिति व विवरण <small class="en">Stage &amp; details</small></h2>
+          <span class="ob-card-sum" id="peek-stage">🏠 सामान दे दिया</span>
+        </div>
         <div id="ord-status-row">
           <input type="hidden" name="status" value="delivered">
-          <div class="stage-ticks" id="ord-stage" role="radiogroup" aria-label="ऑर्डर कहाँ है">
-            <button type="button" role="radio" data-st="received"><i></i><span>📥 आया<small>Received</small></span></button>
-            <button type="button" role="radio" data-st="confirmed"><i></i><span>🤝 पक्का — बनना है<small>Confirmed</small></span></button>
-            <button type="button" role="radio" data-st="design_approved"><i></i><span>📐 डिज़ाइन पास<small>Design ok</small></span></button>
-            <button type="button" role="radio" data-st="manufacturing"><i></i><span>🔨 बन रहा है<small>Making</small></span></button>
-            <button type="button" role="radio" data-st="finishing"><i></i><span>🎨 पॉलिश<small>Finishing</small></span></button>
-            <button type="button" role="radio" data-st="ready_for_delivery"><i></i><span>📦 तैयार है<small>Ready</small></span></button>
-            <button type="button" role="radio" data-st="out_for_delivery"><i></i><span>🚚 रास्ते में<small>On the way</small></span></button>
-            <button type="button" role="radio" data-st="delivered"><i></i><span>🏠 सामान दे दिया<small>Delivered</small></span></button>
+          <div class="stage-chips" id="ord-stage" role="radiogroup" aria-label="ऑर्डर कहाँ है">
+            <button type="button" role="radio" data-st="delivered">🏠 दे दिया</button>
+            <button type="button" role="radio" data-st="confirmed">🤝 पक्का</button>
+            <button type="button" role="radio" data-st="manufacturing">🔨 बन रहा</button>
+            <button type="button" role="radio" data-st="ready_for_delivery">📦 तैयार</button>
+            <button type="button" role="radio" data-st="received">📥 आया</button>
+            <button type="button" role="radio" data-st="design_approved">📐 डिज़ाइन</button>
+            <button type="button" role="radio" data-st="finishing">🎨 पॉलिश</button>
+            <button type="button" role="radio" data-st="out_for_delivery">🚚 रास्ते में</button>
           </div>
         </div>
-        <label>📝 ऑर्डर / ग्राहक नोट <small>Order / customer note — optional</small><textarea name="note" rows="2" maxlength="1000" placeholder="जैसे: शीशम लकड़ी, वॉलनट पॉलिश, 15 तारीख़ को डिलीवरी"></textarea></label>
-        <label>🔒 अंदरूनी विवरण / वर्कशॉप नोट <small>Internal / workshop details — optional</small><textarea name="internal_notes" rows="2" maxlength="1000" placeholder="कारीगर, लकड़ी, पॉलिश या डिलीवरी से जुड़ी अंदरूनी बात"></textarea></label>
-      </details>
+        <details class="ob-extra" id="ob-more-details">
+          <summary>📝 नोट, वर्कशॉप विवरण व कूपन/छूट <small>Notes &amp; offers (optional)</small><span class="ob-extra-badge" id="peek-off"></span></summary>
+          <div class="ob-extra-body">
+            <label class="ob-fld">📝 ऑर्डर / ग्राहक नोट <small>Order note</small><textarea name="note" rows="2" maxlength="1000" placeholder="जैसे: शीशम लकड़ी, वॉलनट पॉलिश, 15 तारीख़ को डिलीवरी"></textarea></label>
+            <label class="ob-fld">🔒 अंदरूनी / वर्कशॉप नोट <small>Internal details</small><textarea name="internal_notes" rows="2" maxlength="1000" placeholder="कारीगर, लकड़ी, पॉलिश या डिलीवरी से जुड़ी बात"></textarea></label>
+            <div id="ord-offers" class="ob-offers-inline">
+              <div id="ord-off-old" hidden></div>
+              <div id="ord-off-new">
+                <div class="ob-grid2">
+                  <label class="ob-fld">🎟️ कूपन कोड <small>Coupon</small><input name="coupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DIWALI10"></label>
+                  <label class="ob-fld">🤝 रेफ़रल कोड <small>Referral</small><input name="referral" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RAMES1234"></label>
+                </div>
+                <label class="ob-check" id="ord-rw-row" hidden><input type="checkbox" name="usereward"><span id="ord-rw-text"></span></label>
+                <div id="ord-off-msg" class="off-msg" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
 
-      <details class="card ob-step ob-offers" id="ord-offers">
-        <summary><h2><span class="ob-n">5</span> 🎟️ छूट <small class="en">Coupon &amp; referral — optional</small></h2><span class="ob-peek" id="peek-off"></span></summary>
-        <div id="ord-off-old" hidden></div>
-        <div id="ord-off-new">
-          <label>🎟️ कूपन कोड <small>Coupon code</small><input name="coupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: DIWALI10"></label>
-          <label>🤝 रेफ़रल कोड <small>Referral code — new customer, bill ₹5,000+ → ₹500 off</small><input name="referral" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="जैसे: RAMES1234"></label>
-          <label class="ob-check" id="ord-rw-row" hidden><input type="checkbox" name="usereward"><span id="ord-rw-text"></span></label>
-          <div id="ord-off-msg" class="off-msg" aria-live="polite"></div>
-        </div>
-      </details>
-
-      <div class="ob-bar">
+      <!-- Bottom Summary & Save (Normal flow — NEVER floats over the mobile keyboard!) -->
+      <div class="ob-bar ob-bar-static">
         <div class="ob-sum">
           <span>कुल<small>Total</small><b id="ord-total">₹0</b><i class="ob-disc" id="ord-disc" hidden></i></span>
           <span class="ok">मिला<small>Paid</small><b id="ord-paid-sum">₹0</b></span>
           <span class="due">बाक़ी<small>Pending</small><b id="ord-pending">₹0</b></span>
         </div>
-        <button class="btn btn-main btn-big" type="submit" id="ord-save">✔ ऑर्डर और किस्तें सेव करें<small>Save order &amp; details</small></button>
+        <button class="btn btn-main btn-big" type="submit" id="ord-save">✔ ऑर्डर सेव करें<small>Save order &amp; installments</small></button>
       </div>
       <p class="msg" id="ord-msg" role="status"></p>
       <div id="ord-done" hidden></div>
@@ -763,7 +809,7 @@
       </div>
       <p class="att-dayline" id="att-day"></p>
       <div id="att-summary" class="chips"></div>
-      <p class="hint">👆 कारीगर के नाम पर दबाएँ, फिर हाज़िरी और <b>⏱ आया / गया</b> लगाएँ। <span class="en">Tap a worker's name to mark attendance and ⏱ In / Out.</span></p>
+      <p class="hint">👆 कारीगर के नाम पर दबाएँ — हाज़िरी, <b>⏱ आया / गया</b> और <b>💰 आज दिए पैसे</b> भरें। <span class="en">Tap a worker's name to mark attendance, ⏱ In / Out, and 💰 money paid today.</span></p>
       <div id="att-list" class="list"></div>
     </div>
     <div id="att-month-view" hidden>
@@ -812,7 +858,7 @@
           <button type="button" data-mode="bank">🏦<small>बैंक</small></button>
         </div>
       </div>
-      <p class="cq-lbl" id="cb-cat-q">किस काम का? <small>What for</small></p>
+      <div class="cq-lbl-row"><p class="cq-lbl" id="cb-cat-q">किस काम का? <small>What for</small></p><span class="cq-picked" id="cb-cat-picked" hidden></span></div>
       <div class="cq-cats" id="cat-tiles" role="group" aria-label="किस काम का"></div>
       <input type="hidden" name="category">
       <div class="cq-row2">
@@ -1031,6 +1077,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=46"></script>
+<script type="module" src="app.js?v=49"></script>
 </body>
 </html>

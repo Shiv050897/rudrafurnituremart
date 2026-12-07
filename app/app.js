@@ -24,6 +24,13 @@ const CATS = {
   in: [['🛋️', 'बिक्री (सामान बिका)', 'Sale'], ['⏩', 'ग्राहक एडवांस', 'Customer advance'], ['💵', 'बाक़ी पैसा मिला', 'Balance received'], ['🔧', 'मरम्मत का काम', 'Repair work'], ['➕', 'अन्य आमदनी', 'Other income']],
   out: [['🪵', 'लकड़ी / प्लाई', 'Wood / ply'], ['🔩', 'हार्डवेयर / कील-पेंच', 'Hardware'], ['🎨', 'पॉलिश / पेंट', 'Polish / paint'], ['🧵', 'फोम / कपड़ा', 'Foam / cloth'], ['🚚', 'ढुलाई / डीज़ल', 'Transport'], ['💡', 'बिजली', 'Electricity'], ['🏠', 'किराया', 'Rent'], ['🛠️', 'औज़ार / मशीन मरम्मत', 'Tools / repair'], ['☕', 'चाय-नाश्ता', 'Tea / snacks'], ['👪', 'घर ख़र्च (एडमिन)', 'Admin home use'], ['➖', 'अन्य ख़र्च', 'Other expense']],
 };
+const CAT_OUT_GROUPS = [
+  { id: 'daily', icon: '⭐', hi: 'रोज़ के', en: 'Daily', defaults: ['चाय-नाश्ता', 'लकड़ी / प्लाई', 'हार्डवेयर / कील-पेंच', 'ढुलाई / डीज़ल'] },
+  { id: 'mat', icon: '🪵', hi: 'माल', en: 'Material', keys: ['लकड़ी / प्लाई', 'हार्डवेयर / कील-पेंच', 'पॉलिश / पेंट', 'फोम / कपड़ा'] },
+  { id: 'shop', icon: '🏪', hi: 'दुकान', en: 'Shop', keys: ['चाय-नाश्ता', 'ढुलाई / डीज़ल', 'औज़ार / मशीन मरम्मत', 'बिजली', 'किराया'] },
+  { id: 'other', icon: '🏠', hi: 'घर/अन्य', en: 'Other', keys: ['घर ख़र्च (एडमिन)', 'अन्य ख़र्च'] },
+];
+let cashOutGroup = 'daily';
 const QUICK = [100, 500, 1000, 2000, 5000, 10000];
 let cashMode = 'cash';
 
@@ -685,6 +692,43 @@ function bindInOut(box, day, after) {
     if (error || !data?.ok) { toast(error ? friendly(error) : data.message); return; } toast('समय सेव ✓'); after();
   }));
 }
+function attPayHtml(w, pays, paidSum) {
+  const dw = Math.round(Number(w.daily_wage) || 0);
+  const half = Math.round(dw / 2);
+  const listHtml = pays.length ? `<div class="ap-paid-list">${pays.map((p) => `<div class="ap-paid-row">
+      <span><b>${rupee(p.amount)}</b> · ${KIND[p.kind] || esc(p.kind)} · ${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || esc(p.mode)}${p.note ? `<small>📝 ${esc(p.note)}</small>` : ''}</span>
+      <button type="button" class="del" data-ap-del="${p.id}" data-ap-amt="${rupee(p.amount)}">🗑 हटाएँ</button>
+    </div>`).join('')}</div>` : '';
+  const quickHtml = dw > 0 ? `<div class="ap-quick">
+      <button type="button" data-ap-fill="${w.id}" data-val="${dw}">⚡ ₹${dw.toLocaleString('en-IN')} (पूरा दिन)</button>
+      ${half > 0 ? `<button type="button" data-ap-fill="${w.id}" data-val="${half}">₹${half.toLocaleString('en-IN')} (आधा)</button>` : ''}
+    </div>` : '';
+  return `<div class="att-pay-box" data-ap-box="${w.id}">
+    <div class="ap-head">
+      <b>💰 आज दिए पैसे<small>Money paid</small></b>
+      ${paidSum > 0 ? `<span class="ap-tot">कुल ${rupee(paidSum)}</span>` : ''}
+    </div>
+    ${listHtml}
+    ${quickHtml}
+    <div class="ap-input-row">
+      <input type="number" inputmode="numeric" min="1" step="1" enterkeyhint="done" data-ap-amt="${w.id}" placeholder="₹ रक़म (जैसे: ${dw || 500})">
+      <button type="button" class="btn btn-main small" data-ap-save="${w.id}">✔ सेव</button>
+    </div>
+    <div class="ap-pills">
+      <div class="ap-grp" data-ap-kind-grp="${w.id}">
+        <button type="button" data-ap-kind="wage" class="is-on">💰 मज़दूरी</button>
+        <button type="button" data-ap-kind="advance">⏩ एडवांस</button>
+      </div>
+      <div class="ap-grp" data-ap-mode-grp="${w.id}">
+        <button type="button" data-ap-mode="cash" class="is-on">💵 नकद</button>
+        <button type="button" data-ap-mode="upi">📱 UPI</button>
+        <button type="button" data-ap-mode="bank">🏦 बैंक</button>
+      </div>
+    </div>
+    <input type="text" class="ap-note" data-ap-note="${w.id}" maxlength="120" autocomplete="off" placeholder="📝 नोट (ज़रूरी नहीं) / Note">
+  </div>`;
+}
+
 async function loadAttendance() {
   const day = $('#att-date').value;
   const ws = await getWorkSet();
@@ -693,15 +737,28 @@ async function loadAttendance() {
   const active = workers.filter((w) => w.is_active);
   const box = $('#att-list');
   if (!active.length) { box.innerHTML = '<div class="empty">👥 पहले “कारीगर” बटन दबाकर अपने कारीगर जोड़ें।<br><small>First add workers in the Workers tab.</small></div>'; $('#att-summary').innerHTML = ''; return; }
-  const { data, error } = await supabase.from('shop_attendance').select('worker_id,status,overtime_hours,check_in,check_out').eq('work_date', day);
-  if (error) { toast(friendly(error)); return; }
-  const map = Object.fromEntries((data || []).map((a) => [a.worker_id, a]));
+  const [attRes, payRes] = await Promise.all([
+    supabase.from('shop_attendance').select('worker_id,status,overtime_hours,check_in,check_out').eq('work_date', day),
+    supabase.from('shop_worker_payments').select('id,worker_id,amount,kind,mode,note').eq('paid_on', day).order('created_at', { ascending: true }),
+  ]);
+  if (attRes.error) { toast(friendly(attRes.error)); return; }
+  const map = Object.fromEntries((attRes.data || []).map((a) => [a.worker_id, a]));
+  const payByWorker = {};
+  let dayPaidTotal = 0;
+  (payRes.data || []).forEach((p) => {
+    (payByWorker[p.worker_id] = payByWorker[p.worker_id] || []).push(p);
+    dayPaidTotal += Number(p.amount || 0);
+  });
   box.innerHTML = active.map((w) => {
     const a = map[w.id] || {};
+    const wPays = payByWorker[w.id] || [];
+    const wPaid = wPays.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const sub = `${esc(w.work_type)}${wPaid > 0 ? `<span class="af-paid-tag">💰 ${rupee(wPaid)}</span>` : ''}`;
     const b = (s, label) => `<button type="button" data-w="${w.id}" data-s="${s}" class="${a.status === s ? 'is-on' : ''}">${label}</button>`;
-    return attFold('att', w, a, ws, esc(w.work_type), `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
+    return attFold('att', w, a, ws, sub, `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
       ${inoutHtml(w.id, a, ws)}
-      <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label>`);
+      <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label>
+      ${attPayHtml(w, wPays, wPaid)}`);
   }).join('');
   bindFold(box, 'att');
   box.querySelectorAll('[data-undo-att]').forEach((b) => b.addEventListener('click', async () => {
@@ -713,7 +770,48 @@ async function loadAttendance() {
   box.querySelectorAll('.att-btns button').forEach((btn) => btn.addEventListener('click', () => markAttendance(btn.dataset.w, btn.dataset.s)));
   box.querySelectorAll('[data-ot]').forEach((inp) => inp.addEventListener('change', () => saveOvertime(inp.dataset.ot, inp.value)));
   bindInOut(box, day, loadAttendance);
-  summariseAttendance(map, active.length, ws);
+
+  // Inline per-worker payment bindings
+  box.querySelectorAll('[data-ap-fill]').forEach((b) => b.addEventListener('click', () => {
+    const inp = box.querySelector(`[data-ap-amt="${b.dataset.apFill}"]`);
+    if (inp) { inp.value = b.dataset.val; inp.focus(); }
+  }));
+  box.querySelectorAll('.ap-grp button').forEach((b) => b.addEventListener('click', () => {
+    b.closest('.ap-grp').querySelectorAll('button').forEach((x) => x.classList.toggle('is-on', x === b));
+  }));
+  async function saveAttPayment(wid) {
+    const wrap = box.querySelector(`[data-ap-box="${wid}"]`);
+    if (!wrap) return;
+    const amtInp = wrap.querySelector(`[data-ap-amt="${wid}"]`);
+    const amount = Math.round(Number(amtInp?.value) || 0);
+    if (!(amount > 0)) { toast('पहले रक़म लिखें / Enter amount first'); amtInp?.focus(); return; }
+    const kind = wrap.querySelector('[data-ap-kind].is-on')?.dataset.apKind || 'wage';
+    const mode = wrap.querySelector('[data-ap-mode].is-on')?.dataset.apMode || 'cash';
+    const note = (wrap.querySelector(`[data-ap-note="${wid}"]`)?.value || '').trim() || null;
+    const btn = wrap.querySelector(`[data-ap-save="${wid}"]`);
+    const w = active.find((x) => x.id === wid);
+    if (btn) btn.disabled = true;
+    const { error } = await supabase.from('shop_worker_payments').insert({ worker_id: wid, amount, kind, mode, paid_on: day, note });
+    if (btn) btn.disabled = false;
+    if (error) { toast(friendly(error)); return; }
+    attOpen.att = wid;
+    toast(`✅ ${w?.name || 'कारीगर'} को ${rupee(amount)} (${KIND[kind]} · ${MODE[mode]}) सेव ✓`);
+    loadAttendance();
+  }
+  box.querySelectorAll('[data-ap-save]').forEach((b) => b.addEventListener('click', () => saveAttPayment(b.dataset.apSave)));
+  box.querySelectorAll('[data-ap-amt], [data-ap-note]').forEach((inp) => inp.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); saveAttPayment(inp.dataset.apAmt || inp.dataset.apNote); }
+  }));
+  box.querySelectorAll('[data-ap-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (isOwner()) return ownerDelete('shop_worker_payments', b.dataset.apDel, `भुगतान ${b.dataset.apAmt} / Wage payment`, loadAttendance);
+    if (!confirm(`${b.dataset.apAmt} का यह भुगतान हटाएँ? “रोज़ का हिसाब” भी बदल जाएगा।\nDelete this payment?`)) return;
+    const { error: e } = await supabase.from('shop_worker_payments').delete().eq('id', b.dataset.apDel);
+    if (e) { toast(friendly(e)); return; }
+    toast('🗑 भुगतान हटा दिया');
+    loadAttendance();
+  }));
+
+  summariseAttendance(map, active.length, ws, dayPaidTotal);
 }
 // Folded worker rows: one line each (name, status, in–out); tap a name to open only that worker.
 const attOpen = { att: null, watt: null };
@@ -733,30 +831,35 @@ function bindFold(box, screen) {
   }));
 }
 const lateMin = (tin, ws) => { if (!tin) return 0; const [h, m] = ws.start.split(':').map(Number); const [a, b] = tin.split(':').map(Number); const d = a * 60 + b - (h * 60 + m); return d > Number(ws.grace || 0) ? d : 0; };
-function summariseAttendance(map, total, ws) {
+function summariseAttendance(map, total, ws, dayPaidTotal = 0) {
   const c = { present: 0, half: 0, absent: 0, paid_leave: 0, late: 0 };
   Object.values(map).forEach((a) => { if (c[a.status] != null) c[a.status]++; if (ws && lateMin((a.check_in || '').slice(0, 5), ws)) c.late++; });
   const left = total - Object.keys(map).filter((id) => workers.some((w) => w.id === id && w.is_active)).length;
-  $('#att-summary').innerHTML = `<span class="chip in">✅ ${c.present}</span><span class="chip half">🌗 ${c.half}</span><span class="chip out">❌ ${c.absent}</span><span class="chip leave">🏖️ ${c.paid_leave}</span><span class="chip late">⏰ देर ${c.late}</span>${left > 0 ? `<span class="chip">⏳ बाक़ी / Left ${left}</span>` : '<span class="chip in">सबकी हाज़िरी लग गई / All done</span>'}`;
+  $('#att-summary').innerHTML = `<span class="chip in">✅ ${c.present}</span><span class="chip half">🌗 ${c.half}</span><span class="chip out">❌ ${c.absent}</span><span class="chip leave">🏖️ ${c.paid_leave}</span><span class="chip late">⏰ देर ${c.late}</span>${dayPaidTotal > 0 ? `<span class="chip paid-chip">💰 दिया ${rupee(dayPaidTotal)}</span>` : ''}${left > 0 ? `<span class="chip">⏳ बाक़ी / Left ${left}</span>` : '<span class="chip in">सबकी हाज़िरी लग गई / All done</span>'}`;
 }
-// Month report: one card per worker with counts, late days, overtime, score and a calendar of icons.
+// Month report: one card per worker with counts, late days, overtime, money paid, score and a calendar of icons.
 async function loadAttMonth() {
   const m = $('#att-month').value || todayISO().slice(0, 7); const ws = await getWorkSet();
   $('#att-rule').innerHTML = `⏰ देर = ${ws.start} + ${ws.grace} मिनट के बाद आना · स्कोर = 70% काम के दिन + 30% समय पर आना <span class="en">Late = in after ${ws.start} + ${ws.grace} min. Score = 70% days worked + 30% on time.</span>`;
   const active = workers.filter((w) => w.is_active); const box = $('#att-month-list');
   if (!active.length) { box.innerHTML = '<div class="empty">👥 पहले कारीगर जोड़ें।<br><small>Add workers first.</small></div>'; return; }
-  const { data, error } = await supabase.from('shop_attendance').select('worker_id,work_date,status,overtime_hours,check_in').gte('work_date', monthStart(m)).lte('work_date', monthEnd(m));
-  if (error) { toast(friendly(error)); return; }
-  const by = {}; (data || []).forEach((a) => { (by[a.worker_id] = by[a.worker_id] || {})[a.work_date] = a; });
+  const [attRes, payRes] = await Promise.all([
+    supabase.from('shop_attendance').select('worker_id,work_date,status,overtime_hours,check_in').gte('work_date', monthStart(m)).lte('work_date', monthEnd(m)),
+    supabase.from('shop_worker_payments').select('worker_id,amount').gte('paid_on', monthStart(m)).lte('paid_on', monthEnd(m)),
+  ]);
+  if (attRes.error) { toast(friendly(attRes.error)); return; }
+  const by = {}; (attRes.data || []).forEach((a) => { (by[a.worker_id] = by[a.worker_id] || {})[a.work_date] = a; });
+  const paidBy = {}; (payRes.data || []).forEach((p) => { paidBy[p.worker_id] = (paidBy[p.worker_id] || 0) + Number(p.amount || 0); });
   const [y, mo] = m.split('-').map(Number); const last = new Date(y, mo, 0).getDate(); const first = new Date(y, mo - 1, 1).getDay();
   const ICON = { present: '✅', half: '🌗', absent: '❌', paid_leave: '🏖️' };
   box.innerHTML = active.map((w) => {
     const r = by[w.id] || {}; const list = Object.values(r); const n = (st) => list.filter((a) => a.status === st).length;
     const late = list.filter((a) => lateMin((a.check_in || '').slice(0, 5), ws)).length; const ot = list.reduce((x, a) => x + Number(a.overtime_hours || 0), 0);
+    const mPaid = paidBy[w.id] || 0;
     const marked = list.length; const worked = n('present') + n('half') * 0.5 + n('paid_leave');
     const score = marked ? Math.round((worked / marked) * 70 + (1 - late / Math.max(1, n('present') + n('half'))) * 30) : null;
     const cells = Array.from({ length: first }, () => '<i></i>').concat(Array.from({ length: last }, (_, i) => { const d = `${m}-${String(i + 1).padStart(2, '0')}`; const a = r[d]; const lt = a && lateMin((a.check_in || '').slice(0, 5), ws); return `<i class="${a ? 'm-' + a.status : ''}${lt ? ' lt' : ''}${d === todayISO() ? ' td' : ''}"><b>${i + 1}</b>${a ? ICON[a.status] || '' : ''}</i>`; })).join('');
-    return `<div class="item am-card"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)}</div></div>${score == null ? '' : `<div class="am-score ${score >= 85 ? 'hi' : score >= 60 ? 'mid' : 'lo'}">${score}<small>स्कोर · Score</small></div>`}</div>
+    return `<div class="item am-card"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)}${mPaid > 0 ? `<span class="af-paid-tag">💰 ${rupee(mPaid)} दिया</span>` : ''}</div></div>${score == null ? '' : `<div class="am-score ${score >= 85 ? 'hi' : score >= 60 ? 'mid' : 'lo'}">${score}<small>स्कोर · Score</small></div>`}</div>
       <div class="am-counts"><span class="in">✅ ${n('present')}<small>हाज़िर</small></span><span class="half">🌗 ${n('half')}<small>आधा</small></span><span class="out">❌ ${n('absent')}<small>नहीं आए</small></span><span class="leave">🏖️ ${n('paid_leave')}<small>छुट्टी</small></span><span class="late">⏰ ${late}<small>देर</small></span><span>➕ ${ot}<small>OT घंटे</small></span></div>
       <div class="am-cal"><em>र</em><em>सो</em><em>मं</em><em>बु</em><em>गु</em><em>शु</em><em>श</em>${cells}</div></div>`;
   }).join('');
@@ -781,17 +884,52 @@ async function saveOvertime(workerId, value) {
 // How often each choice is used on this phone, so the most used ones come first.
 const useGet = (k) => { try { return JSON.parse(localStorage.getItem('rfm-use-' + k) || '{}'); } catch { return {}; } };
 const useAdd = (k, v) => { try { const m = useGet(k); m[v] = (m[v] || 0) + 1; localStorage.setItem('rfm-use-' + k, JSON.stringify(m)); } catch { /* storage off */ } };
-function fillCategories() {
-  const f = $('#cash-form'); f.category.value = '';
+function fillCategories(keepSelected = false) {
+  const f = $('#cash-form');
+  if (!keepSelected) f.category.value = '';
+  const curVal = f.category.value;
   const used = useGet('cat-' + attDir);
-  const cats = CATS[attDir].map((c, i) => [c, used[c[1]] || 0, i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0]);
-  $('#cat-tiles').innerHTML = cats.map(([icon, hi, en]) => `<button type="button" class="cq-cat" data-cat="${esc(hi)}">${icon} ${esc(hi)}<small>${esc(en)}</small></button>`).join('');
-  $('#cat-tiles').querySelectorAll('.cq-cat').forEach((t) => t.addEventListener('click', () => {
+  const box = $('#cat-tiles');
+
+  const tileHtml = (list) => `<div class="cq-cat-grid">${list.map(([icon, hi, en], idx) => {
+    const span = list.length % 2 === 1 && idx === list.length - 1 ? ' span2' : '';
+    const on = curVal === hi ? ' is-on' : '';
+    return `<button type="button" class="cq-cat-tile${span}${on}" data-cat="${esc(hi)}" data-ic="${esc(icon)}"><span class="cq-cat-ic">${icon}</span><span class="cq-cat-txt"><b>${esc(hi)}</b><small>${esc(en)}</small></span></button>`;
+  }).join('')}</div>`;
+
+  if (attDir === 'in') {
+    box.innerHTML = tileHtml(CATS.in);
+  } else {
+    const byKey = Object.fromEntries(CATS.out.map((c) => [c[1], c]));
+    const grp = CAT_OUT_GROUPS.find((g) => g.id === cashOutGroup) || CAT_OUT_GROUPS[0];
+    let list;
+    if (grp.id === 'daily') {
+      const topUsed = Object.entries(used)
+        .filter(([k, n]) => n > 0 && byKey[k])
+        .sort((a, b) => b[1] - a[1])
+        .map(([k]) => k);
+      const picked = [...new Set([...topUsed, ...grp.defaults])].slice(0, 4);
+      list = picked.map((k) => byKey[k]).filter(Boolean);
+    } else {
+      list = grp.keys.map((k) => byKey[k]).filter(Boolean);
+    }
+    const tabsHtml = `<div class="cq-grp-tabs" role="tablist" aria-label="ख़र्च के भाग">${CAT_OUT_GROUPS.map((g) => `<button type="button" role="tab" class="cq-grp-tab${g.id === grp.id ? ' is-on' : ''}" data-cgrp="${g.id}" aria-selected="${g.id === grp.id}">${g.icon} ${g.hi}<small>${g.en}</small></button>`).join('')}</div>`;
+    const hint = grp.id === 'daily' ? '<p class="cq-cat-hint">👆 रोज़ के ख़र्च ऊपर हैं — बाक़ी के लिए माल, दुकान या घर/अन्य दबाएँ</p>' : '';
+    box.innerHTML = tabsHtml + tileHtml(list) + hint;
+    box.querySelectorAll('[data-cgrp]').forEach((tb) => tb.addEventListener('click', () => {
+      cashOutGroup = tb.dataset.cgrp;
+      fillCategories(true);
+    }));
+  }
+
+  box.querySelectorAll('.cq-cat-tile').forEach((t) => t.addEventListener('click', () => {
     f.category.value = t.dataset.cat;
-    $('#cat-tiles').querySelectorAll('.cq-cat').forEach((x) => x.classList.toggle('is-on', x === t));
-    cbPreview(); if (!f.amount.value) f.amount.focus({ preventScroll: true }); else document.activeElement?.blur?.();
+    box.querySelectorAll('.cq-cat-tile').forEach((x) => x.classList.toggle('is-on', x === t));
+    cbPreview();
+    if (!f.amount.value) f.amount.focus({ preventScroll: true });
+    else document.activeElement?.blur?.();
   }));
-  $('#cb-cat-q').innerHTML = attDir === 'in' ? 'किस काम का पैसा आया? <small>What for</small>' : 'किस काम में पैसा गया? <small>What for</small>';
+  $('#cb-cat-q').innerHTML = attDir === 'in' ? 'पैसा कहाँ से आया? <small>Money in from</small>' : 'पैसा कहाँ गया? <small>Money spent on</small>';
   $('#cash-form').classList.toggle('is-out', attDir === 'out');
   const parties = Object.entries(useGet('party')).sort((a, b) => b[1] - a[1]).slice(0, 30).map((x) => x[0]);
   $('#cq-parties').innerHTML = parties.map((p) => `<option value="${esc(p)}">`).join('');
@@ -801,6 +939,12 @@ function fillCategories() {
 function cbPreview() {
   const f = $('#cash-form'); const amt = Number(f.amount.value) || 0; const inn = attDir === 'in';
   const day = !f.entry_date.value ? '📅 ?' : f.entry_date.value === todayISO() ? 'आज' : hiDate(f.entry_date.value);
+  const pickedEl = $('#cb-cat-picked');
+  if (pickedEl) {
+    const match = (CATS[attDir] || []).find((c) => c[1] === f.category.value);
+    pickedEl.hidden = !f.category.value;
+    pickedEl.textContent = f.category.value ? `✓ ${match ? match[0] + ' ' : ''}${f.category.value}` : '';
+  }
   const parts = [day, `${inn ? '⬇️ आया' : '⬆️ गया'} <b>${amt ? rupee(amt) : '₹ ?'}</b>`, f.category.value ? esc(f.category.value) : '<i>किस काम का?</i>', `${MODE_ICON[cashMode]} ${MODE[cashMode]}`];
   if (f.party.value.trim()) parts.push(`${inn ? 'से' : 'को'}: ${esc(f.party.value.trim())}`);
   $('#cb-preview').innerHTML = parts.join(' · ');
@@ -1782,24 +1926,34 @@ function reminderLink(o, upi) {
   return `https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
 }
 
-// ---------- new bill / order, or edit an old order (with unique ID lookup, full details & installments) ----------
+// ---------- new bill / order, or edit an old order (fast mobile-first flow + unique ID lookup, full details & installments) ----------
 let ordPaidBefore = 0, ordCurrentNumber = '', ordLookupTimer = null, ordLookupSeq = 0;
+let ordCustTimer = null, ordCustSeq = 0;
 // Offers on the bill: ordOffer = live preview from the server, ordOfferOld = offers already saved on the order (edit)
 let ordOffer = null, ordOfferOld = null, ordBilled = false, offTimer = null, offSeq = 0;
 
 function ordItemRow(it = {}) {
   const d = document.createElement('div'); d.className = 'ord-item';
-  d.innerHTML = `<div class="oi-top"><b class="oi-no"></b><button type="button" class="rm" aria-label="हटाएँ">✖ हटाएँ<small>Remove</small></button></div>
-    <label>सामान का नाम <small>Item</small><input class="nm" data-f="name" maxlength="160" placeholder="जैसे: शीशम पलंग" value="${esc(it.name || '')}"></label>
-    <label>साइज़ / रंग <small>Size — optional</small><input data-f="size" maxlength="120" placeholder="जैसे: 6x6" value="${esc(it.size || '')}"></label>
-    <div class="oi-row">
-      <div class="oi-qty"><span>नग <small>Qty</small></span><div class="qstep"><button type="button" data-d="-1" aria-label="कम">−</button><input data-f="qty" type="number" inputmode="numeric" min="1" step="1" value="${it.qty || 1}"><button type="button" data-d="1" aria-label="ज़्यादा">+</button></div></div>
-      <label class="oi-rate">दाम ₹ <small>Price</small><input data-f="rate" type="number" inputmode="numeric" min="0" step="1" placeholder="₹" value="${it.rate != null ? Math.round(it.rate) : ''}"></label>
+  d.innerHTML = `<div class="oi-fast-top">
+      <b class="oi-no"></b>
+      <input class="nm" data-f="name" maxlength="160" enterkeyhint="next" placeholder="सामान का नाम (जैसे: शीशम पलंग)" value="${esc(it.name || '')}">
+      <button type="button" class="rm" aria-label="हटाएँ">✖</button>
     </div>
-    <p class="ln">= ₹0</p>`;
+    <div class="oi-fast-grid">
+      <label class="oi-size-fld">साइज़/रंग <small>Optional</small><input data-f="size" maxlength="120" enterkeyhint="next" placeholder="जैसे: 6x6" value="${esc(it.size || '')}"></label>
+      <div class="oi-fast-qty"><label>नग <small>Qty</small><div class="qstep"><button type="button" data-d="-1" aria-label="कम">−</button><input data-f="qty" type="number" inputmode="numeric" min="1" step="1" value="${it.qty || 1}"><button type="button" data-d="1" aria-label="ज़्यादा">+</button></div></label></div>
+      <label class="oi-rate">दाम ₹ * <small>Price</small><input data-f="rate" type="number" inputmode="numeric" min="0" step="1" enterkeyhint="done" placeholder="₹" value="${it.rate != null ? Math.round(it.rate) : ''}"></label>
+    </div>
+    <div class="oi-fast-foot"><p class="ln">= ₹0</p></div>`;
   d.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { ordCalc(); ordOfferRefresh(); }));
+  d.querySelector('.nm').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); d.querySelector('[data-f="rate"]')?.focus(); }
+  });
+  d.querySelector('[data-f="size"]').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); d.querySelector('[data-f="rate"]')?.focus(); }
+  });
   d.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { const q = d.querySelector('[data-f=qty]'); q.value = Math.max(1, (Number(q.value) || 1) + Number(b.dataset.d)); ordCalc(); ordOfferRefresh(); }));
-  d.querySelector('.rm').addEventListener('click', () => { if (document.querySelectorAll('#ord-items .ord-item').length > 1) d.remove(); else d.querySelectorAll('input').forEach((i) => { i.value = i.dataset.f === 'qty' ? 1 : ''; }); ordCalc(); });
+  d.querySelector('.rm').addEventListener('click', () => { if (document.querySelectorAll('#ord-items .ord-item').length > 1) d.remove(); else d.querySelectorAll('input').forEach((i) => { i.value = i.dataset.f === 'qty' ? 1 : ''; }); ordCalc(); ordOfferRefresh(); });
   $('#ord-items').appendChild(d); ordCalc();
   return d;
 }
@@ -1813,7 +1967,7 @@ function ordInstRow(init = {}) {
   const amtVal = init.amount > 0 ? Math.round(init.amount) : '';
   d.innerHTML = `<div class="ord-inst-top"><b class="oi-inst-no">💳 किस्त</b><button type="button" class="rm" aria-label="हटाएँ">✖ हटाएँ</button></div>
     <div class="row">
-      <label>📅 मिलने की तारीख़ <small>Date received</small><input type="date" data-if="date" value="${esc(dateVal)}" max="${todayISO()}"></label>
+      <label>📅 तारीख़ <small>Date received</small><input type="date" data-if="date" value="${esc(dateVal)}" max="${todayISO()}"></label>
       <label>💰 रक़म ₹ <small>Amount</small><input type="number" class="amount" data-if="amount" inputmode="numeric" min="1" step="1" placeholder="₹" value="${amtVal}"></label>
     </div>
     <div class="toggle" data-imode-wrap role="group" aria-label="कैसे मिला">
@@ -1821,7 +1975,7 @@ function ordInstRow(init = {}) {
       <button type="button" data-imode="upi" class="${modeVal === 'upi' ? 'is-on' : ''}">📱 UPI<small>UPI</small></button>
       <button type="button" data-imode="bank" class="${modeVal === 'bank' ? 'is-on' : ''}">🏦 बैंक<small>Bank</small></button>
     </div>
-    <label>🔢 UTR / नोट (ज़रूरी नहीं) <small>Reference / note, optional</small><input type="text" data-if="ref" maxlength="100" autocomplete="off" placeholder="जैसे: पहली किस्त / UTR नंबर" value="${esc(init.ref || '')}"></label>`;
+    <label>🔢 UTR / नोट <small>Optional</small><input type="text" data-if="ref" maxlength="100" autocomplete="off" placeholder="UTR नंबर या नोट (ज़रूरी नहीं)" value="${esc(init.ref || '')}"></label>`;
   d.dataset.mode = modeVal;
   d.querySelectorAll('[data-imode]').forEach((b) => b.addEventListener('click', () => {
     d.dataset.mode = b.dataset.imode;
@@ -1839,7 +1993,7 @@ function ordInstRow(init = {}) {
 function ordRenumberInst() {
   let n = 0;
   document.querySelectorAll('#ord-inst-rows .ord-inst-row').forEach((r) => {
-    r.querySelector('.oi-inst-no').textContent = `💳 नई किस्त #${++n} · Installment #${n}`;
+    r.querySelector('.oi-inst-no').textContent = `💳 किस्त #${++n} · Installment #${n}`;
   });
   const hasOrder = !!$('#ord-form')?.id.value;
   const saveNow = $('#ord-inst-save-now');
@@ -1927,7 +2081,12 @@ function ordOfferOldRender(o) {
 function ordPaidNow() { return ordNewInstallments().reduce((t, x) => t + x.amount, 0); }
 function ordCalc() {
   let n = 0;
-  document.querySelectorAll('#ord-items .ord-item').forEach((r) => { const q = Number(r.querySelector('[data-f=qty]').value) || 0, p = Number(r.querySelector('[data-f=rate]').value) || 0; r.querySelector('.ln').textContent = `= ${rupee(q * p)}`; r.querySelector('.oi-no').textContent = `सामान ${++n} · Item ${n}`; });
+  document.querySelectorAll('#ord-items .ord-item').forEach((r) => {
+    const q = Number(r.querySelector('[data-f=qty]').value) || 0;
+    const p = Number(r.querySelector('[data-f=rate]').value) || 0;
+    r.querySelector('.ln').textContent = `= ${rupee(q * p)}`;
+    r.querySelector('.oi-no').textContent = `#${++n}`;
+  });
   const tot = ordTotal(), paid = ordPaidNow(), disc = ordDiscount(), deliv = ordDelivery();
   $('#ord-total').textContent = rupee(tot);
   const subParts = [];
@@ -1942,11 +2101,11 @@ function ordCalc() {
 // ----- order stage as tick buttons (all 8 stages) -----
 const STAGE_HI = {
   received: '📥 आया',
-  confirmed: '🤝 पक्का — बनना है',
+  confirmed: '🤝 पक्का',
   design_approved: '📐 डिज़ाइन पास',
-  manufacturing: '🔨 बन रहा है',
+  manufacturing: '🔨 बन रहा',
   finishing: '🎨 पॉलिश',
-  ready_for_delivery: '📦 तैयार है',
+  ready_for_delivery: '📦 तैयार',
   out_for_delivery: '🚚 रास्ते में',
   delivered: '🏠 सामान दे दिया',
 };
@@ -1955,43 +2114,30 @@ function setOrdStage(v) {
   $('#ord-stage').querySelectorAll('[data-st]').forEach((b) => { const on = b.dataset.st === v; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
   ordPeek();
 }
-// ----- one-line summary shown on each folded section -----
+// ----- compact live badges on each card header (no auto-scroll / no keyboard hijack) -----
 function ordPeek() {
-  const f = $('#ord-form'); if (!f || !$('#peek-cust')) return;
-  const ph = f.phone.value.replace(/\D/g, '').slice(-10);
-  $('#peek-cust').textContent = [f.name.value.trim(), ph].filter(Boolean).join(' · ') || 'नाम, मोबाइल लिखें';
+  const f = $('#ord-form'); if (!f) return;
   const its = ordItems().filter((i) => i.name || i.rate);
-  $('#peek-items').textContent = its.length ? `${its.length} सामान · ${rupee(ordSubtotal() + ordDelivery())}` : 'सामान जोड़ें';
-  const d = ordDiscount(); $('#peek-off').textContent = d > 0 ? `− ${rupee(d)}` : 'ज़रूरी नहीं';
+  if ($('#peek-items')) $('#peek-items').textContent = its.length ? `${its.length} · ${rupee(ordSubtotal() + ordDelivery())}` : '₹0';
+  const d = ordDiscount();
+  if ($('#peek-off')) $('#peek-off').textContent = d > 0 ? `−${rupee(d)}` : '';
   const insts = ordNewInstallments();
   const paid = insts.reduce((t, x) => t + x.amount, 0);
-  $('#peek-pay').textContent = paid > 0
-    ? `${insts.length} नई किस्त · ${rupee(paid)}`
-    : (ordPaidBefore > 0 ? `मिला ${rupee(ordPaidBefore)}` : 'कोई किस्त नहीं');
-  $('#peek-stage').textContent = STAGE_HI[f.status.value] || '';
-  ordAutoNext();
+  if ($('#peek-pay')) {
+    $('#peek-pay').textContent = paid > 0
+      ? `${insts.length} नई · ${rupee(paid)}`
+      : (ordPaidBefore > 0 ? `मिला ${rupee(ordPaidBefore)}` : '₹0');
+  }
+  if ($('#peek-stage')) $('#peek-stage').textContent = STAGE_HI[f.status.value] || '';
 }
-// open the next part once the one before is filled (only once, so a part the user closes stays closed)
-let ordAuto = { items: false, pay: false };
-// …and move the page to it once the user pauses typing (any new keystroke restarts the wait)
-let ordGo = null;
-function ordScrollTo(sel, focusSel, delay) { if (ordGo) clearTimeout(ordGo.t); ordGo = { sel, focusSel, delay }; ordGo.t = setTimeout(ordGoNow, delay); }
-function ordGoNow() {
-  const g = ordGo; ordGo = null; if (!g || $('#tab-order').hidden) return;
-  const el = $(g.sel); if (!el) return;
-  if (!g.focusSel) document.activeElement?.blur?.();   // closes the phone keyboard before moving
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (g.focusSel) setTimeout(() => $(g.focusSel)?.focus({ preventScroll: true }), 450);
+function ordFoldAll(open) { document.querySelectorAll('#ord-form details.ob-extra').forEach((d) => { d.open = open; }); }
+// open any parent folded section that holds a field, then focus it cleanly
+function openFocus(el) {
+  if (!el) return;
+  el.closest('details')?.setAttribute('open', '');
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => el.focus(), 180);
 }
-function ordAutoNext() {
-  const f = $('#ord-form'); if (!f || f.id.value) return;
-  if (ordGo) { clearTimeout(ordGo.t); ordGo.t = setTimeout(ordGoNow, ordGo.delay); }
-  if (!ordAuto.items && f.name.value.trim() && /^[6-9]\d{9}$/.test(f.phone.value.replace(/\D/g, '').slice(-10))) { ordAuto.items = true; $('#ob-items').open = true; ordScrollTo('#ob-items', '#ord-items .nm', 1000); }
-  if (!ordAuto.pay && ordItems().some((i) => i.name && i.qty > 0 && i.rate > 0)) { ordAuto.pay = true; $('#ob-pay').open = true; $('#ob-stage').open = true; }
-}
-function ordFoldAll(open) { document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = open; }); }
-// open the folded section that holds a field, then focus it
-function openFocus(el) { el?.closest('details')?.setAttribute('open', ''); el?.focus(); }
 
 // ----- bill PDF: share from the phone (WhatsApp etc.), or download where file sharing is not possible -----
 async function billPdfFile(orderId) {
@@ -2027,6 +2173,7 @@ async function renderOrdQuick(orderId, first) {
   if (!o) { box.innerHTML = '<div class="empty">ऑर्डर नहीं मिला</div>'; return; }
   ordCurrentNumber = o.order_number || '';
   if (ordCurrentNumber && $('#ord-uid-text')) {
+    if ($('#ord-uid-banner')) $('#ord-uid-banner').hidden = false;
     $('#ord-uid-text').innerHTML = `🆔 यूनिक ऑर्डर ID: <b>#${esc(ordCurrentNumber)}</b><small>Unique Order ID — searchable anytime</small>`;
     if ($('#ord-uid-copy')) $('#ord-uid-copy').hidden = false;
   }
@@ -2145,18 +2292,24 @@ async function openOrderForm() {
   $('#ord-save').hidden = false;
   $('#ord-inst-save-now').hidden = true;
   if ($('#ord-new-reset')) $('#ord-new-reset').hidden = !editId;
+  if ($('#ord-lookup')) $('#ord-lookup').hidden = true;
   if ($('#ord-id-search')) $('#ord-id-search').value = '';
   if ($('#ord-id-results')) { $('#ord-id-results').hidden = true; $('#ord-id-results').innerHTML = ''; }
-  if ($('#ord-uid-text')) $('#ord-uid-text').innerHTML = '🆔 सेव करने पर यूनिक ऑर्डर ID (RFM-...) अपने आप बनेगी <small>Unique Order ID auto-assigned on save</small>';
+  if ($('#ord-cust-sugg')) { $('#ord-cust-sugg').hidden = true; $('#ord-cust-sugg').innerHTML = ''; }
+  if ($('#ord-uid-banner')) $('#ord-uid-banner').hidden = true;
+  if ($('#ord-uid-text')) $('#ord-uid-text').innerHTML = '';
   if ($('#ord-uid-copy')) $('#ord-uid-copy').hidden = true;
   if ($('#ord-quick-links')) { $('#ord-quick-links').hidden = true; $('#ord-quick-links').innerHTML = ''; }
+  if ($('#ob-cust-extra')) $('#ob-cust-extra').open = false;
+  if ($('#ob-more-details')) $('#ob-more-details').open = false;
+  document.querySelectorAll('#ord-item-chips button').forEach((b) => { b.disabled = false; });
   ordOffer = null; ordOfferOld = null; ordBilled = false; $('#ord-off-msg').innerHTML = ''; $('#ord-off-old').hidden = true; $('#ord-off-old').innerHTML = '';
   $('#ord-off-new').hidden = false; $('#ord-offers').hidden = false; $('#ord-rw-row').hidden = true;
-  $('#ord-status-row').hidden = false; $('#ord-paid-before').textContent = ''; $('#ord-add').disabled = false;
-  $('#ord-title').innerHTML = '➕ नया बिल / ऑर्डर <small class="en">New bill / order</small>';
-  // new bill: start with customer open, rest follow; edit: customer, items, payments, stage all open
-  document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = editId ? d.id !== 'ord-offers' : d.id === 'ob-cust'; });
-  ordAuto = { items: !!editId, pay: !!editId }; if (ordGo) { clearTimeout(ordGo.t); ordGo = null; } setOrdStage('delivered');
+  $('#ord-status-row').hidden = false;
+  if ($('#ord-paid-before')) { $('#ord-paid-before').hidden = true; $('#ord-paid-before').textContent = ''; }
+  $('#ord-add').disabled = false;
+  $('#ord-title').innerHTML = '➕ नया ऑर्डर <small class="en">New order / bill</small>';
+  setOrdStage('delivered');
   if (!editId) { ordItemRow(); ordCalc(); return; }
 
   const [detRes, extraRes, subRes] = await Promise.all([
@@ -2178,11 +2331,18 @@ async function openOrderForm() {
   f.date.value = String(o.created_at).slice(0, 10); f.date.disabled = true;
   setOrdStage(extra.status || 'confirmed');
 
+  // Auto-open optional drawers on edit only when they actually have data
+  const hasCustExtra = !!(o.email || (o.address && !/^shop counter$/i.test(o.address.trim())) || (extra.city && !/^jaunpur$/i.test(extra.city.trim())) || (extra.pincode && extra.pincode !== '222125'));
+  if ($('#ob-cust-extra')) $('#ob-cust-extra').open = hasCustExtra;
+  const hasMoreDetails = !!(extra.notes || extra.internal_notes || offerLines(o.offers).length);
+  if ($('#ob-more-details')) $('#ob-more-details').open = hasMoreDetails;
+
   ordPaidBefore = Number(o.paid) || 0;
   ordCurrentNumber = o.order_number || '';
   const bal = Math.max(0, Number(o.total || 0) - ordPaidBefore);
 
-  $('#ord-title').innerHTML = `✏️ ऑर्डर #${esc(o.order_number)} <small class="en">All details &amp; installments · ${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small>`;
+  $('#ord-title').innerHTML = `✏️ ऑर्डर #${esc(o.order_number)} <small class="en">${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small>`;
+  if ($('#ord-uid-banner')) $('#ord-uid-banner').hidden = false;
   $('#ord-uid-text').innerHTML = `🆔 यूनिक ऑर्डर ID: <b>#${esc(o.order_number)}</b><small>कुल ${rupee(o.total)} · मिला ${rupee(ordPaidBefore)} · बाक़ी ${rupee(bal)}</small>`;
   $('#ord-uid-copy').hidden = false;
 
@@ -2195,12 +2355,17 @@ async function openOrderForm() {
   $('#ord-open-quick')?.addEventListener('click', () => renderOrdQuick(o.id, true));
 
   renderOrdInstHistory(o.id, subs);
-  $('#ord-paid-before').innerHTML = o.billed
-    ? '🧾 बिल बन चुका है — सामान नहीं बदलेगा, लेकिन किस्तें, ग्राहक विवरण, स्थिति और नोट अपडेट कर सकते हैं। <span class="en">Bill made: items locked, but you can add installments and edit customer/stage/notes.</span>'
-    : `पहले मिला / Paid so far: <b>${rupee(ordPaidBefore)}</b> · बाक़ी / Remaining: <b>${rupee(bal)}</b>`;
+  if ($('#ord-paid-before')) {
+    $('#ord-paid-before').hidden = false;
+    $('#ord-paid-before').innerHTML = o.billed
+      ? '🧾 बिल बन चुका है — सामान नहीं बदलेगा, लेकिन किस्तें, ग्राहक विवरण, स्थिति और नोट अपडेट कर सकते हैं। <span class="en">Bill made: items locked, but you can add installments &amp; edit details.</span>'
+      : `पहले मिला / Paid so far: <b>${rupee(ordPaidBefore)}</b> · बाक़ी / Remaining: <b>${rupee(bal)}</b>`;
+  }
 
   (o.items || []).forEach((it) => ordItemRow(it)); if (!(o.items || []).length) ordItemRow();
-  if (o.billed) document.querySelectorAll('#ord-items input, #ord-items button, #ord-add').forEach((x) => { x.disabled = true; });
+  if (o.billed) {
+    document.querySelectorAll('#ord-items input, #ord-items button, #ord-add, #ord-item-chips button').forEach((x) => { x.disabled = true; });
+  }
   ordBilled = !!o.billed; ordOfferOldRender(o);
   ordCalc(); ordOfferRefresh();
 }
@@ -2241,6 +2406,65 @@ async function searchOrderById() {
   }));
 }
 
+// Smart 1-tap customer auto-fill while typing name or phone on a new order
+async function suggestOrderCustomer(val) {
+  const box = $('#ord-cust-sugg'); const f = $('#ord-form');
+  if (!box || !f || f.id.value) return;
+  const q = String(val || '').trim().replace(/[%,()]/g, '');
+  const isDigits = /^\d+$/.test(q);
+  if (q.length < (isDigits ? 4 : 2)) { box.hidden = true; box.innerHTML = ''; return; }
+  const seq = ++ordCustSeq;
+  const { data } = await supabase
+    .from('orders')
+    .select('customer_name,phone,email,address,city,pincode')
+    .or(`customer_name.ilike.%${q}%,phone.ilike.%${q}%`)
+    .order('created_at', { ascending: false })
+    .limit(12);
+  if (seq !== ordCustSeq) return;
+  const seen = new Set();
+  const picks = [];
+  for (const r of (data || [])) {
+    const ph = String(r.phone || '').replace(/\D/g, '').slice(-10);
+    const key = ph || (r.customer_name || '').toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    picks.push({ ...r, ph });
+    if (picks.length >= 4) break;
+  }
+  if (!picks.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = picks.map((c, idx) => `<button type="button" data-csugg="${idx}">
+    <b>🙋 ${esc(c.customer_name || '')}</b>
+    <small>📱 ${esc(c.ph)}${c.city ? ` · ${esc(c.city)}` : ''}</small>
+  </button>`).join('');
+  box.querySelectorAll('[data-csugg]').forEach((b) => b.addEventListener('click', () => {
+    const c = picks[Number(b.dataset.csugg)];
+    if (!c) return;
+    f.name.value = c.customer_name || '';
+    f.phone.value = c.ph || '';
+    if (f.email && c.email) f.email.value = c.email;
+    if (f.address && c.address) f.address.value = c.address;
+    if (f.city && c.city) f.city.value = c.city;
+    if (f.pincode && c.pincode) f.pincode.value = c.pincode;
+    box.hidden = true; box.innerHTML = '';
+    ordOfferRefresh(); ordPeek();
+    toast('✓ ग्राहक का विवरण भर गया');
+    const firstNm = $('#ord-items .nm');
+    if (firstNm && !firstNm.value.trim()) firstNm.focus();
+  }));
+}
+
+$('#ord-lookup-toggle')?.addEventListener('click', () => {
+  const box = $('#ord-lookup');
+  if (!box) return;
+  box.hidden = !box.hidden;
+  if (!box.hidden) setTimeout(() => $('#ord-id-search')?.focus(), 50);
+});
+$('#ord-lookup-close')?.addEventListener('click', () => {
+  if ($('#ord-lookup')) $('#ord-lookup').hidden = true;
+  if ($('#ord-id-search')) $('#ord-id-search').value = '';
+  if ($('#ord-id-results')) { $('#ord-id-results').hidden = true; $('#ord-id-results').innerHTML = ''; }
+});
 $('#ord-id-search')?.addEventListener('input', () => { clearTimeout(ordLookupTimer); ordLookupTimer = setTimeout(searchOrderById, 240); });
 $('#ord-new-reset')?.addEventListener('click', () => openOrderForm());
 $('#ord-uid-copy')?.addEventListener('click', async () => {
@@ -2248,10 +2472,45 @@ $('#ord-uid-copy')?.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(ordCurrentNumber); toast(`कॉपी हुआ: #${ordCurrentNumber} ✓`); }
   catch { prompt('Order ID', ordCurrentNumber); }
 });
+
+// 1-tap furniture quick-chips: fills empty item row or adds a new one, then jumps right to Price ₹
+$('#ord-item-chips')?.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+  if (ordBilled) return;
+  const rows = [...document.querySelectorAll('#ord-items .ord-item')];
+  let target = rows.find((r) => !r.querySelector('[data-f="name"]').value.trim() && !r.querySelector('[data-f="rate"]').value.trim());
+  if (target) target.querySelector('[data-f="name"]').value = b.dataset.preset;
+  else target = ordItemRow({ name: b.dataset.preset });
+  ordCalc(); ordOfferRefresh();
+  target.querySelector('[data-f="rate"]')?.focus();
+}));
+
 $('#ord-add').addEventListener('click', () => { const r = ordItemRow(); r.querySelector('.nm').focus(); });
 $('#ord-form').delivery?.addEventListener('input', ordCalc);
 $('#ord-stage').querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => { setOrdStage(b.dataset.st); }));
-['name', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordPeek));
+
+// Smooth Enter/Next keyboard navigation & customer auto-suggest
+$('#ord-form').name.addEventListener('input', (ev) => {
+  ordPeek();
+  clearTimeout(ordCustTimer);
+  ordCustTimer = setTimeout(() => suggestOrderCustomer(ev.target.value), 260);
+});
+$('#ord-form').phone.addEventListener('input', (ev) => {
+  ordPeek();
+  clearTimeout(ordCustTimer);
+  ordCustTimer = setTimeout(() => suggestOrderCustomer(ev.target.value), 260);
+});
+$('#ord-form').name.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') { ev.preventDefault(); $('#ord-form').phone.focus(); }
+});
+$('#ord-form').phone.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') {
+    ev.preventDefault();
+    if ($('#ord-cust-sugg')) $('#ord-cust-sugg').hidden = true;
+    const nm = $('#ord-items .nm');
+    if (nm && !nm.value.trim()) nm.focus();
+    else $('#ord-items [data-f="rate"]')?.focus();
+  }
+});
 ['coupon', 'referral', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordOfferRefresh));
 $('#ord-form').usereward.addEventListener('change', ordOfferRefresh);
 
@@ -2260,9 +2519,19 @@ $('#ord-inst-add')?.addEventListener('click', () => {
   r.querySelector('[data-if="amount"]')?.focus();
 });
 $('#ord-inst-full')?.addEventListener('click', () => {
-  const left = Math.max(0, ordTotal() - ordPaidBefore - ordPaidNow());
+  const tot = ordTotal();
+  if (!(tot > 0)) { toast('पहले सामान का दाम लिखें / Enter item price first'); $('#ord-items [data-f="rate"]')?.focus(); return; }
+  const left = Math.max(0, tot - ordPaidBefore);
   if (!(left > 0)) { toast('कोई रक़म बाक़ी नहीं है ✓'); return; }
+  $('#ord-inst-rows').innerHTML = '';
   ordInstRow({ date: todayISO(), amount: left, mode: 'cash' });
+  toast(`✅ पूरा ${rupee(left)} भरा गया`);
+});
+$('#ord-inst-none')?.addEventListener('click', () => {
+  $('#ord-inst-rows').innerHTML = '';
+  ordRenumberInst();
+  ordCalc();
+  toast('⏳ अभी कोई पैसा नहीं — बाक़ी में दर्ज होगा');
 });
 $('#ord-inst-save-now')?.addEventListener('click', async () => {
   const orderId = $('#ord-form').id.value;
@@ -2302,8 +2571,18 @@ $('#ord-form').addEventListener('submit', async (e) => {
   if (!cust.name) { msg('#ord-msg', 'ग्राहक का नाम लिखें। / Enter the name.'); openFocus(f.name); return; }
   if (!/^[6-9]\d{9}$/.test(cust.phone.replace(/\D/g, '').slice(-10))) { msg('#ord-msg', 'सही 10 अंकों का मोबाइल लिखें। / Enter a valid mobile.'); openFocus(f.phone); return; }
   if (cust.pincode && !/^[1-9]\d{5}$/.test(cust.pincode)) { msg('#ord-msg', 'पिन कोड 6 अंकों का लिखें। / PIN must be 6 digits.'); openFocus(f.pincode); return; }
-  if (!items.length || items.some((i) => !i.name || !(i.qty > 0))) { $('#ob-items').open = true; msg('#ord-msg', 'हर सामान का नाम और नग लिखें। / Fill every item.'); return; }
-  if (items.some((i) => !(i.rate > 0))) { $('#ob-items').open = true; msg('#ord-msg', 'हर सामान का दाम लिखें। / Enter the price of every item.'); return; }
+  if (!items.length || items.some((i) => !i.name || !(i.qty > 0))) {
+    msg('#ord-msg', 'हर सामान का नाम और नग लिखें। / Fill every item.');
+    const badNm = [...document.querySelectorAll('#ord-items .nm')].find((x) => !x.value.trim()) || $('#ord-items .nm');
+    openFocus(badNm);
+    return;
+  }
+  if (items.some((i) => !(i.rate > 0))) {
+    msg('#ord-msg', 'हर सामान का दाम लिखें। / Enter the price of every item.');
+    const badRate = [...document.querySelectorAll('#ord-items [data-f="rate"]')].find((x) => !(Number(x.value) > 0)) || $('#ord-items [data-f="rate"]');
+    openFocus(badRate);
+    return;
+  }
   if (offTimer) { clearTimeout(offTimer); await ordOfferFetch(); }
   const offers = ordOffersToSend(); const disc = ordDiscount(); const deliv = ordDelivery();
   const typed = (f.coupon.value.trim() && !offers?.coupon) || (f.referral.value.trim() && !offers?.referral);
@@ -2312,7 +2591,11 @@ $('#ord-form').addEventListener('submit', async (e) => {
   const total = Math.max(0, sub + deliv - disc);
   const insts = ordNewInstallments().sort((a, b) => a.date.localeCompare(b.date));
   const paid = insts.reduce((t, x) => t + x.amount, 0);
-  if (paid > total - ordPaidBefore + 0.01) { $('#ob-pay').open = true; msg('#ord-msg', `किस्तों का कुल बाक़ी से ज़्यादा है — बाक़ी ${rupee(total - ordPaidBefore)} / More than the balance`); return; }
+  if (paid > total - ordPaidBefore + 0.01) {
+    msg('#ord-msg', `किस्तों का कुल बाक़ी से ज़्यादा है — बाक़ी ${rupee(total - ordPaidBefore)} / More than the balance`);
+    openFocus($('#ord-inst-rows [data-if="amount"]'));
+    return;
+  }
   if (!confirm(`${deliv > 0 ? `डिलीवरी +${rupee(deliv)} · ` : ''}${disc > 0 ? `छूट −${rupee(disc)}\n` : ''}कुल ${rupee(total)} · नई किस्तें ${insts.length ? `${insts.length} (${rupee(paid)})` : '₹0'} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
 
   const btn = $('#ord-save'); btn.disabled = true;
