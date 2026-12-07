@@ -727,10 +727,21 @@ input,select,textarea{font-size:18px!important}
 .seg button{font-size:15.5px}
 .toggle button{font-size:16px}
 
-/* Wages KPIs, date filter & bulk wage entry */
-.wage-summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
-.wage-period-label{font-size:14.5px;font-weight:700;color:var(--ink2)}
-.wage-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 12px}
+/* Wages collapsible summary, date filter & bulk wage entry */
+.wage-fold{padding:0;overflow:hidden;margin:10px 0}
+.wage-fold-btn{display:flex;align-items:center;gap:10px;padding:13px 14px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent;background:#fff;transition:background .15s ease}
+.wage-fold-btn::-webkit-details-marker{display:none}
+.wage-fold-btn::after{content:'›';flex:0 0 auto;font-size:24px;line-height:1;color:var(--gold);transition:transform .18s ease}
+.wage-fold[open]>.wage-fold-btn{background:#FBF6EC;border-bottom:1px solid var(--line)}
+.wage-fold[open]>.wage-fold-btn::after{transform:rotate(90deg)}
+.wage-fold-txt{flex:1;min-width:0}
+.wage-fold-txt b{display:block;font-size:17px;line-height:1.25;color:var(--ink)}
+.wage-fold-txt small{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-top:2px;line-height:1.25}
+.wage-fold-badge{flex:0 1 auto;max-width:46%;text-align:right;font-size:13px;font-weight:700;color:var(--walnut);background:#F5ECDC;border:1px solid var(--line);border-radius:10px;padding:4px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wage-fold-badge:empty{display:none}
+.wage-fold-body{padding:12px 14px}
+
+.wage-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
 .wage-kpis .tot{padding:12px 12px;border-radius:16px;text-align:left;font-variant-numeric:tabular-nums}
 .wage-kpis .tot span{font-size:13.5px}
 .wage-kpis .tot b{display:block;font-size:24px;line-height:1.15;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -738,7 +749,7 @@ input,select,textarea{font-size:18px!important}
 .wage-kpis .tot.in{background:var(--in-bg);border-color:#86EFAC}
 .wage-kpis .tot.out{background:var(--out-bg);border-color:#FCA5A5}
 .wage-kpis .tot.neutral{background:var(--paper);border-color:var(--gold)}
-@media(max-width:540px){.wage-kpis{grid-template-columns:1fr}.wage-kpis .tot{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}.wage-kpis .tot small{width:100%}}
+@media(max-width:540px){.wage-kpis{grid-template-columns:1fr}.wage-kpis .tot{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}.wage-kpis .tot small{width:100%}.wage-fold-badge{max-width:42%;font-size:12px;padding:3px 7px}}
 
 .wage-peek{text-align:right;font-variant-numeric:tabular-nums;line-height:1.2;margin-left:auto;padding-right:4px}
 .wage-peek b{display:block;font-size:16px}
@@ -747,7 +758,7 @@ input,select,textarea{font-size:18px!important}
 .wage-peek.zero b{color:var(--in)}
 .wage-peek.neg b{color:var(--leave)}
 
-.wage-filter{display:flex;flex-direction:column;gap:12px;padding:14px}
+.wage-filter{display:flex;flex-direction:column;gap:12px}
 .wage-filter-controls{display:flex;flex-direction:column;gap:10px}
 .wage-filter-row{display:flex;flex-direction:column;gap:8px}
 .wage-filter-row .date{width:100%;flex-wrap:wrap}
@@ -785,7 +796,65 @@ input,select,textarea{font-size:18px!important}
 .wage-date-table tr[data-pick-day]{cursor:pointer;transition:background .15s ease}
 .wage-date-table tr[data-pick-day]:hover{background:#FBF4E6}
 
-.pay-day-group{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
-.pay-day-head{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;background:#EFE3CB;border-radius:10px;font-weight:800;font-size:15.5px;color:var(--walnut);font-variant-numeric:tabular-nums}
-.pay-day-head small{font-weight:600;color:var(--muted)}
+/* Wages history: collapsible date & day-wise cards */
+.pay-day-fold{padding:0;overflow:hidden;margin-bottom:8px}
+.pay-day-summary{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent;background:#fff;transition:background .15s ease}
+.pay-day-summary::-webkit-details-marker{display:none}
+.pay-day-summary::after{content:'›';flex:0 0 auto;font-size:24px;line-height:1;color:var(--gold);transition:transform .18s ease}
+.pay-day-fold[open]>.pay-day-summary{background:#FBF4E6;border-bottom:1px solid var(--line)}
+.pay-day-fold[open]>.pay-day-summary::after{transform:rotate(90deg)}
+.pay-day-title{flex:1;min-width:0}
+.pay-day-title b{display:block;font-size:16.5px;line-height:1.25;color:var(--ink)}
+.pay-day-title small{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-top:2px}
+.pay-day-sum{font-size:18px;font-weight:800;color:var(--out);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pay-day-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:#FCF9F2}
+.pay-day-body .pay-row-item{margin:0;background:#fff}
+
+/* Orders: unique Order ID search, ID banner, and installments with date received */
+.ord-search-bar{margin:8px 0 4px}
+.ord-uid-pill{display:inline-flex;align-items:center;gap:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;font-weight:800;color:var(--walnut);background:#F5ECDC;border:1px solid var(--gold);border-radius:8px;padding:2px 7px;letter-spacing:.2px}
+.ord-lookup{padding:12px 14px;margin:8px 0;background:#FFFDF8;border-color:var(--gold)}
+.ord-lookup-lbl{display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:15px;color:var(--ink)}
+.ord-lookup-lbl small{font-weight:600;color:var(--muted);font-size:12px}
+.ord-lookup input{width:100%;min-height:46px;font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.ord-id-results{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:260px;overflow-y:auto}
+.ord-id-hit{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit;transition:background .15s ease,border-color .15s ease}
+.ord-id-hit:hover,.ord-id-hit:active{background:#FBF4E6;border-color:var(--gold)}
+.ord-id-hit b{display:block;font-size:15.5px;color:var(--ink)}
+.ord-id-hit small{display:block;font-size:12.5px;color:var(--muted)}
+.ord-id-hit .ord-id-amt{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.ord-uid-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin:8px 0;border-radius:14px;background:#F5ECDC;border:1px solid var(--gold)}
+.ord-uid-tag{font-size:14.5px;font-weight:700;color:var(--walnut);line-height:1.3}
+.ord-uid-tag b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16.5px;letter-spacing:.3px;color:var(--ink)}
+.ord-uid-tag small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.ord-quick-links{margin:0 0 8px}
+
+.ord-delivery-row{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+
+.ord-inst-hist{background:#FBF6EC;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.ord-inst-hist h3{margin:0 0 8px;font-size:15px;color:var(--walnut)}
+.ord-inst-hrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#fff;border:1px solid var(--line);border-radius:11px;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.ord-inst-hrow:last-child{margin-bottom:0}
+.ord-inst-hrow b{display:block;font-size:15px;color:var(--ink)}
+.ord-inst-hrow small{display:block;font-size:12.5px;color:var(--muted)}
+.ord-inst-hamt{text-align:right;white-space:nowrap}
+.ord-inst-hamt b{font-size:16.5px;color:var(--in)}
+.ord-inst-hamt .del{margin-top:2px;font-size:12.5px}
+
+.ord-inst-quick{margin:6px 0 10px}
+.ord-inst-quick button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:48px;line-height:1.2;font-weight:700;flex:1 1 130px}
+.ord-inst-quick button small{font-size:11.5px;font-weight:600;color:var(--muted)}
+.ord-inst-rows{display:flex;flex-direction:column;gap:10px}
+.ord-inst-row{background:#FFFDF8;border:1.5px solid var(--gold);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.ord-inst-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ord-inst-top b{font-size:15px;color:var(--walnut)}
+.ord-inst-top .rm{background:none;border:0;color:var(--out);font-weight:700;font-size:14px;cursor:pointer;padding:4px 6px}
+.ord-inst-save-now{margin-top:10px;width:100%}
+.ord-inst-mini{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+.ord-inst-mini summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--walnut);padding:3px 0}
+.ord-inst-mini ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
+.ord-inst-mini li{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:5px 8px;background:#FBF6EC;border-radius:8px;font-variant-numeric:tabular-nums}
+.ord-inst-mini li b{color:var(--in)}
+
 

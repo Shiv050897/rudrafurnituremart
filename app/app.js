@@ -210,6 +210,65 @@ const phone10 = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 const callBtns = (p, text) => `<a class="btn btn-soft small" href="tel:${phone10(p)}">📞 कॉल</a><a class="btn btn-soft small wa" target="_blank" rel="noopener" href="https://wa.me/91${phone10(p)}?text=${encodeURIComponent(text)}">💬 WhatsApp</a>`;
 const ago = (iso) => { if (!iso) return ''; const t = new Date(iso); const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000); const dt = t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); return `📅 ${dt}${d <= 0 ? ' · आज' : d === 1 ? ' · कल' : ''}`; };
 
+let ordersCache = [], enqCache = [], ordSearchTimer = null, ordSearchSeq = 0;
+
+// Format ISO timestamp/date with Hindi + English weekday
+function fullDateDay(iso) {
+  if (!iso) return { date: '', hiDay: '', enDay: '' };
+  const ymd = String(iso).slice(0, 10);
+  const d = new Date(ymd + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) return { date: ymd, hiDay: '', enDay: '' };
+  return { date: hiDate(ymd), hiDay: DAY_HI[d.getDay()], enDay: DAY_EN[d.getDay()], ymd };
+}
+
+// Record an order installment along with its exact date received
+async function recordOrderInstallment(orderId, { amount, mode = 'cash', ref = '', date = '' }) {
+  const paidDate = (date || todayISO()).slice(0, 10);
+  const cleanRef = (ref || '').trim() || null;
+  const { data, error } = await supabase.rpc('record_payment', {
+    p_order_id: orderId,
+    p_amount: amount,
+    p_mode: mode,
+    p_ref: cleanRef,
+  });
+  if (error || !data?.ok) return { data, error };
+  if (paidDate && paidDate !== todayISO()) {
+    const isoTs = `${paidDate}T12:00:00+05:30`;
+    let payId = data.payment_id || data.id || null;
+    if (!payId) {
+      const { data: latest } = await supabase
+        .from('customer_payment_submissions')
+        .select('id')
+        .eq('order_id', orderId)
+        .eq('status', 'verified')
+        .eq('amount', amount)
+        .order('submitted_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      payId = latest?.id || null;
+    }
+    if (payId) {
+      await supabase
+        .from('customer_payment_submissions')
+        .update({ verified_at: isoTs, submitted_at: isoTs })
+        .eq('id', payId);
+    }
+    const { data: cb } = await supabase
+      .from('shop_cashbook')
+      .select('id')
+      .eq('direction', 'in')
+      .eq('amount', amount)
+      .eq('entry_date', todayISO())
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (cb?.id) {
+      await supabase.from('shop_cashbook').update({ entry_date: paidDate }).eq('id', cb.id);
+    }
+  }
+  return { data, error: null };
+}
+
 async function loadOrders() {
   upiId();
   document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.classList.toggle('is-on', b.dataset.seg === ordSeg));
@@ -218,26 +277,56 @@ async function loadOrders() {
   const [pay, enq, ord] = await Promise.all([
     supabase.from('customer_payment_submissions').select('id,order_id,phone,transaction_reference,amount,status,submitted_at,orders(order_number,customer_name,total)').eq('status', 'pending').order('submitted_at', { ascending: false }),
     supabase.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(60),
-    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
+    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
   ]);
   const err = pay.error || enq.error || ord.error;
   if (err) { box.innerHTML = `<div class="empty">${esc(friendly(err))}</div>`; return; }
-  const enqOpen = (enq.data || []).filter((e) => !['completed', 'closed'].includes(e.status));
-  const ordOpen = (ord.data || []).filter((o) => ACTIVE_ORDER.includes(o.status));
+  enqCache = enq.data || [];
+  ordersCache = ord.data || [];
+  const enqOpen = enqCache.filter((e) => !['completed', 'closed'].includes(e.status));
+  const ordOpen = ordersCache.filter((o) => ACTIVE_ORDER.includes(o.status));
   const badge = (id, n) => { $(id).textContent = n || ''; $(id).hidden = !n; };
   badge('#c-pay', pay.data.length); badge('#c-enq', enqOpen.filter((e) => e.status === 'new').length); badge('#c-ord', ordOpen.length);
-  if (ordSeg === 'pay') renderPayments();
-  else if (ordSeg === 'enq') renderEnquiries(enq.data);
-  else renderOrders(ord.data);
+  await applyOrdersView();
+}
+
+async function applyOrdersView() {
+  const qRaw = ($('#orders-search')?.value || '').trim();
+  const q = qRaw.toLowerCase();
+  if (ordSeg === 'pay') {
+    await renderPayments(q);
+  } else if (ordSeg === 'enq') {
+    const filtered = q ? enqCache.filter((e) => [e.name, e.phone, e.furniture_type, e.requirements].some((v) => String(v || '').toLowerCase().includes(q))) : enqCache;
+    renderEnquiries(filtered);
+  } else {
+    if (!q) { renderOrders(ordersCache); return; }
+    const local = ordersCache.filter((o) =>
+      [o.order_number, o.customer_name, o.phone, o.city, ...(o.order_items || []).map((i) => i.product_name)]
+        .some((v) => String(v || '').toLowerCase().includes(q))
+    );
+    if (local.length || qRaw.length < 3) { renderOrders(local, qRaw); return; }
+    const clean = qRaw.replace(/[%,()]/g, '');
+    const seq = ++ordSearchSeq;
+    const { data, error } = await supabase
+      .from('orders')
+      .select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)')
+      .or(`order_number.ilike.%${clean}%,customer_name.ilike.%${clean}%,phone.ilike.%${clean}%`)
+      .order('created_at', { ascending: false })
+      .limit(40);
+    if (seq !== ordSearchSeq) return;
+    renderOrders(error ? [] : (data || []), qRaw);
+  }
 }
 
 let paySub = 'pending';
-async function renderPayments() {
+async function renderPayments(q = '') {
   const box = $('#orders-list');
   const tabs = `<div class="toggle seg" role="group" style="margin-bottom:10px"><button type="button" data-psub="pending" class="${paySub === 'pending' ? 'is-on' : ''}">⏳ जाँचने हैं<small>To verify</small></button><button type="button" data-psub="verified" class="${paySub === 'verified' ? 'is-on' : ''}">✅ पक्के हुए<small>Verified · bills</small></button></div>`;
   const { data, error } = await supabase.rpc('payments_overview', { p_status: paySub });
   if (error) { box.innerHTML = tabs + `<div class="empty">${esc(friendly(error))}</div>`; bindPaySub(); return; }
-  const rows = data || []; await upiId();
+  const allRows = data || [];
+  const rows = q ? allRows.filter((p) => [p.order_number, p.customer_name, p.phone, p.ref, p.invoice].some((v) => String(v || '').toLowerCase().includes(q))) : allRows;
+  await upiId();
   const WHO = { admin: 'एडमिन', staff: 'MD', senior_carpenter: 'सीनियर कारीगर' };
   const by = (p) => p.collected_by_role ? `🏢 कंपनी को मिला · Received by the company <small>(${esc(p.collected_by_email)})</small>` : '🌐 ग्राहक ने वेबसाइट से भेजा · sent by customer';
   box.innerHTML = tabs + (rows.map((p) => {
@@ -309,32 +398,47 @@ function renderEnquiries(rows) {
   }));
 }
 
-function renderOrders(rows) {
+function renderOrders(rows, searchTerm = '') {
   const box = $('#orders-list');
   rows = rows || [];
-  if (!rows.length) { box.innerHTML = '<div class="empty">अभी कोई ऑर्डर नहीं।<br><small>No orders yet.</small></div>'; return; }
+  if (!rows.length) {
+    box.innerHTML = searchTerm
+      ? `<div class="empty">“${esc(searchTerm)}” के लिए कोई ऑर्डर नहीं मिला।<br><small>No orders found for this Order ID / query.</small></div>`
+      : '<div class="empty">अभी कोई ऑर्डर नहीं।<br><small>No orders yet.</small></div>';
+    return;
+  }
   const sorted = [...rows].sort((a, b) => (ACTIVE_ORDER.includes(b.status) - ACTIVE_ORDER.includes(a.status)));
   box.innerHTML = sorted.map((o) => {
     const st = STEP[o.status] || STEP.received; const idx = ACTIVE_ORDER.indexOf(o.status);
     const next = idx >= 0 ? STEP[ORDER_STEPS[ORDER_STEPS.findIndex((s) => s[0] === o.status) + 1][0]] : null;
     const items = (o.order_items || []).map((i) => `${esc(i.product_name)} × ${i.quantity}`).join(', ');
-    const paidSoFar = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified').reduce((t, p) => t + Number(p.amount || 0), 0);
+    const verifiedPays = (o.customer_payment_submissions || [])
+      .filter((p) => p.status === 'verified')
+      .sort((a, b) => String(a.verified_at || a.submitted_at || '').localeCompare(String(b.verified_at || b.submitted_at || '')));
+    const paidSoFar = verifiedPays.reduce((t, p) => t + Number(p.amount || 0), 0);
     const bal = Math.max(0, Number(o.total || 0) - paidSoFar);
     const canRecord = o.status !== 'cancelled' && bal > 0.009;
     const progress = idx >= 0 ? `<div class="progress"><i style="width:${Math.round(((idx + 1) / 8) * 100)}%"></i></div>` : '';
+    const instHtml = verifiedPays.length
+      ? `<details class="ord-inst-mini"><summary>💳 किस्तें (${verifiedPays.length} · ${rupee(paidSoFar)}) <small>Installments</small></summary><ul>${verifiedPays.map((p, k) => {
+          const dt = fullDateDay(p.verified_at || p.submitted_at);
+          return `<li><span>#${k + 1} · 📅 ${dt.date}${dt.hiDay ? ` (${dt.hiDay})` : ''} · ${MODE[p.mode] || p.mode}${p.transaction_reference ? ` · ${esc(p.transaction_reference)}` : ''}</span><b>${rupee(p.amount)}</b></li>`;
+        }).join('')}</ul></details>`
+      : '';
     return `<div class="item ${idx < 0 ? 'dim' : ''}">
-      <div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
+      <div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub"><span class="ord-uid-pill">🆔 #${esc(o.order_number)}</span>${o.city ? ` · ${esc(o.city)}` : ''} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
       ${items ? `<div class="item-sub">🛋️ ${items}</div>` : ''}
       <div class="status-line"><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span><span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${PAYST[o.payment_status] || ''}</span></div>
       ${progress}
       <div class="row-btns">${callBtns(o.phone, `नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${o.order_number}: ${st[2]}`)}</div>
-      ${paidSoFar > 0 && bal > 0.009 ? `<div class="item-sub">💰 मिला ${rupee(paidSoFar)} · बाक़ी <b>${rupee(bal)}</b></div>` : ''}
-      <div class="row-btns"><button type="button" class="btn btn-soft small" data-edit-ord="${o.id}">✏️ बदलें<small>Edit</small></button><button type="button" class="btn btn-soft small" data-rem-title="#${esc(o.order_number)} ${esc(o.customer_name)}" data-rem-order="${o.id}">⏰<small>Reminder</small></button>${bal > 0.009 && o.status !== 'cancelled' ? `<a class="btn btn-soft small" href="${reminderLink({ ...o, paid: paidSoFar }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>
-      ${canRecord ? `<button type="button" class="btn btn-soft btn-big rec-btn" data-rec="${o.id}" data-bal="${bal}" data-name="${esc(o.customer_name)}" data-no="${esc(o.order_number)}">💵 पैसे मिले — दर्ज करें<small>Record payment (cash / UPI / bank)</small></button>` : ''}
+      <div class="item-sub">💰 मिला ${rupee(paidSoFar)}${bal > 0.009 ? ` · बाक़ी <b>${rupee(bal)}</b>` : ' · ✅ पूरा मिला'}</div>
+      ${instHtml}
+      <div class="row-btns"><button type="button" class="btn btn-soft small" data-edit-ord="${o.id}">✏️ पूरा विवरण / किस्तें<small>Edit &amp; installments</small></button><button type="button" class="btn btn-soft small" data-rem-title="#${esc(o.order_number)} ${esc(o.customer_name)}" data-rem-order="${o.id}">⏰<small>Reminder</small></button>${bal > 0.009 && o.status !== 'cancelled' ? `<a class="btn btn-soft small" href="${reminderLink({ ...o, paid: paidSoFar }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>
+      ${canRecord ? `<button type="button" class="btn btn-soft btn-big rec-btn" data-rec="${o.id}" data-bal="${bal}" data-name="${esc(o.customer_name)}" data-no="${esc(o.order_number)}">💵 किस्त / पैसे मिले — दर्ज करें<small>Add installment with date received</small></button>` : ''}
       ${next ? `<button type="button" class="btn btn-main btn-big" data-next="${o.id}" data-st="${next[0]}">➡️ अगला कदम: ${next[1]} ${next[2]}<small>Next: ${next[3]}</small></button>` : ''}
       <details class="more"><summary>⚙️ और बदलाव <small>More changes</small></summary>
         <div class="steps">${ORDER_STEPS.map((s) => `<button type="button" data-next="${o.id}" data-st="${s[0]}" class="${o.status === s[0] ? 'is-on' : ''}">${s[1]} ${s[2]}<small>${s[3]}</small></button>`).join('')}</div>
-        <p class="hint">⚠️ नीचे से बदलने पर बिल/रसीद नहीं बनती — पैसे मिलें तो “💵 पैसे मिले” दबाएँ। <span class="en">Changing this does not make a bill; use Record payment.</span></p>
+        <p class="hint">⚠️ नीचे से बदलने पर बिल/रसीद नहीं बनती — पैसे मिलें तो “💵 किस्त / पैसे मिले” दबाएँ। <span class="en">Changing this does not make a bill; use Add installment.</span></p>
         <div class="steps">${Object.entries(PAYST).map(([k, v]) => `<button type="button" data-paid="${o.id}" data-st="${k}" class="${o.payment_status === k ? 'is-on' : ''}">${v}</button>`).join('')}</div>
         ${isOwner() ? ownerZone(o) : ''}
       </details>
@@ -378,13 +482,14 @@ async function ownerDelete(table, id, label, after) {
   toast('🗑️ हटा दिया — रीसायकल बिन से वापस ला सकते हैं'); after?.();
 }
 
-// ---------- record a payment received at the shop ----------
+// ---------- record an order installment received at the shop ----------
 let recMode = 'cash';
 function openRecord(ds) {
   const f = $('#rec-form'); f.reset(); f.order_id.value = ds.rec; msg('#rec-msg', '');
   const bal = Math.round(Number(ds.bal) || 0);
   f.amount.value = bal || '';
-  $('#rec-info').innerHTML = `${esc(ds.name)} · ऑर्डर ${esc(ds.no)} · बाक़ी / Balance <b>${rupee(bal)}</b>`;
+  if (f.paid_date) { f.paid_date.value = todayISO(); f.paid_date.max = todayISO(); }
+  $('#rec-info').innerHTML = `${esc(ds.name)} · ऑर्डर <b>#${esc(ds.no)}</b> · बाक़ी / Balance <b>${rupee(bal)}</b>`;
   $('#rec-quick').innerHTML = [bal, Math.round(bal / 2), 1000, 5000].filter((v, i, a) => v > 0 && v <= bal && a.indexOf(v) === i)
     .map((v) => `<button type="button" data-q="${v}">${v === bal ? 'पूरा ' : ''}${rupee(v)}</button>`).join('');
   $('#rec-quick').querySelectorAll('[data-q]').forEach((q) => q.addEventListener('click', () => { f.amount.value = q.dataset.q; }));
@@ -396,20 +501,31 @@ $('#rec-cancel').addEventListener('click', () => { $('#rec-sheet').hidden = true
 $('#rec-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target; const amount = Number(f.amount.value);
+  const paidDate = f.paid_date?.value || todayISO();
   if (!(amount > 0)) { msg('#rec-msg', 'कितने रुपये मिले, लिखें। / Enter the amount.'); f.amount.focus(); return; }
-  if (!confirm(`${rupee(amount)} (${MODE[recMode]}) सच में मिल गए? वेरिफ़ाई करें?\nVerify this payment?`)) return;
+  if (!confirm(`${rupee(amount)} (${MODE[recMode]} · ${hiDate(paidDate)}) सच में मिल गए? वेरिफ़ाई करें?\nVerify this installment?`)) return;
   const btn = f.querySelector('[type=submit]'); btn.disabled = true;
-  const { data, error } = await supabase.rpc('record_payment', { p_order_id: f.order_id.value, p_amount: amount, p_mode: recMode, p_ref: f.ref.value.trim() || null });
+  const { data, error } = await recordOrderInstallment(f.order_id.value, { amount, mode: recMode, ref: f.ref.value, date: paidDate });
   btn.disabled = false;
   if (error) { msg('#rec-msg', friendly(error)); return; }
   if (!data?.ok) { msg('#rec-msg', /more than the balance/i.test(data?.message || '') ? `बाक़ी से ज़्यादा है — बाक़ी ${rupee(data.balance)} / More than balance` : (data?.message || 'सेव नहीं हुआ')); return; }
   $('#rec-sheet').hidden = true;
-  toast(data.payment_status === 'paid' ? '✅ पूरा भुगतान — बिल बन गया, रसीद ईमेल हो रही है' : `✅ दर्ज हो गया — बाक़ी ${rupee(data.balance)}`);
+  toast(data.payment_status === 'paid' ? '✅ पूरा भुगतान — बिल बन गया, रसीद ईमेल हो रही है' : `✅ किस्त दर्ज (${hiDate(paidDate)}) — बाक़ी ${rupee(data.balance)}`);
   loadOrders();
 });
 
 document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.addEventListener('click', () => { ordSeg = b.dataset.seg; loadOrders(); }));
 $('#orders-refresh').addEventListener('click', loadOrders);
+$('#orders-search')?.addEventListener('input', () => {
+  const v = $('#orders-search').value.trim();
+  if (/^rfm-/i.test(v) && ordSeg !== 'ord') {
+    ordSeg = 'ord';
+    document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.classList.toggle('is-on', b.dataset.seg === 'ord'));
+    $('#seg-hint').innerHTML = SEG_HINT.ord;
+  }
+  clearTimeout(ordSearchTimer);
+  ordSearchTimer = setTimeout(applyOrdersView, 220);
+});
 window.addEventListener('hashchange', () => { if (!$('#app').hidden) showTab(location.hash.slice(1)); });
 
 // ---------- team logins (owner only) ----------
@@ -774,7 +890,9 @@ async function loadWages() {
   syncWageFilterUI();
   const { from, to, label } = wageRange();
   const filterWorker = $('#wage-worker-filter')?.value || '';
-  if ($('#wage-period-label')) $('#wage-period-label').textContent = label + (filterWorker ? ` · ${workers.find((w) => w.id === filterWorker)?.name || ''}` : '');
+  const periodText = label + (filterWorker ? ` · ${workers.find((w) => w.id === filterWorker)?.name || ''}` : '');
+  if ($('#wage-period-label')) $('#wage-period-label').textContent = periodText;
+  if ($('#wage-filter-val')) $('#wage-filter-val').textContent = periodText;
   const box = $('#wage-list');
   const payBox = $('#pay-list');
   box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
@@ -929,10 +1047,10 @@ async function loadWages() {
     dateSec.hidden = true;
   }
 
-  // Date-grouped payments list (with Edit & Delete preserved)
+  // Date & day-wise collapsible payments history (with Edit & Delete preserved)
   if ($('#pay-list-heading')) {
     const paySum = payRows.reduce((s, p) => s + Number(p.amount || 0), 0);
-    $('#pay-list-heading').innerHTML = `💵 दिए गए पैसे (${payRows.length} · ${rupee(paySum)}) <small class="en">Payments in selected period (grouped by date)</small>`;
+    $('#pay-list-heading').innerHTML = `💵 दिए गए पैसे (${payRows.length} · ${rupee(paySum)}) <small class="en">Date &amp; day-wise history — tap a date to open</small>`;
   }
   if (!payRows.length) {
     payBox.innerHTML = '<div class="empty">चुनी हुई तारीख़ में कोई भुगतान दर्ज नहीं।<br><small>No payments recorded in this period.</small></div>';
@@ -946,10 +1064,21 @@ async function loadWages() {
       g.total += Number(p.amount || 0);
       g.items.push({ p, idx });
     });
-    payBox.innerHTML = grouped.map((g) => `<div class="pay-day-group">
-      <div class="pay-day-head"><span>📅 ${hiDate(g.date)} <small>· ${DAY_HI[new Date(g.date + 'T00:00').getDay()]}</small></span><span>${rupee(g.total)}</span></div>
-      ${g.items.map(({ p, idx }) => `<div class="item" data-nofold data-pworker="${p.worker_id}"><div class="item-top"><div><div class="item-name">${esc(name(p.worker_id))} · ${KIND[p.kind] || p.kind}</div><div class="item-sub">${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || p.mode}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div style="text-align:right"><div class="amt-out">${rupee(p.amount)}</div><button type="button" class="del edit" data-editpay="${idx}">✏️ ठीक करें</button> <button type="button" class="del" data-delpay="${p.id}">🗑 हटाएँ</button></div></div></div>`).join('')}
-    </div>`).join('');
+    payBox.innerHTML = grouped.map((g) => {
+      const dow = new Date(g.date + 'T12:00:00').getDay();
+      return `<details class="card pay-day-fold">
+        <summary class="pay-day-summary">
+          <span class="pay-day-title">
+            <b>📅 ${hiDate(g.date)} · ${DAY_HI[dow]}</b>
+            <small>${DAY_EN[dow]} · ${g.items.length} भुगतान / ${g.items.length === 1 ? 'payment' : 'payments'}</small>
+          </span>
+          <span class="pay-day-sum">${rupee(g.total)}</span>
+        </summary>
+        <div class="pay-day-body">
+          ${g.items.map(({ p, idx }) => `<div class="item pay-row-item" data-nofold data-pworker="${p.worker_id}"><div class="item-top"><div><div class="item-name">${esc(name(p.worker_id))} · ${KIND[p.kind] || p.kind}</div><div class="item-sub">${hiDate(p.paid_on)} · ${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || p.mode}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div style="text-align:right"><div class="amt-out">${rupee(p.amount)}</div><button type="button" class="del edit" data-editpay="${idx}">✏️ ठीक करें</button> <button type="button" class="del" data-delpay="${p.id}">🗑 हटाएँ</button></div></div></div>`).join('')}
+        </div>
+      </details>`;
+    }).join('');
     payBox.querySelectorAll('[data-editpay]').forEach((b) => b.addEventListener('click', () => { const p = payRows[b.dataset.editpay]; openPayEdit(p, name(p.worker_id)); }));
     payBox.querySelectorAll('[data-delpay]').forEach((b) => b.addEventListener('click', async () => {
       if (isOwner()) return ownerDelete('shop_worker_payments', b.dataset.delpay, 'मज़दूरी भुगतान / Wage payment', loadWages);
@@ -1653,10 +1782,11 @@ function reminderLink(o, upi) {
   return `https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
 }
 
-// ---------- new bill / order, or edit an old order ----------
-let ordMode = 'cash', ordPaidBefore = 0, ordPay = 'none';
+// ---------- new bill / order, or edit an old order (with unique ID lookup, full details & installments) ----------
+let ordPaidBefore = 0, ordCurrentNumber = '', ordLookupTimer = null, ordLookupSeq = 0;
 // Offers on the bill: ordOffer = live preview from the server, ordOfferOld = offers already saved on the order (edit)
 let ordOffer = null, ordOfferOld = null, ordBilled = false, offTimer = null, offSeq = 0;
+
 function ordItemRow(it = {}) {
   const d = document.createElement('div'); d.className = 'ord-item';
   d.innerHTML = `<div class="oi-top"><b class="oi-no"></b><button type="button" class="rm" aria-label="हटाएँ">✖ हटाएँ<small>Remove</small></button></div>
@@ -1673,13 +1803,68 @@ function ordItemRow(it = {}) {
   $('#ord-items').appendChild(d); ordCalc();
   return d;
 }
+
+function ordInstRow(init = {}) {
+  const box = $('#ord-inst-rows');
+  const d = document.createElement('div');
+  d.className = 'ord-inst-row';
+  const modeVal = init.mode || 'cash';
+  const dateVal = init.date || todayISO();
+  const amtVal = init.amount > 0 ? Math.round(init.amount) : '';
+  d.innerHTML = `<div class="ord-inst-top"><b class="oi-inst-no">💳 किस्त</b><button type="button" class="rm" aria-label="हटाएँ">✖ हटाएँ</button></div>
+    <div class="row">
+      <label>📅 मिलने की तारीख़ <small>Date received</small><input type="date" data-if="date" value="${esc(dateVal)}" max="${todayISO()}"></label>
+      <label>💰 रक़म ₹ <small>Amount</small><input type="number" class="amount" data-if="amount" inputmode="numeric" min="1" step="1" placeholder="₹" value="${amtVal}"></label>
+    </div>
+    <div class="toggle" data-imode-wrap role="group" aria-label="कैसे मिला">
+      <button type="button" data-imode="cash" class="${modeVal === 'cash' ? 'is-on' : ''}">💵 नकद<small>Cash</small></button>
+      <button type="button" data-imode="upi" class="${modeVal === 'upi' ? 'is-on' : ''}">📱 UPI<small>UPI</small></button>
+      <button type="button" data-imode="bank" class="${modeVal === 'bank' ? 'is-on' : ''}">🏦 बैंक<small>Bank</small></button>
+    </div>
+    <label>🔢 UTR / नोट (ज़रूरी नहीं) <small>Reference / note, optional</small><input type="text" data-if="ref" maxlength="100" autocomplete="off" placeholder="जैसे: पहली किस्त / UTR नंबर" value="${esc(init.ref || '')}"></label>`;
+  d.dataset.mode = modeVal;
+  d.querySelectorAll('[data-imode]').forEach((b) => b.addEventListener('click', () => {
+    d.dataset.mode = b.dataset.imode;
+    d.querySelectorAll('[data-imode]').forEach((x) => x.classList.toggle('is-on', x === b));
+    ordCalc();
+  }));
+  d.querySelectorAll('input').forEach((i) => i.addEventListener('input', ordCalc));
+  d.querySelector('.rm').addEventListener('click', () => { d.remove(); ordRenumberInst(); ordCalc(); });
+  box.appendChild(d);
+  ordRenumberInst();
+  ordCalc();
+  return d;
+}
+
+function ordRenumberInst() {
+  let n = 0;
+  document.querySelectorAll('#ord-inst-rows .ord-inst-row').forEach((r) => {
+    r.querySelector('.oi-inst-no').textContent = `💳 नई किस्त #${++n} · Installment #${n}`;
+  });
+  const hasOrder = !!$('#ord-form')?.id.value;
+  const saveNow = $('#ord-inst-save-now');
+  if (saveNow) saveNow.hidden = !(hasOrder && n > 0);
+}
+
+function ordNewInstallments() {
+  return [...document.querySelectorAll('#ord-inst-rows .ord-inst-row')]
+    .map((r) => ({
+      date: r.querySelector('[data-if="date"]')?.value || todayISO(),
+      amount: Number(r.querySelector('[data-if="amount"]')?.value) || 0,
+      mode: r.dataset.mode || 'cash',
+      ref: (r.querySelector('[data-if="ref"]')?.value || '').trim(),
+    }))
+    .filter((x) => x.amount > 0);
+}
+
 function ordItems() { return [...document.querySelectorAll('#ord-items .ord-item')].map((r) => ({ name: r.querySelector('[data-f=name]').value.trim(), size: r.querySelector('[data-f=size]').value.trim(), qty: Number(r.querySelector('[data-f=qty]').value) || 0, rate: Number(r.querySelector('[data-f=rate]').value) || 0 })); }
 function ordSubtotal() { return ordItems().reduce((t, i) => t + i.qty * i.rate, 0); }
+function ordDelivery() { return Math.max(0, Number($('#ord-form')?.delivery?.value) || 0); }
 function ordDiscount() {
   if (ordOfferOld) return Number(ordOfferOld.discount) || 0;
   return ordOffer && Math.abs(Number(ordOffer.subtotal) - ordSubtotal()) < 0.01 ? Number(ordOffer.discount) || 0 : 0;
 }
-function ordTotal() { return Math.max(0, ordSubtotal() - ordDiscount()); }
+function ordTotal() { return Math.max(0, ordSubtotal() + ordDelivery() - ordDiscount()); }
 // Only the parts that passed go to the server, so a bad code never blocks saving the bill
 function ordOffersToSend() {
   if (ordOfferOld || !ordOffer || Math.abs(Number(ordOffer.subtotal) - ordSubtotal()) >= 0.01) return null;
@@ -1739,19 +1924,32 @@ function ordOfferOldRender(o) {
     toast('✓ छूट हटा दी'); editOrder(o.id);
   });
 }
-function ordPaidNow() { const left = Math.max(0, ordTotal() - ordPaidBefore); return ordPay === 'full' ? left : ordPay === 'part' ? (Number($('#ord-form').paid.value) || 0) : 0; }
+function ordPaidNow() { return ordNewInstallments().reduce((t, x) => t + x.amount, 0); }
 function ordCalc() {
   let n = 0;
   document.querySelectorAll('#ord-items .ord-item').forEach((r) => { const q = Number(r.querySelector('[data-f=qty]').value) || 0, p = Number(r.querySelector('[data-f=rate]').value) || 0; r.querySelector('.ln').textContent = `= ${rupee(q * p)}`; r.querySelector('.oi-no').textContent = `सामान ${++n} · Item ${n}`; });
-  const tot = ordTotal(), paid = ordPaidNow(), disc = ordDiscount();
+  const tot = ordTotal(), paid = ordPaidNow(), disc = ordDiscount(), deliv = ordDelivery();
   $('#ord-total').textContent = rupee(tot);
-  $('#ord-disc').hidden = !(disc > 0); $('#ord-disc').textContent = disc > 0 ? `${rupee(ordSubtotal())} − छूट ${rupee(disc)}` : '';
+  const subParts = [];
+  if (deliv > 0) subParts.push(`डिलीवरी +${rupee(deliv)}`);
+  if (disc > 0) subParts.push(`छूट −${rupee(disc)}`);
+  $('#ord-disc').hidden = !subParts.length;
+  $('#ord-disc').textContent = subParts.join(' · ');
   $('#ord-paid-sum').textContent = rupee(ordPaidBefore + paid);
   $('#ord-pending').textContent = rupee(Math.max(0, tot - ordPaidBefore - paid));
   ordPeek();
 }
-// ----- order stage as tick buttons -----
-const STAGE_HI = { delivered: '🏠 सामान दे दिया', confirmed: '🤝 पक्का — बनना है', manufacturing: '🔨 बन रहा है', ready_for_delivery: '📦 तैयार है' };
+// ----- order stage as tick buttons (all 8 stages) -----
+const STAGE_HI = {
+  received: '📥 आया',
+  confirmed: '🤝 पक्का — बनना है',
+  design_approved: '📐 डिज़ाइन पास',
+  manufacturing: '🔨 बन रहा है',
+  finishing: '🎨 पॉलिश',
+  ready_for_delivery: '📦 तैयार है',
+  out_for_delivery: '🚚 रास्ते में',
+  delivered: '🏠 सामान दे दिया',
+};
 function setOrdStage(v) {
   const f = $('#ord-form'); if (!STAGE_HI[v]) v = 'delivered'; f.status.value = v;
   $('#ord-stage').querySelectorAll('[data-st]').forEach((b) => { const on = b.dataset.st === v; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
@@ -1763,9 +1961,13 @@ function ordPeek() {
   const ph = f.phone.value.replace(/\D/g, '').slice(-10);
   $('#peek-cust').textContent = [f.name.value.trim(), ph].filter(Boolean).join(' · ') || 'नाम, मोबाइल लिखें';
   const its = ordItems().filter((i) => i.name || i.rate);
-  $('#peek-items').textContent = its.length ? `${its.length} सामान · ${rupee(ordSubtotal())}` : 'सामान जोड़ें';
+  $('#peek-items').textContent = its.length ? `${its.length} सामान · ${rupee(ordSubtotal() + ordDelivery())}` : 'सामान जोड़ें';
   const d = ordDiscount(); $('#peek-off').textContent = d > 0 ? `− ${rupee(d)}` : 'ज़रूरी नहीं';
-  const paid = ordPaidNow(); $('#peek-pay').textContent = paid > 0 ? `अभी ${rupee(paid)} · ${MODE[ordMode] || ordMode}` : (ordPaidBefore > 0 ? `पहले ${rupee(ordPaidBefore)}` : 'कुछ नहीं मिला');
+  const insts = ordNewInstallments();
+  const paid = insts.reduce((t, x) => t + x.amount, 0);
+  $('#peek-pay').textContent = paid > 0
+    ? `${insts.length} नई किस्त · ${rupee(paid)}`
+    : (ordPaidBefore > 0 ? `मिला ${rupee(ordPaidBefore)}` : 'कोई किस्त नहीं');
   $('#peek-stage').textContent = STAGE_HI[f.status.value] || '';
   ordAutoNext();
 }
@@ -1785,7 +1987,7 @@ function ordAutoNext() {
   const f = $('#ord-form'); if (!f || f.id.value) return;
   if (ordGo) { clearTimeout(ordGo.t); ordGo.t = setTimeout(ordGoNow, ordGo.delay); }
   if (!ordAuto.items && f.name.value.trim() && /^[6-9]\d{9}$/.test(f.phone.value.replace(/\D/g, '').slice(-10))) { ordAuto.items = true; $('#ob-items').open = true; ordScrollTo('#ob-items', '#ord-items .nm', 1000); }
-  if (!ordAuto.pay && ordItems().some((i) => i.name && i.qty > 0 && i.rate > 0)) { ordAuto.pay = true; $('#ob-pay').open = true; $('#ob-stage').open = true; ordScrollTo('#ob-pay', null, 1600); }
+  if (!ordAuto.pay && ordItems().some((i) => i.name && i.qty > 0 && i.rate > 0)) { ordAuto.pay = true; $('#ob-pay').open = true; $('#ob-stage').open = true; }
 }
 function ordFoldAll(open) { document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = open; }); }
 // open the folded section that holds a field, then focus it
@@ -1823,22 +2025,27 @@ async function renderOrdQuick(orderId, first) {
   ]);
   box.hidden = false;
   if (!o) { box.innerHTML = '<div class="empty">ऑर्डर नहीं मिला</div>'; return; }
+  ordCurrentNumber = o.order_number || '';
+  if (ordCurrentNumber && $('#ord-uid-text')) {
+    $('#ord-uid-text').innerHTML = `🆔 यूनिक ऑर्डर ID: <b>#${esc(ordCurrentNumber)}</b><small>Unique Order ID — searchable anytime</small>`;
+    if ($('#ord-uid-copy')) $('#ord-uid-copy').hidden = false;
+  }
   const total = Number(o.total), paid = Number(o.paid), bal = Math.max(0, total - paid), inv = bill?.invoice_number || '', pending = pend || [];
   const order = { ...o, customer_name: o.name }; const upi = await upiId();
   const offTxt = offerLines(o.offers).map(([k, v]) => `${esc(k)} −${rupee(v)}`).join(' · ');
   const paidUp = bal <= 0.009 && !pending.length, canBill = paid > 0 && !pending.length;
   const step = inv ? 3 : (!paidUp ? 1 : 2);
-  msg('#ord-msg', `✅ सेव हो गया — ऑर्डर #${o.order_number}`, true);
-  box.innerHTML = `<div class="card oq-head"><p class="ord-total"><b>#${esc(o.order_number)}</b> · ${esc(o.name)}</p>
+  msg('#ord-msg', `✅ सेव हो गया — ऑर्डर ID #${o.order_number}`, true);
+  box.innerHTML = `<div class="card oq-head"><p class="ord-total"><b>🆔 #${esc(o.order_number)}</b> · ${esc(o.name)}</p>
       <p class="hint">कुल ${rupee(total)}${offTxt ? ` (${offTxt})` : ''} · मिला ${rupee(paid)} · <b>बाक़ी ${rupee(bal)}</b></p></div>
     <details class="card oq-step ${paidUp ? 'done' : ''}" ${step === 1 ? 'open' : ''}>
-      <summary><h2><span class="ob-n">1</span> 💵 पैसे वेरिफ़ाई करें <small class="en">Verify payment</small></h2><span class="ob-peek">${paidUp ? '✅ पूरा मिला' : `बाक़ी ${rupee(bal)}`}</span></summary>
+      <summary><h2><span class="ob-n">1</span> 💵 किस्त / पैसे वेरिफ़ाई करें <small class="en">Add installment / verify payment</small></h2><span class="ob-peek">${paidUp ? '✅ पूरा मिला' : `बाक़ी ${rupee(bal)}`}</span></summary>
       ${pending.map((p) => `<div class="oq-pend"><span>⏳ ${rupee(p.amount)} · ${MODE[p.mode] || esc(p.mode)}${p.transaction_reference ? ' · ' + esc(p.transaction_reference) : ''}<small>दर्ज हुआ, जाँचना बाक़ी — पैसे आए हों तो ✅ दबाएँ</small></span>
           <div class="row-btns"><button type="button" class="btn btn-main small" data-vok="${p.id}">✅ आ गए<small>Received</small></button><button type="button" class="btn btn-soft small" data-vno="${p.id}">❌ नहीं<small>Not received</small></button></div></div>`).join('')}
-      ${bal > 0.009 ? `<div class="oq-pay"><label>अभी कितने मिले? <small>Amount received now ₹</small><input id="oq-amt" class="amount" type="number" inputmode="numeric" min="1" step="1" value="${Math.round(bal)}"></label>
+      ${bal > 0.009 ? `<div class="oq-pay"><div class="row"><label>कितने मिले? <small>Amount ₹</small><input id="oq-amt" class="amount" type="number" inputmode="numeric" min="1" step="1" value="${Math.round(bal)}"></label><label>📅 मिलने की तारीख़ <small>Date received</small><input id="oq-date" type="date" value="${todayISO()}" max="${todayISO()}"></label></div>
           <div class="toggle" id="oq-mode" role="group"><button type="button" data-m="cash" class="is-on">💵 नकद<small>Cash</small></button><button type="button" data-m="upi">📱 UPI</button><button type="button" data-m="bank">🏦 बैंक<small>Bank</small></button></div>
-          <label id="oq-ref-row" hidden>UTR / रेफ़रेंस <small>optional</small><input id="oq-ref" maxlength="40" autocomplete="off"></label>
-          <button type="button" class="btn btn-main btn-big" id="oq-pay">✅ पैसे मिल गए — पक्का करें<small>Record &amp; verify payment</small></button>
+          <label id="oq-ref-row">🔢 UTR / नोट <small>Ref / note, optional</small><input id="oq-ref" maxlength="40" autocomplete="off"></label>
+          <button type="button" class="btn btn-main btn-big" id="oq-pay">✅ किस्त मिल गई — पक्का करें<small>Record &amp; verify installment</small></button>
           <a class="btn btn-soft" href="${reminderLink(order, upi)}" target="_blank" rel="noopener">💬 बाक़ी की याद दिलाएँ<small>WhatsApp reminder</small></a></div>` : (pending.length ? '' : '<p class="hint">✅ सारा पैसा मिल गया और पक्का है। <span class="en">Fully paid and verified.</span></p>')}
     </details>
     <details class="card oq-step ${inv ? 'done' : ''}" ${step === 2 ? 'open' : ''}>
@@ -1854,20 +2061,21 @@ async function renderOrdQuick(orderId, first) {
           <button type="button" class="btn btn-soft" id="oq-dl">⬇️ PDF डाउनलोड<small>Download</small></button></div>`
         : '<p class="hint">पहले बिल बनाएँ। <span class="en">Make the bill first.</span></p>'}
     </details>
-    <div class="row-btns"><button type="button" class="btn btn-soft" id="ord-new">➕ एक और ऑर्डर<small>Another</small></button><button type="button" class="btn btn-soft" id="oq-edit">✏️ ऑर्डर बदलें<small>Edit order</small></button></div>`;
+    <div class="row-btns"><button type="button" class="btn btn-soft" id="ord-new">➕ एक और ऑर्डर<small>Another</small></button><button type="button" class="btn btn-soft" id="oq-edit">✏️ पूरा ऑर्डर व किस्तें बदलें<small>Edit order &amp; installments</small></button></div>`;
   const again = () => renderOrdQuick(orderId);
   $('#ord-new').addEventListener('click', () => { openOrderForm(); window.scrollTo({ top: 0 }); });
   $('#oq-edit').addEventListener('click', () => editOrder(orderId));
   let qMode = 'cash';
-  box.querySelectorAll('#oq-mode [data-m]').forEach((b) => b.addEventListener('click', () => { qMode = b.dataset.m; box.querySelectorAll('#oq-mode [data-m]').forEach((x) => x.classList.toggle('is-on', x === b)); $('#oq-ref-row').hidden = qMode === 'cash'; }));
+  box.querySelectorAll('#oq-mode [data-m]').forEach((b) => b.addEventListener('click', () => { qMode = b.dataset.m; box.querySelectorAll('#oq-mode [data-m]').forEach((x) => x.classList.toggle('is-on', x === b)); }));
   $('#oq-pay')?.addEventListener('click', async (ev) => {
     const amt = Number($('#oq-amt').value); if (!(amt > 0)) { toast('रक़म लिखें / Enter amount'); return; }
     if (amt > bal + 0.01) { toast(`बाक़ी सिर्फ़ ${rupee(bal)} है`); return; }
-    if (!confirm(`${rupee(amt)} ${MODE[qMode]} में मिले — पक्का करें?\nRecord & verify ${rupee(amt)}?`)) return;
+    const pDate = $('#oq-date')?.value || todayISO();
+    if (!confirm(`${rupee(amt)} (${MODE[qMode]} · ${hiDate(pDate)}) मिले — पक्का करें?\nRecord & verify ${rupee(amt)}?`)) return;
     const b = ev.target.closest('button'); b.disabled = true;
-    const { data: r, error } = await supabase.rpc('record_payment', { p_order_id: orderId, p_amount: amt, p_mode: qMode, p_ref: $('#oq-ref')?.value.trim() || null });
+    const { data: r, error } = await recordOrderInstallment(orderId, { amount: amt, mode: qMode, ref: $('#oq-ref')?.value || '', date: pDate });
     if (error || !r?.ok) { b.disabled = false; toast(error ? friendly(error) : r.message); return; }
-    toast(`✅ ${rupee(amt)} पक्का — रसीद ईमेल हो रही है`); again();
+    toast(`✅ ${rupee(amt)} पक्का (${hiDate(pDate)}) — रसीद ईमेल हो रही है`); again();
   });
   box.querySelectorAll('[data-vok],[data-vno]').forEach((b) => b.addEventListener('click', async () => {
     const ok = !!b.dataset.vok; if (!ok && !confirm('यह भुगतान नहीं आया — रद्द करें?\nReject this payment?')) return;
@@ -1890,81 +2098,269 @@ async function renderOrdQuick(orderId, first) {
   if (first) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function setOrdPay(v) {
-  ordPay = v; $('#ord-pay').querySelectorAll('[data-pay]').forEach((x) => x.classList.toggle('is-on', x.dataset.pay === v));
-  $('#ord-paid-row').hidden = v !== 'part'; $('#ord-mode-row').hidden = v === 'none';
-  if (v !== 'part') $('#ord-form').paid.value = '';
-  if (v === 'part') setTimeout(() => $('#ord-form').paid.focus(), 50);
-  ordCalc();
+function renderOrdInstHistory(orderId, subs) {
+  const box = $('#ord-inst-history');
+  const list = (subs || []).filter((p) => p.status !== 'rejected');
+  if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const verified = list.filter((p) => p.status === 'verified');
+  const vSum = verified.reduce((s, p) => s + Number(p.amount || 0), 0);
+  box.hidden = false;
+  let k = 0;
+  box.innerHTML = `<div class="ord-inst-hist">
+    <h3>📋 मिली हुई किस्तें (${verified.length} · ${rupee(vSum)}) <small class="en">Received installments</small></h3>
+    ${list.map((p) => {
+      const dt = fullDateDay(p.verified_at || p.submitted_at);
+      const isVer = p.status === 'verified';
+      const label = isVer ? `किस्त #${++k}` : '⏳ जाँच बाक़ी';
+      return `<div class="ord-inst-hrow">
+        <div>
+          <b>${label} · 📅 ${dt.date}${dt.hiDay ? ` (${dt.hiDay})` : ''}</b>
+          <small>${dt.enDay ? `${dt.enDay} · ` : ''}${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || p.mode}${p.transaction_reference ? ` · 🔢 ${esc(p.transaction_reference)}` : ''}</small>
+        </div>
+        <div class="ord-inst-hamt">
+          <b>${rupee(p.amount)}</b>
+          ${isVer && isOwner() ? `<button type="button" class="del" data-ordrev="${p.id}" data-amt="${rupee(p.amount)}">↩️ वापस</button>` : ''}
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+  box.querySelectorAll('[data-ordrev]').forEach((b) => b.addEventListener('click', async () => {
+    const reason = prompt(`${b.dataset.amt} की किस्त वापस (रद्द) करें?\nकारण लिखें / Write the reason:`);
+    if (reason === null) return;
+    if (!reason.trim()) { toast('कारण लिखना ज़रूरी है'); return; }
+    const { data, error } = await supabase.rpc('reverse_payment', { p_id: b.dataset.ordrev, p_reason: reason.trim() });
+    if (error || !data?.ok) { toast(error ? friendly(error) : (data?.message || 'नहीं हुआ')); return; }
+    toast(`↩️ किस्त वापस हुई · बाक़ी ${rupee(data.balance)}`);
+    editOrder(orderId);
+  }));
 }
-function setOrdMode(m) { ordMode = m; $('#ord-mode').querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('is-on', x.dataset.mode === m)); }
+
 async function openOrderForm() {
   const f = $('#ord-form'); const editId = sessionStorage.getItem('rfm-edit-order'); sessionStorage.removeItem('rfm-edit-order');
-  f.reset(); $('#ord-items').innerHTML = ''; $('#ord-done').hidden = true; $('#ord-done').innerHTML = ''; msg('#ord-msg', ''); ordPaidBefore = 0; f.id.value = '';
+  f.reset(); $('#ord-items').innerHTML = ''; $('#ord-inst-rows').innerHTML = ''; $('#ord-inst-history').hidden = true; $('#ord-inst-history').innerHTML = '';
+  $('#ord-done').hidden = true; $('#ord-done').innerHTML = ''; msg('#ord-msg', '');
+  ordPaidBefore = 0; ordCurrentNumber = ''; f.id.value = '';
   f.date.value = todayISO(); f.date.max = todayISO(); f.date.disabled = false;
-  setOrdMode('cash'); setOrdPay('none'); $('#ord-save').hidden = false;
+  if (f.delivery) { f.delivery.value = ''; f.delivery.disabled = false; }
+  $('#ord-save').hidden = false;
+  $('#ord-inst-save-now').hidden = true;
+  if ($('#ord-new-reset')) $('#ord-new-reset').hidden = !editId;
+  if ($('#ord-id-search')) $('#ord-id-search').value = '';
+  if ($('#ord-id-results')) { $('#ord-id-results').hidden = true; $('#ord-id-results').innerHTML = ''; }
+  if ($('#ord-uid-text')) $('#ord-uid-text').innerHTML = '🆔 सेव करने पर यूनिक ऑर्डर ID (RFM-...) अपने आप बनेगी <small>Unique Order ID auto-assigned on save</small>';
+  if ($('#ord-uid-copy')) $('#ord-uid-copy').hidden = true;
+  if ($('#ord-quick-links')) { $('#ord-quick-links').hidden = true; $('#ord-quick-links').innerHTML = ''; }
   ordOffer = null; ordOfferOld = null; ordBilled = false; $('#ord-off-msg').innerHTML = ''; $('#ord-off-old').hidden = true; $('#ord-off-old').innerHTML = '';
   $('#ord-off-new').hidden = false; $('#ord-offers').hidden = false; $('#ord-rw-row').hidden = true;
   $('#ord-status-row').hidden = false; $('#ord-paid-before').textContent = ''; $('#ord-add').disabled = false;
   $('#ord-title').innerHTML = '➕ नया बिल / ऑर्डर <small class="en">New bill / order</small>';
-  // new bill: start with the customer only, the next part opens by itself; edit: everything open
+  // new bill: start with customer open, rest follow; edit: customer, items, payments, stage all open
   document.querySelectorAll('#ord-form > details.ob-step').forEach((d) => { d.open = editId ? d.id !== 'ord-offers' : d.id === 'ob-cust'; });
   ordAuto = { items: !!editId, pay: !!editId }; if (ordGo) { clearTimeout(ordGo.t); ordGo = null; } setOrdStage('delivered');
-  if (!editId) { ordItemRow(); return; }
-  const { data: o, error } = await supabase.rpc('staff_order_detail', { p_order: editId });
+  if (!editId) { ordItemRow(); ordCalc(); return; }
+
+  const [detRes, extraRes, subRes] = await Promise.all([
+    supabase.rpc('staff_order_detail', { p_order: editId }),
+    supabase.from('orders').select('city,pincode,notes,internal_notes,status,delivery_charge').eq('id', editId).maybeSingle(),
+    supabase.from('customer_payment_submissions').select('id,amount,mode,status,transaction_reference,submitted_at,verified_at').eq('order_id', editId).order('submitted_at', { ascending: true }),
+  ]);
+  const { data: o, error } = detRes;
   if (error || !o) { msg('#ord-msg', error ? friendly(error) : 'ऑर्डर नहीं मिला'); ordItemRow(); return; }
+  const extra = extraRes.data || {};
+  const subs = subRes.data || [];
+
   f.id.value = o.id; f.name.value = o.name || ''; f.phone.value = String(o.phone || '').slice(-10); f.email.value = o.email || ''; f.address.value = o.address || '';
-  f.date.value = String(o.created_at).slice(0, 10); f.date.disabled = true; $('#ord-status-row').hidden = true;
+  if (f.city) f.city.value = extra.city || '';
+  if (f.pincode) f.pincode.value = extra.pincode || '';
+  if (f.note) f.note.value = extra.notes || '';
+  if (f.internal_notes) f.internal_notes.value = extra.internal_notes || '';
+  if (f.delivery) { f.delivery.value = Number(extra.delivery_charge) || ''; f.delivery.disabled = !!o.billed; }
+  f.date.value = String(o.created_at).slice(0, 10); f.date.disabled = true;
+  setOrdStage(extra.status || 'confirmed');
+
   ordPaidBefore = Number(o.paid) || 0;
-  $('#ord-title').innerHTML = `✏️ ऑर्डर बदलें #${esc(o.order_number)} <small class="en">Edit order · ${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small>`;
-  $('#ord-paid-before').innerHTML = `पहले मिला / Paid earlier: <b>${rupee(ordPaidBefore)}</b>${(o.payments || []).filter((p) => p.status === 'verified').map((p) => ` · ${new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${rupee(p.amount)} (${MODE[p.mode] || p.mode})`).join('')}${o.billed ? '<br>🧾 बिल बन चुका है — सामान नहीं बदलेगा, सिर्फ़ ग्राहक की जानकारी / Bill made: only customer details can change' : ''}`;
+  ordCurrentNumber = o.order_number || '';
+  const bal = Math.max(0, Number(o.total || 0) - ordPaidBefore);
+
+  $('#ord-title').innerHTML = `✏️ ऑर्डर #${esc(o.order_number)} <small class="en">All details &amp; installments · ${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small>`;
+  $('#ord-uid-text').innerHTML = `🆔 यूनिक ऑर्डर ID: <b>#${esc(o.order_number)}</b><small>कुल ${rupee(o.total)} · मिला ${rupee(ordPaidBefore)} · बाक़ी ${rupee(bal)}</small>`;
+  $('#ord-uid-copy').hidden = false;
+
+  const upi = await upiId();
+  const ql = $('#ord-quick-links');
+  ql.hidden = false;
+  ql.innerHTML = `${callBtns(o.phone, `नमस्ते ${o.name} जी, रुद्र फ़र्नीचर मार्ट से। आपके ऑर्डर #${o.order_number} के बारे में।`)}
+    ${bal > 0.009 ? `<a class="btn btn-soft small" href="${reminderLink({ order_number: o.order_number, customer_name: o.name, phone: o.phone, total: o.total, paid: ordPaidBefore, created_at: o.created_at }, upi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ</a>` : ''}
+    <button type="button" class="btn btn-soft small" id="ord-open-quick">🧾 बिल / PDF</button>`;
+  $('#ord-open-quick')?.addEventListener('click', () => renderOrdQuick(o.id, true));
+
+  renderOrdInstHistory(o.id, subs);
+  $('#ord-paid-before').innerHTML = o.billed
+    ? '🧾 बिल बन चुका है — सामान नहीं बदलेगा, लेकिन किस्तें, ग्राहक विवरण, स्थिति और नोट अपडेट कर सकते हैं। <span class="en">Bill made: items locked, but you can add installments and edit customer/stage/notes.</span>'
+    : `पहले मिला / Paid so far: <b>${rupee(ordPaidBefore)}</b> · बाक़ी / Remaining: <b>${rupee(bal)}</b>`;
+
   (o.items || []).forEach((it) => ordItemRow(it)); if (!(o.items || []).length) ordItemRow();
   if (o.billed) document.querySelectorAll('#ord-items input, #ord-items button, #ord-add').forEach((x) => { x.disabled = true; });
   ordBilled = !!o.billed; ordOfferOldRender(o);
   ordCalc(); ordOfferRefresh();
 }
 function editOrder(id) { sessionStorage.setItem('rfm-edit-order', id); showTab('order'); }
+
+// Live Unique Order ID lookup right inside #tab-order
+async function searchOrderById() {
+  const inp = $('#ord-id-search'); const resBox = $('#ord-id-results');
+  const qRaw = (inp?.value || '').trim();
+  if (qRaw.length < 2) { resBox.hidden = true; resBox.innerHTML = ''; return; }
+  const clean = qRaw.replace(/[%,()]/g, '');
+  const seq = ++ordLookupSeq;
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id,order_number,customer_name,phone,total,status,created_at,customer_payment_submissions(amount,status)')
+    .or(`order_number.ilike.%${clean}%,customer_name.ilike.%${clean}%,phone.ilike.%${clean}%`)
+    .order('created_at', { ascending: false })
+    .limit(12);
+  if (seq !== ordLookupSeq) return;
+  if (error) { resBox.hidden = false; resBox.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
+  const rows = data || [];
+  resBox.hidden = false;
+  if (!rows.length) {
+    resBox.innerHTML = `<div class="empty">“${esc(qRaw)}” से कोई ऑर्डर नहीं मिला। <small>No matching order ID.</small></div>`;
+    return;
+  }
+  resBox.innerHTML = rows.map((o) => {
+    const paid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified').reduce((s, p) => s + Number(p.amount || 0), 0);
+    const bal = Math.max(0, Number(o.total || 0) - paid);
+    return `<button type="button" class="ord-id-hit" data-pick-ord="${o.id}">
+      <span><b>🆔 #${esc(o.order_number)} · ${esc(o.customer_name)}</b><small>📱 ${esc(o.phone || '')} · ${hiDate(String(o.created_at).slice(0, 10))} · ${(STEP[o.status] || STEP.received)[2]}</small></span>
+      <span class="ord-id-amt"><b>${rupee(o.total)}</b><small>${bal > 0.009 ? `बाक़ी ${rupee(bal)}` : '✅ पूरा'}</small></span>
+    </button>`;
+  }).join('');
+  resBox.querySelectorAll('[data-pick-ord]').forEach((b) => b.addEventListener('click', () => {
+    resBox.hidden = true;
+    editOrder(b.dataset.pickOrd);
+  }));
+}
+
+$('#ord-id-search')?.addEventListener('input', () => { clearTimeout(ordLookupTimer); ordLookupTimer = setTimeout(searchOrderById, 240); });
+$('#ord-new-reset')?.addEventListener('click', () => openOrderForm());
+$('#ord-uid-copy')?.addEventListener('click', async () => {
+  if (!ordCurrentNumber) return;
+  try { await navigator.clipboard.writeText(ordCurrentNumber); toast(`कॉपी हुआ: #${ordCurrentNumber} ✓`); }
+  catch { prompt('Order ID', ordCurrentNumber); }
+});
 $('#ord-add').addEventListener('click', () => { const r = ordItemRow(); r.querySelector('.nm').focus(); });
-$('#ord-form').paid.addEventListener('input', ordCalc);
-$('#ord-stage').querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => { setOrdStage(b.dataset.st); if (!$('#ord-form').id.value) ordScrollTo('#ord-offers', null, 400); }));
+$('#ord-form').delivery?.addEventListener('input', ordCalc);
+$('#ord-stage').querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => { setOrdStage(b.dataset.st); }));
 ['name', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordPeek));
 ['coupon', 'referral', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordOfferRefresh));
 $('#ord-form').usereward.addEventListener('change', ordOfferRefresh);
-$('#ord-pay').querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => {
-  setOrdPay(b.dataset.pay);
-  if ($('#ord-form').id.value) return;
-  if (b.dataset.pay === 'part') { setTimeout(() => $('#ord-form').paid.focus(), 50); return; }
-  ordScrollTo(b.dataset.pay === 'none' ? '#ob-stage' : '#ord-mode-row', null, 350);
-}));
-$('#ord-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { if (!$('#ord-form').id.value) ordScrollTo('#ob-stage', null, 400); }));
-$('#ord-form').paid.addEventListener('input', () => { if (!$('#ord-form').id.value && Number($('#ord-form').paid.value) > 0) ordScrollTo('#ord-mode-row', null, 1600); });
-$('#ord-mode').querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setOrdMode(b.dataset.mode)));
+
+$('#ord-inst-add')?.addEventListener('click', () => {
+  const r = ordInstRow({ date: todayISO(), mode: 'cash' });
+  r.querySelector('[data-if="amount"]')?.focus();
+});
+$('#ord-inst-full')?.addEventListener('click', () => {
+  const left = Math.max(0, ordTotal() - ordPaidBefore - ordPaidNow());
+  if (!(left > 0)) { toast('कोई रक़म बाक़ी नहीं है ✓'); return; }
+  ordInstRow({ date: todayISO(), amount: left, mode: 'cash' });
+});
+$('#ord-inst-save-now')?.addEventListener('click', async () => {
+  const orderId = $('#ord-form').id.value;
+  if (!orderId) return;
+  const insts = ordNewInstallments();
+  if (!insts.length) { toast('पहले किस्त की रक़म लिखें / Enter installment amount'); return; }
+  const left = Math.max(0, ordTotal() - ordPaidBefore);
+  const sum = insts.reduce((s, x) => s + x.amount, 0);
+  if (sum > left + 0.01) { toast(`किस्तें बाक़ी (${rupee(left)}) से ज़्यादा हैं`); return; }
+  if (!confirm(`${insts.length} किस्त (कुल ${rupee(sum)}) सेव और वेरिफ़ाई करें?\nSave ${insts.length} installment(s) totaling ${rupee(sum)}?`)) return;
+  const btn = $('#ord-inst-save-now'); btn.disabled = true;
+  const ordered = [...insts].sort((a, b) => a.date.localeCompare(b.date));
+  for (const inst of ordered) {
+    const { data, error } = await recordOrderInstallment(orderId, inst);
+    if (error || !data?.ok) {
+      btn.disabled = false;
+      msg('#ord-msg', error ? friendly(error) : (data?.message || 'किस्त सेव नहीं हुई'));
+      return;
+    }
+  }
+  btn.disabled = false;
+  toast(`✅ ${ordered.length} किस्त (${rupee(sum)}) सेव हो गई`);
+  editOrder(orderId);
+});
+
 $('#ord-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target; const items = ordItems().filter((i) => i.name || i.rate);
-  const cust = { name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), address: f.address.value.trim() };
+  const cust = {
+    name: f.name.value.trim(),
+    phone: f.phone.value.trim(),
+    email: f.email.value.trim(),
+    address: f.address.value.trim(),
+    city: f.city?.value.trim() || '',
+    pincode: f.pincode?.value.trim() || '',
+  };
   if (!cust.name) { msg('#ord-msg', 'ग्राहक का नाम लिखें। / Enter the name.'); openFocus(f.name); return; }
   if (!/^[6-9]\d{9}$/.test(cust.phone.replace(/\D/g, '').slice(-10))) { msg('#ord-msg', 'सही 10 अंकों का मोबाइल लिखें। / Enter a valid mobile.'); openFocus(f.phone); return; }
+  if (cust.pincode && !/^[1-9]\d{5}$/.test(cust.pincode)) { msg('#ord-msg', 'पिन कोड 6 अंकों का लिखें। / PIN must be 6 digits.'); openFocus(f.pincode); return; }
   if (!items.length || items.some((i) => !i.name || !(i.qty > 0))) { $('#ob-items').open = true; msg('#ord-msg', 'हर सामान का नाम और नग लिखें। / Fill every item.'); return; }
   if (items.some((i) => !(i.rate > 0))) { $('#ob-items').open = true; msg('#ord-msg', 'हर सामान का दाम लिखें। / Enter the price of every item.'); return; }
   if (offTimer) { clearTimeout(offTimer); await ordOfferFetch(); }
-  const offers = ordOffersToSend(); const disc = ordDiscount();
+  const offers = ordOffersToSend(); const disc = ordDiscount(); const deliv = ordDelivery();
   const typed = (f.coupon.value.trim() && !offers?.coupon) || (f.referral.value.trim() && !offers?.referral);
   if (typed && !ordOfferOld && !confirm('⚠️ लिखा हुआ कूपन/रेफ़रल कोड नहीं चला — बिना उस छूट के सेव करें?\nThe code you typed did not work. Save without it?')) return;
-  const total = Math.max(0, items.reduce((t, i) => t + i.qty * i.rate, 0) - disc), paid = ordPaidNow();
-  if (ordPay === 'part' && !(paid > 0)) { msg('#ord-msg', 'कितने रुपये मिले, वह लिखें। / Enter the amount received.'); openFocus(f.paid); return; }
-  if (paid > total - ordPaidBefore + 0.01) { msg('#ord-msg', `मिले पैसे बाक़ी से ज़्यादा हैं — बाक़ी ${rupee(total - ordPaidBefore)} / More than the balance`); return; }
-  if (!confirm(`${disc > 0 ? `सामान ${rupee(total + disc)} − छूट ${rupee(disc)}\n` : ''}कुल ${rupee(total)} · अभी मिले ${rupee(paid)} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
+  const sub = items.reduce((t, i) => t + i.qty * i.rate, 0);
+  const total = Math.max(0, sub + deliv - disc);
+  const insts = ordNewInstallments().sort((a, b) => a.date.localeCompare(b.date));
+  const paid = insts.reduce((t, x) => t + x.amount, 0);
+  if (paid > total - ordPaidBefore + 0.01) { $('#ob-pay').open = true; msg('#ord-msg', `किस्तों का कुल बाक़ी से ज़्यादा है — बाक़ी ${rupee(total - ordPaidBefore)} / More than the balance`); return; }
+  if (!confirm(`${deliv > 0 ? `डिलीवरी +${rupee(deliv)} · ` : ''}${disc > 0 ? `छूट −${rupee(disc)}\n` : ''}कुल ${rupee(total)} · नई किस्तें ${insts.length ? `${insts.length} (${rupee(paid)})` : '₹0'} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
+
   const btn = $('#ord-save'); btn.disabled = true;
-  let res, orderId = f.id.value, orderNo = '';
+  let res, orderId = f.id.value;
   if (!orderId) {
-    res = await supabase.rpc('staff_new_order', { p_customer: cust, p_items: items, p_payment: paid > 0 ? { amount: paid, mode: ordMode } : null, p_date: f.date.value || todayISO(), p_status: f.status.value, p_note: f.note.value.trim() || null, p_offers: offers });
-    if (!res.error && res.data?.ok) { orderId = res.data.order_id; orderNo = res.data.order_number; }
+    res = await supabase.rpc('staff_new_order', {
+      p_customer: cust,
+      p_items: items,
+      p_payment: null,
+      p_date: f.date.value || todayISO(),
+      p_status: f.status.value,
+      p_note: f.note?.value.trim() || null,
+      p_offers: offers,
+    });
+    if (!res.error && res.data?.ok) {
+      orderId = res.data.order_id;
+      const extraPatch = {};
+      if (f.internal_notes?.value.trim()) extraPatch.internal_notes = f.internal_notes.value.trim();
+      if (deliv > 0) { extraPatch.delivery_charge = deliv; extraPatch.total = total; }
+      if (Object.keys(extraPatch).length) await supabase.from('orders').update(extraPatch).eq('id', orderId);
+    }
   } else {
     res = await supabase.rpc('staff_update_order', { p_order: orderId, p_customer: cust, p_items: document.querySelector('#ord-items input:disabled') ? null : items });
     if (!res.error && res.data?.ok && offers) res = await supabase.rpc('staff_apply_offers', { p_order: orderId, p_offers: offers });
-    if (!res.error && res.data?.ok && paid > 0) res = await supabase.rpc('record_payment', { p_order_id: orderId, p_amount: paid, p_mode: ordMode, p_ref: null });
+    if (!res.error && res.data?.ok) {
+      const extraPatch = {
+        city: cust.city || 'Jaunpur',
+        pincode: cust.pincode || '222125',
+        status: f.status.value,
+        notes: f.note?.value.trim() || null,
+        internal_notes: f.internal_notes?.value.trim() || null,
+      };
+      if (!ordBilled) { extraPatch.delivery_charge = deliv; extraPatch.total = total; }
+      await supabase.from('orders').update(extraPatch).eq('id', orderId);
+    }
   }
+
+  if (!res.error && res.data?.ok && insts.length) {
+    for (const inst of insts) {
+      const pr = await recordOrderInstallment(orderId, inst);
+      if (pr.error || !pr.data?.ok) {
+        btn.disabled = false;
+        msg('#ord-msg', pr.error ? friendly(pr.error) : (pr.data?.message || 'किस्त सेव नहीं हुई'));
+        return;
+      }
+    }
+  }
+
   btn.disabled = false;
   if (!res.error && res.data?.ok) btn.hidden = true;
   if (res.error || !res.data?.ok) { msg('#ord-msg', res.error ? friendly(res.error) : res.data.message); return; }
