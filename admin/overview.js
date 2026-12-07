@@ -25,6 +25,7 @@ function skeleton() {
       <a class="qa" href="#sec-payments">💳 ${T('Verify payments', 'भुगतान जाँचें')}</a>
       <a class="qa" href="${APP}#orders" target="_blank" rel="noopener">💵 ${T('Record payment', 'पैसे दर्ज करें')}</a>
       <a class="qa" href="#sec-add">➕ ${T('Add product', 'सामान जोड़ें')}</a>
+      <a class="qa" href="#sec-pictures">🖼️ ${T('Website pictures', 'वेबसाइट की फ़ोटो')}</a>
       <a class="qa" href="${APP}#att" target="_blank" rel="noopener">✅ ${T('Attendance', 'हाज़िरी')}</a>
       <a class="qa" href="${APP}#cash" target="_blank" rel="noopener">💰 ${T('Cash book', 'हिसाब')}</a>
       <a class="qa" href="${APP}#export" target="_blank" rel="noopener">📤 ${T('Export', 'डाउनलोड')}</a>

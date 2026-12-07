@@ -3,94 +3,243 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>रेफ़र करें, इनाम पाएँ · Refer &amp; Earn | Rudra Furniture Mart</title>
-<meta name="description" content="Refer a friend to Rudra Furniture Mart, Jaunpur. Your friend gets ₹500 off a purchase of ₹5,000 or more, and you earn ₹500 to ₹1,000 for every referral.">
+<meta name="description" content="Refer a customer to Rudra Furniture Mart, Jaunpur. Generate a referral code instantly and track conversion & reward status by mobile number.">
 <link rel="canonical" href="https://rudrafurnituremart.com/refer.html">
 <meta property="og:title" content="रुद्र फ़र्नीचर मार्ट — ₹500 की छूट · Refer &amp; Earn">
-<meta property="og:description" content="₹5,000+ की ख़रीद पर ₹500 छूट। Your friend gets ₹500 off; you earn up to ₹1,000 per referral.">
+<meta property="og:description" content="₹5,000+ की ख़रीद पर ₹500 छूट। Refer a customer, get a referral code, and track status by phone number.">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/favicon.svg"><meta name="theme-color" content="#3B2618">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#302117;--gold:#c49a52;--green:#15803D;--muted:#75685a;--line:#e5d5bd}
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#f8f2e8,#ead9bd);font:16px/1.5 Inter,'Noto Sans Devanagari',Arial,sans-serif;color:var(--ink)}
-main{max-width:860px;margin:28px auto;padding:0 16px}
+:root{--ink:#2B1D14;--gold:#C49A52;--gold-d:#9B742E;--green:#15803D;--green-bg:#ECFDF3;--amber:#B45309;--amber-bg:#FFFBEB;--red:#B91C1C;--red-bg:#FEF2F2;--muted:#6E6256;--line:#E6D8C3;--paper:#FFFDF9}
+*{box-sizing:border-box}
+body{margin:0;background:#F6EFE4;font:16px/1.5 'Mukta',system-ui,-apple-system,sans-serif;color:var(--ink)}
+main{max-width:860px;margin:22px auto 48px;padding:0 16px}
 a{color:inherit}
-.brand{background:linear-gradient(110deg,#241810,#4b3322);color:#fff4df;padding:26px;border-radius:20px;border-bottom:4px solid var(--gold)}
+.brand{background:linear-gradient(115deg,#241810,#493221);color:#FFF4DF;padding:24px;border-radius:20px;border-bottom:4px solid var(--gold)}
 .brand .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.brand .logo{font:700 20px Georgia;color:#e8c982;text-decoration:none;letter-spacing:.5px}
-.brand h1{font:700 32px/1.2 Georgia;margin:16px 0 6px;color:#fff4df}
-.brand p{margin:6px 0 0;color:#f3e3c4}
-.en{display:block;font-size:.8em;font-weight:500;opacity:.78}
-.panel{background:#fffdf8;border:1px solid var(--line);border-radius:18px;padding:22px;margin:18px 0;box-shadow:0 12px 35px #4a301010}
-.panel h2{margin:0 0 8px;font-size:22px}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 0}
-.steps div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
-.steps b{display:block;font-size:30px}
-.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 0}
-.tiers div{background:#F0FDF4;border:1px solid #86EFAC;border-radius:14px;padding:12px;text-align:center}
-.tiers b{display:block;font-size:26px;color:var(--green)}
-label{display:block;font-weight:650;margin:14px 0 6px}
-input{width:100%;padding:13px;border:1px solid #d7c6aa;border-radius:10px;font:inherit;background:#fff}
-button,.button{display:inline-flex;justify-content:center;align-items:center;gap:6px;background:linear-gradient(120deg,#d8b56e,#b8863c);color:#24180f;text-decoration:none;border:0;border-radius:999px;padding:13px 22px;font:inherit;font-weight:750;cursor:pointer;margin-top:14px}
-.button.wa{background:#25D366;color:#063B1C}.button.soft{background:#f4ead8}
-.status{margin-top:12px;font-weight:650}.status.bad{color:#B91C1C}
-.gift{background:linear-gradient(120deg,#14532D,#15803D);color:#fff;border:0}
-.gift h2{color:#fff}.gift .code{display:inline-block;background:#fff;color:#14532D;font:800 30px ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;padding:8px 18px;border-radius:12px;margin:8px 0}
-.mycode{text-align:center}.mycode .code{font:800 38px ui-monospace,Menlo,Consolas,monospace;letter-spacing:4px;margin:6px 0 4px}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
-.stats div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.stats b{display:block;font-size:22px}.stats small{color:var(--muted)}
-.list{display:grid;gap:8px;margin-top:10px;text-align:left}
-.list div{display:flex;justify-content:space-between;gap:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.pill{border-radius:999px;padding:2px 10px;font-weight:700;font-size:14px;white-space:nowrap;background:#FEF3C7;color:#92400E}.pill.ok{background:#DCFCE7;color:var(--green)}
+.brand .logo{font:700 20px 'Cormorant Garamond',Georgia,serif;color:#E8C982;text-decoration:none;letter-spacing:.6px}
+.brand h1{font:700 clamp(26px,4vw,34px)/1.18 'Cormorant Garamond',Georgia,serif;margin:14px 0 6px;color:#FFF4DF}
+.brand p{margin:6px 0 0;color:#F3E3C4;font-size:15.5px}
+.en{display:block;font-size:.82em;font-weight:500;opacity:.78;font-family:'Mukta',sans-serif}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:22px;margin:16px 0;box-shadow:0 8px 26px rgba(43,29,20,.06)}
+.panel h2{margin:0 0 6px;font-size:21px;line-height:1.25}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 0}
+.steps div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.steps b{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:#F3E6CE;color:var(--ink);font-size:15px;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 0}
+.tiers div{background:var(--green-bg);border:1px solid #BBF7D0;border-radius:14px;padding:10px 12px;text-align:center}
+.tiers b{display:block;font-size:24px;color:var(--green);line-height:1.15;font-variant-numeric:tabular-nums}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#EFE4D1;border:1px solid var(--line);padding:5px;border-radius:14px;margin:18px 0 0}
+.tabs button{margin:0;border:0;background:transparent;border-radius:10px;padding:11px 12px;min-height:48px;font:inherit;font-weight:700;font-size:15.5px;color:var(--muted);cursor:pointer;line-height:1.2;transition:background .15s,color .15s}
+.tabs button small{display:block;font-size:12px;font-weight:600;opacity:.82}
+.tabs button.is-on{background:#2E1F15;color:#FFF4DF;box-shadow:0 2px 8px rgba(43,29,20,.2)}
+.form-sec{padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}
+.form-sec:first-of-type{padding-top:0;margin-top:10px;border-top:0}
+.form-sec-title{margin:0 0 8px;font-size:14.5px;font-weight:800;color:var(--gold-d);display:flex;align-items:center;gap:6px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-weight:700;font-size:14.5px;margin:8px 0 4px}
+label small{font-weight:500;color:var(--muted)}
+input,select,textarea{width:100%;padding:11px 13px;min-height:46px;border:1.5px solid #D9C7AA;border-radius:11px;font:inherit;background:#fff;color:var(--ink)}
+textarea{min-height:74px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(196,154,82,.28);border-color:var(--gold-d)}
+.btn,button[type=submit]{display:inline-flex;justify-content:center;align-items:center;gap:8px;background:linear-gradient(120deg,#3B2618,#241810);color:#FFF4DF;text-decoration:none;border:0;border-radius:12px;padding:13px 20px;min-height:48px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;margin-top:14px}
+.btn:hover,button[type=submit]:hover{filter:brightness(1.08)}
+.btn:disabled,button[type=submit]:disabled{opacity:.6;cursor:wait}
+.btn-wa{background:#1E9E52;color:#fff}
+.btn-soft{background:#F3E7D3;color:var(--ink);border:1px solid var(--line)}
+.btn-full{width:100%}
+.btn-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn-row .btn{margin-top:0;flex:1 1 180px}
+.status{margin:10px 0 0;font-weight:700;font-size:14.5px}
+.status.ok{color:var(--green)}.status.bad{color:var(--red)}
+.gift{background:linear-gradient(120deg,#14532D,#166534);color:#fff;border:0}
+.gift h2{color:#fff}.gift .code{display:inline-block;background:#fff;color:#14532D;font:800 28px ui-monospace,Menlo,Consolas,monospace;letter-spacing:2.5px;padding:8px 18px;border-radius:12px;margin:8px 0}
+.result-card{margin-top:16px;padding:18px;border-radius:16px;background:var(--green-bg);border:1.5px solid #86EFAC;text-align:center}
+.result-card h3{margin:0 0 4px;color:var(--green);font-size:19px}
+.code-box{display:inline-block;background:#fff;border:2px dashed var(--gold-d);color:var(--ink);font:800 30px ui-monospace,Menlo,Consolas,monospace;letter-spacing:2.5px;padding:10px 22px;border-radius:14px;margin:10px 0}
+.track-bar{display:flex;gap:8px;margin-top:10px;align-items:stretch}
+.track-bar input{flex:1}
+.track-bar button{margin-top:0;white-space:nowrap;padding:0 20px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0 12px}
+.stats div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center}
+.stats b{display:block;font-size:22px;line-height:1.15;font-variant-numeric:tabular-nums}
+.stats small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.lead-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.lead-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.lead-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.lead-title{font-size:16.5px;font-weight:800;color:var(--ink);margin:0}
+.lead-meta{font-size:13px;color:var(--muted);margin:2px 0 0;font-variant-numeric:tabular-nums}
+.lead-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;color:var(--gold-d);letter-spacing:.6px}
+.st-tag{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:8px;font-size:13px;font-weight:800;white-space:nowrap}
+.st-paid{background:var(--green-bg);color:var(--green);border:1px solid #86EFAC}
+.st-unpaid{background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE}
+.st-pending{background:var(--amber-bg);color:var(--amber);border:1px solid #FDE68A}
+.st-lost{background:var(--red-bg);color:var(--red);border:1px solid #FECACA}
+.lead-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid #F1E7D7;font-size:13px;color:var(--muted)}
+.lead-reward{font-weight:800;color:var(--green);font-variant-numeric:tabular-nums}
+.fold-old{margin-top:14px}
+.fold-old summary{cursor:pointer;font-weight:700;color:var(--muted);padding:6px 0}
 .muted{color:var(--muted)}
 .hide{display:none!important}
 small{font-size:.85em}
-@media(max-width:620px){.steps,.tiers{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.brand h1{font-size:26px}}
+@media(max-width:640px){
+  .steps,.tiers,.row2{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .track-bar{flex-direction:column}
+  .tabs button{font-size:14.5px;padding:10px 8px}
+  .code-box{font-size:24px;padding:8px 16px}
+}
 </style>
 </head>
 <body>
 <main>
   <header class="brand">
-    <div class="top"><a class="logo" href="/">RUDRA FURNITURE MART</a><a class="button soft" href="/" style="margin:0;padding:8px 16px">← वेबसाइट <small>Website</small></a></div>
-    <h1>🤝 रेफ़र करें, इनाम पाएँ <span class="en">Refer a friend &amp; earn</span></h1>
-    <p>दोस्त को <b>₹5,000 या ज़्यादा</b> की ख़रीद पर <b>₹500 की छूट</b>, और आपको हर रेफ़रल पर <b>₹500 से ₹1,000</b> तक इनाम। <span class="en">Your friend gets ₹500 off a purchase of ₹5,000 or more — you earn ₹500 to ₹1,000 for every friend.</span></p>
+    <div class="top">
+      <a class="logo" href="/">RUDRA FURNITURE MART</a>
+      <a class="btn btn-soft" href="/" style="margin:0;padding:8px 14px;min-height:38px;font-size:14px">← वेबसाइट / Website</a>
+    </div>
+    <h1>🤝 रेफ़र करें, इनाम पाएँ <span class="en">Refer a customer &amp; earn rewards</span></h1>
+    <p>फ़र्नीचर ख़रीदने वाले दोस्त या ग्राहक की जानकारी भरें — तुरंत रेफ़रल कोड बनेगा, और आप अपने मोबाइल नंबर से कभी भी स्थिति देख सकते हैं। <span class="en">Fill details of a customer who wants to buy furniture — get an instant referral code and track conversion &amp; payout status by your mobile number.</span></p>
   </header>
 
   <section class="panel gift hide" id="gift">
     <h2>🎁 <span id="gift-from">आपके दोस्त</span> ने आपको ₹500 की छूट भेजी है <span class="en">A friend sent you ₹500 off</span></h2>
     <div class="code" id="gift-code"></div>
-    <p>₹5,000 या ज़्यादा की ख़रीद पर बिल बनवाते समय यह कोड बताएँ। यह छूट नए ग्राहकों के लिए है। <span class="en">Tell this code at the shop when your bill is made (purchase of ₹5,000 or more). For new customers.</span></p>
-    <a class="button wa" id="gift-wa" target="_blank" rel="noopener" href="#">💬 दुकान को WhatsApp करें <small>WhatsApp the shop</small></a>
-    <a class="button soft" href="/#products">🛋️ फ़र्नीचर देखें <small>See furniture</small></a>
+    <p>₹5,000 या ज़्यादा की ख़रीद पर बिल बनवाते समय यह कोड बताएँ। <span class="en">Show this code at the shop on a purchase of ₹5,000 or more.</span></p>
+    <div class="btn-row">
+      <a class="btn btn-wa" id="gift-wa" target="_blank" rel="noopener" href="#">💬 दुकान को WhatsApp करें</a>
+      <a class="btn btn-soft" href="/#products">🛋️ फ़र्नीचर देखें</a>
+    </div>
   </section>
 
+  <!-- Main 2-tab switcher: Submit Referral vs Track Status -->
+  <div class="tabs" role="tablist" aria-label="Referral actions">
+    <button type="button" role="tab" id="tab-btn-submit" class="is-on" aria-selected="true">📝 ग्राहक रेफ़र करें<small>Refer a customer</small></button>
+    <button type="button" role="tab" id="tab-btn-track" aria-selected="false">🔎 स्थिति ट्रैक करें<small>Track by mobile number</small></button>
+  </div>
+
+  <!-- TAB 1: Referrer fills customer purchase details -->
+  <section class="panel" id="pane-submit">
+    <h2>📝 नया ग्राहक रेफ़र करें <span class="en">Submit customer details to generate your referral code</span></h2>
+    <p class="muted" style="margin:0 0 6px">अगर कोई दोस्त, रिश्तेदार या ग्राहक फ़र्नीचर लेना चाहता है तो नीचे जानकारी भरें — तुरंत रेफ़रल कोड मिल जाएगा।</p>
+    <form id="lead-form" novalidate>
+      <div class="form-sec">
+        <p class="form-sec-title">1. आपकी जानकारी (रेफ़र करने वाले) · Your details</p>
+        <div class="row2">
+          <div>
+            <label for="ref-name">आपका नाम <small>Your name *</small></label>
+            <input id="ref-name" name="referrer_name" required maxlength="120" autocomplete="name" placeholder="जैसे: रमेश यादव">
+          </div>
+          <div>
+            <label for="ref-phone">आपका मोबाइल नंबर <small>Your 10-digit mobile *</small></label>
+            <input id="ref-phone" name="referrer_phone" type="tel" required inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10 अंकों का नंबर">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-sec">
+        <p class="form-sec-title">2. ग्राहक की जानकारी (जिन्हें फ़र्नीचर ख़रीदना है) · Customer details</p>
+        <div class="row2">
+          <div>
+            <label for="cust-name">ग्राहक का नाम <small>Customer name *</small></label>
+            <input id="cust-name" name="customer_name" required maxlength="120" placeholder="जैसे: सुरेश कुमार">
+          </div>
+          <div>
+            <label for="cust-phone">ग्राहक का मोबाइल नंबर <small>Customer 10-digit mobile *</small></label>
+            <input id="cust-phone" name="customer_phone" type="tel" required inputmode="numeric" maxlength="10" placeholder="10 अंकों का नंबर">
+          </div>
+        </div>
+        <div class="row2">
+          <div>
+            <label for="cust-item">क्या फ़र्नीचर चाहिए? <small>Furniture needed *</small></label>
+            <select id="cust-item" name="furniture_needed" required>
+              <option value="पलंग / बेड (Bed)">पलंग / बेड · Bed</option>
+              <option value="सोफ़ा सेट (Sofa)">सोफ़ा सेट · Sofa</option>
+              <option value="अलमारी (Wardrobe)">अलमारी · Wardrobe</option>
+              <option value="डाइनिंग सेट (Dining)">डाइनिंग सेट · Dining Set</option>
+              <option value="लकड़ी का दरवाज़ा (Door)">लकड़ी का दरवाज़ा · Door</option>
+              <option value="शादी का पूरा सेट (Wedding Set)">शादी का पूरा सेट · Wedding Furniture</option>
+              <option value="ऑफिस फ़र्नीचर (Office)">ऑफिस फ़र्नीचर · Office Furniture</option>
+              <option value="ऑर्डर पर बनवाना है (Custom)">ऑर्डर पर बनवाना है · Custom Order</option>
+              <option value="अन्य फ़र्नीचर (Other)">अन्य फ़र्नीचर · Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="cust-city">शहर / गाँव <small>City / Village (optional)</small></label>
+            <input id="cust-city" name="city_area" maxlength="120" placeholder="जैसे: बदलापुर, जौनपुर">
+          </div>
+        </div>
+        <label for="cust-notes">अन्य जानकारी / बजट <small>Requirements or budget (optional)</small></label>
+        <textarea id="cust-notes" name="notes" maxlength="500" placeholder="जैसे: शीशम का 6x6.5 पलंग चाहिए, अगले हफ्ते दुकान आएँगे…"></textarea>
+      </div>
+
+      <button type="submit" class="btn btn-full" id="lead-submit-btn">🤝 रेफ़रल सबमिट करें व कोड पाएँ · Submit &amp; Get Code</button>
+      <p class="status" id="lead-status" role="status"></p>
+    </form>
+
+    <div id="lead-success" class="result-card hide">
+      <h3>✅ रेफ़रल दर्ज हो गया! · Referral Submitted</h3>
+      <p class="muted" style="margin:4px 0">आपका रेफ़रल कोड तैयार है — दुकान पर या बिल बनवाते समय यह कोड बताएँ:</p>
+      <div class="code-box" id="gen-code"></div>
+      <p id="gen-summary" style="margin:4px 0 8px;font-weight:600"></p>
+      <div class="btn-row">
+        <button type="button" class="btn btn-soft" id="btn-copy-code">📋 कोड कॉपी करें / Copy Code</button>
+        <a class="btn btn-wa" id="btn-wa-share" target="_blank" rel="noopener" href="#">💬 ग्राहक को WhatsApp करें</a>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn" id="btn-go-track">🔎 मेरे रेफ़रल की स्थिति देखें / Track Status</button>
+        <button type="button" class="btn btn-soft" id="btn-refer-more">➕ एक और ग्राहक रेफ़र करें</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Track Referrals by Phone Number -->
+  <section class="panel hide" id="pane-track">
+    <h2>🔎 अपने रेफ़रल की स्थिति देखें <span class="en">Track all your referrals by mobile number</span></h2>
+    <p class="muted" style="margin:0 0 6px">अपना 10 अंकों का मोबाइल नंबर डालें — देखें कौन-सा रेफ़रल कन्वर्ट हुआ, इनाम मिला या बाक़ी है, या कन्वर्ट नहीं हुआ।</p>
+    <form id="track-form" class="track-bar" novalidate>
+      <input id="track-phone" type="tel" inputmode="numeric" maxlength="10" required placeholder="अपना 10 अंकों का मोबाइल नंबर / Your 10-digit mobile">
+      <button type="submit" class="btn" id="track-btn">🔎 स्थिति देखें</button>
+    </form>
+    <p class="status" id="track-status" role="status"></p>
+    <div id="track-results" class="hide">
+      <div class="stats" id="track-stats"></div>
+      <div class="lead-list" id="track-list"></div>
+    </div>
+  </section>
+
+  <!-- How it works & reward tiers -->
   <section class="panel">
-    <h2>कैसे काम करता है? <span class="en">How it works</span></h2>
+    <h2>कैसे काम करता है? <span class="en">How it works &amp; rewards</span></h2>
     <div class="steps">
-      <div><b>1️⃣</b>नीचे से अपना कोड लें <span class="en">Get your code below</span></div>
-      <div><b>2️⃣</b>दोस्त को भेजें — उसे ₹5,000+ की ख़रीद पर ₹500 छूट <span class="en">Your friend gets ₹500 off ₹5,000+</span></div>
-      <div><b>3️⃣</b>दोस्त का पूरा भुगतान होते ही आपको इनाम <span class="en">You earn once their order is fully paid</span></div>
+      <div><b>1</b>ग्राहक की जानकारी भरें और तुरंत रेफ़रल कोड पाएँ <span class="en">Submit customer details &amp; get code</span></div>
+      <div><b>2</b>ग्राहक को ₹5,000+ ख़रीद पर ₹500 छूट <span class="en">Customer gets ₹500 off ₹5,000+</span></div>
+      <div><b>3</b>ख़रीद पक्की होते ही आपका इनाम <span class="en">Earn reward once converted</span></div>
     </div>
     <div class="tiers">
-      <div><b>₹500</b>पहले 2 रेफ़रल पर हर एक <span class="en">each for referrals 1–2</span></div>
-      <div><b>₹750</b>3 से 5 रेफ़रल पर हर एक <span class="en">each for referrals 3–5</span></div>
-      <div><b>₹1,000</b>6 से आगे हर रेफ़रल पर <span class="en">each from referral 6 on</span></div>
+      <div><b>₹500</b>पहले 2 रेफ़रल पर हर एक <span class="en">referrals 1–2</span></div>
+      <div><b>₹750</b>3 से 5 रेफ़रल पर हर एक <span class="en">referrals 3–5</span></div>
+      <div><b>₹1,000</b>6 से आगे हर रेफ़रल पर <span class="en">referral 6 onward</span></div>
     </div>
-    <p class="muted">इनाम अपनी अगली ख़रीद के बिल में लगवाएँ (उसी मोबाइल नंबर से), या दुकान से नकद लें। <span class="en">Use your reward on your next bill (same mobile number) or collect it in cash at the shop.</span></p>
+
+    <details class="fold-old">
+      <summary>🔑 पुराने ऑर्डर से बना स्थायी रेफ़रल कोड देखें · Check existing order-based code</summary>
+      <form id="code-form" style="margin-top:10px">
+        <div class="row2">
+          <div><label for="old-name">आपका नाम <small>Your name</small></label><input id="old-name" required maxlength="120" placeholder="जैसे: रमेश यादव"></div>
+          <div><label for="old-phone">मोबाइल नंबर <small>Mobile number</small></label><input id="old-phone" required inputmode="numeric" maxlength="10" placeholder="10 अंकों का नंबर"></div>
+        </div>
+        <button type="submit" class="btn btn-soft">🔑 पुराना कोड दिखाएँ / Show Order Code</button>
+      </form>
+      <p class="status" id="code-status" role="status"></p>
+      <div id="mine" class="hide" style="margin-top:10px"></div>
+    </details>
   </section>
 
-  <section class="panel" id="get">
-    <h2>🔑 अपना रेफ़रल कोड पाएँ <span class="en">Get your referral code</span></h2>
-    <p class="muted">जिस नाम और मोबाइल नंबर से आपने हमसे ख़रीदारी की थी, वही लिखें। यहीं अपना इनाम भी देख सकते हैं। <span class="en">Use the name and mobile number of your purchase. You can also check your rewards here.</span></p>
-    <form id="code-form">
-      <label for="name">आपका नाम <small class="en">Your name</small></label><input id="name" required maxlength="120" autocomplete="name" placeholder="जैसे: रमेश यादव">
-      <label for="phone">मोबाइल नंबर <small class="en">Mobile number</small></label><input id="phone" required inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" autocomplete="tel" placeholder="10 अंकों का मोबाइल नंबर">
-      <button type="submit">🔑 मेरा कोड दिखाएँ <small>Show my code</small></button>
-    </form>
-    <p class="status" id="code-status" role="status"></p>
-    <div id="mine" class="mycode hide"></div>
-  </section>
-
-  <p class="muted">रेफ़रल छूट सिर्फ़ नए ग्राहक के ₹5,000 या ज़्यादा के बिल पर, एक बिल पर एक बार। अपने ही कोड पर छूट नहीं। रुद्र फ़र्नीचर मार्ट यह योजना बदल या बंद कर सकता है। सवाल? 📞 <a href="tel:+919451713626">94517 13626</a> <span class="en">Referral discount: new customers only, bill of ₹5,000 or more, once per bill; not on your own code. Rudra Furniture Mart may change or end this offer.</span></p>
+  <p class="muted" style="font-size:13.5px">रेफ़रल छूट ₹5,000 या ज़्यादा की ख़रीद पर लागू। सवाल के लिए कॉल करें: 📞 <a href="tel:+919451713626"><b>94517 13626</b></a> <span class="en">Referral discount applies on purchases of ₹5,000 or more. Call 94517 13626 for help.</span></p>
 </main>
+
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 const db = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
@@ -98,47 +247,362 @@ const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rupee = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 const SHOP = '919451713626';
+const LOCAL_KEY = 'rfm_referral_leads_v1';
+const LAST_REF_KEY = 'rfm_last_referrer_v1';
+
+function normPhone(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d;
+}
+function validPhone(d) { return /^[6-9][0-9]{9}$/.test(d); }
+function maskName(n) {
+  const parts = String(n || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'ग्राहक';
+  return parts.length > 1 ? `${parts[0]} ${parts[1][0]}.` : parts[0];
+}
+function genLocalCode(name) {
+  let pre = String(name || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (pre.length < 2) pre = 'RFM';
+  const num = String(Math.floor(1000 + Math.random() * 9000));
+  return `RFM-${pre}${num}`;
+}
+async function hashPhone(phone) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('rfm-ref:' + phone));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+function parseSetting(val) {
+  if (val == null) return null;
+  if (typeof val === 'string') { try { return JSON.parse(val); } catch { return val; } }
+  return val;
+}
+function readLocalLeads() {
+  try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]'); } catch { return []; }
+}
+function saveLocalLead(lead) {
+  try {
+    const all = readLocalLeads().filter((x) => x.referral_code !== lead.referral_code);
+    all.unshift(lead);
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(all.slice(0, 100)));
+  } catch {}
+}
+
+// Tabs
+function openTab(tab) {
+  const isSub = tab === 'submit';
+  $('#tab-btn-submit').classList.toggle('is-on', isSub);
+  $('#tab-btn-submit').setAttribute('aria-selected', String(isSub));
+  $('#tab-btn-track').classList.toggle('is-on', !isSub);
+  $('#tab-btn-track').setAttribute('aria-selected', String(!isSub));
+  $('#pane-submit').classList.toggle('hide', !isSub);
+  $('#pane-track').classList.toggle('hide', isSub);
+}
+$('#tab-btn-submit').addEventListener('click', () => openTab('submit'));
+$('#tab-btn-track').addEventListener('click', () => openTab('track'));
+
+// Pre-fill saved referrer details for faster repeat referrals
+try {
+  const last = JSON.parse(localStorage.getItem(LAST_REF_KEY) || 'null');
+  if (last?.name) $('#ref-name').value = last.name;
+  if (last?.phone) { $('#ref-phone').value = last.phone; $('#track-phone').value = last.phone; }
+} catch {}
 
 // Friend arriving with ?code=
-const code = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase();
-if (/^[A-Z0-9]{4,20}$/.test(code)) {
-  db.rpc('referral_check', { p_code: code }).then(({ data }) => {
-    if (!data?.ok) return;
+const urlCode = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase();
+if (/^[A-Z0-9-]{4,24}$/.test(urlCode)) {
+  db.rpc('referral_check', { p_code: urlCode }).then(({ data }) => {
     $('#gift').classList.remove('hide');
-    $('#gift-code').textContent = data.code;
-    $('#gift-from').textContent = data.from || 'आपके दोस्त';
-    $('#gift-wa').href = `https://wa.me/${SHOP}?text=${encodeURIComponent(`नमस्ते 🙏 मुझे फ़र्नीचर लेना है। मेरे पास रेफ़रल कोड है: ${data.code}`)}`;
-    try { localStorage.setItem('rfm-ref-code', data.code); } catch { /* private mode */ }
+    $('#gift-code').textContent = data?.ok ? data.code : urlCode;
+    $('#gift-from').textContent = data?.ok && data.from ? data.from : 'आपके दोस्त';
+    $('#gift-wa').href = `https://wa.me/${SHOP}?text=${encodeURIComponent(`नमस्ते 🙏 मुझे फ़र्नीचर लेना है। मेरे पास रेफ़रल कोड है: ${urlCode}`)}`;
+    try { localStorage.setItem('rfm-ref-code', urlCode); } catch {}
   });
 }
 
-// Customer gets their own code
-$('#code-form').addEventListener('submit', async (e) => {
+// ---------- TAB 1: Submit Referral Form ----------
+let lastSubmittedPhone = '';
+$('#lead-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const st = $('#lead-status');
+  const btn = $('#lead-submit-btn');
+  const f = e.currentTarget;
+  const referrer_name = f.referrer_name.value.trim();
+  const referrer_phone = normPhone(f.referrer_phone.value);
+  const customer_name = f.customer_name.value.trim();
+  const customer_phone = normPhone(f.customer_phone.value);
+  const furniture_needed = f.furniture_needed.value.trim();
+  const city_area = f.city_area.value.trim();
+  const notes = f.notes.value.trim();
+
+  if (referrer_name.length < 2) { st.className = 'status bad'; st.textContent = 'कृपया अपना नाम लिखें · Please enter your name.'; f.referrer_name.focus(); return; }
+  if (!validPhone(referrer_phone)) { st.className = 'status bad'; st.textContent = 'अपना सही 10 अंकों का मोबाइल नंबर लिखें · Enter your valid 10-digit mobile.'; f.referrer_phone.focus(); return; }
+  if (customer_name.length < 2) { st.className = 'status bad'; st.textContent = 'कृपया ग्राहक का नाम लिखें · Please enter customer name.'; f.customer_name.focus(); return; }
+  if (!validPhone(customer_phone)) { st.className = 'status bad'; st.textContent = 'ग्राहक का सही 10 अंकों का मोबाइल नंबर लिखें · Enter customer valid 10-digit mobile.'; f.customer_phone.focus(); return; }
+  if (referrer_phone === customer_phone) { st.className = 'status bad'; st.textContent = 'आपका और ग्राहक का मोबाइल नंबर एक नहीं हो सकता · Referrer and customer phone cannot be the same.'; f.customer_phone.focus(); return; }
+
+  btn.disabled = true;
+  st.className = 'status';
+  st.textContent = '⏳ रेफ़रल कोड बनाया जा रहा है… / Generating referral code…';
+
+  let code = '';
+  let savedViaRpc = false;
+
+  // 1) Try native Supabase referral_lead_submit RPC first
+  const rpcRes = await db.rpc('referral_lead_submit', {
+    p_referrer_name: referrer_name,
+    p_referrer_phone: referrer_phone,
+    p_customer_name: customer_name,
+    p_customer_phone: customer_phone,
+    p_furniture: furniture_needed,
+    p_city: city_area || null,
+    p_notes: notes || null,
+  });
+
+  if (!rpcRes.error && rpcRes.data?.ok) {
+    code = rpcRes.data.referral_code;
+    savedViaRpc = true;
+  } else if (!rpcRes.error && rpcRes.data && rpcRes.data.ok === false) {
+    btn.disabled = false;
+    st.className = 'status bad';
+    st.textContent = rpcRes.data.message || 'कृपया जानकारी दोबारा जाँचें।';
+    return;
+  } else {
+    // 2) Instant live fallback: store securely in Supabase custom_inquiries (admin-readable)
+    code = genLocalCode(referrer_name);
+    const meta = {
+      v: 1,
+      referral_code: code,
+      referrer_name,
+      referrer_phone,
+      customer_name,
+      customer_phone,
+      furniture_needed,
+      city_area,
+      notes,
+      conversion_status: 'pending',
+      payout_status: 'unpaid',
+      reward_amount: 0,
+      payout_mode: '',
+      admin_note: '',
+    };
+    const readable = `रेफ़रल कोड: ${code} · रेफ़रर: ${referrer_name} (${referrer_phone}) · सामान: ${furniture_needed}${city_area ? ' · पता: ' + city_area : ''}${notes ? ' · नोट: ' + notes : ''}`;
+    const { error: insErr } = await db.from('custom_inquiries').insert({
+      name: customer_name,
+      phone: customer_phone,
+      furniture_type: (`Referral Lead · ${code}`).slice(0, 120),
+      requirements: `${readable}\n[REF_DATA]${JSON.stringify(meta)}`,
+      status: 'new',
+    });
+    if (insErr) {
+      btn.disabled = false;
+      st.className = 'status bad';
+      st.textContent = 'अभी सेव नहीं हो पाया — कृपया दोबारा कोशिश करें या 94517 13626 पर कॉल करें।';
+      return;
+    }
+    // Optional sync to Express API for immediate cross-device tracking before admin review
+    try {
+      fetch('/api/referral-leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(meta),
+      }).catch(() => {});
+    } catch {}
+  }
+
+  btn.disabled = false;
+  st.textContent = '';
+
+  const leadSnapshot = {
+    referral_code: code,
+    referrer_name,
+    referrer_phone,
+    customer_name: maskName(customer_name),
+    furniture_needed,
+    city_area,
+    conversion_status: 'pending',
+    payout_status: 'unpaid',
+    reward_amount: 0,
+    admin_note: '',
+    created_at: new Date().toISOString(),
+  };
+  saveLocalLead(leadSnapshot);
+  try { localStorage.setItem(LAST_REF_KEY, JSON.stringify({ name: referrer_name, phone: referrer_phone })); } catch {}
+  lastSubmittedPhone = referrer_phone;
+  $('#track-phone').value = referrer_phone;
+
+  // Show generated referral code card
+  const link = `${location.origin}/refer.html?code=${encodeURIComponent(code)}`;
+  const waMsg = `नमस्ते ${customer_name} जी 🙏 मैंने आपको रुद्र फ़र्नीचर मार्ट (शाहपुर बदलापुर, जौनपुर) के लिए रेफ़र किया है।\n₹5,000+ की ख़रीद पर ₹500 की छूट के लिए यह रेफ़रल कोड दिखाएँ: ${code}\nदुकान फ़ोन: 94517 13626\n${link}`;
+  $('#gen-code').textContent = code;
+  $('#gen-summary').textContent = `ग्राहक: ${customer_name} · ${furniture_needed}`;
+  $('#btn-wa-share').href = `https://wa.me/91${customer_phone}?text=${encodeURIComponent(waMsg)}`;
+  $('#lead-form').classList.add('hide');
+  $('#lead-success').classList.remove('hide');
+  $('#lead-success').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+$('#btn-copy-code').addEventListener('click', async () => {
+  const c = $('#gen-code').textContent.trim();
+  try {
+    await navigator.clipboard.writeText(c);
+    $('#btn-copy-code').textContent = '✅ कोड कॉपी हो गया / Copied';
+    setTimeout(() => { $('#btn-copy-code').textContent = '📋 कोड कॉपी करें / Copy Code'; }, 2200);
+  } catch { window.prompt('Copy referral code:', c); }
+});
+
+$('#btn-go-track').addEventListener('click', () => {
+  if (lastSubmittedPhone) $('#track-phone').value = lastSubmittedPhone;
+  openTab('track');
+  runTrack();
+});
+
+$('#btn-refer-more').addEventListener('click', () => {
+  $('#lead-success').classList.add('hide');
+  $('#lead-form').classList.remove('hide');
+  $('#cust-name').value = '';
+  $('#cust-phone').value = '';
+  $('#cust-city').value = '';
+  $('#cust-notes').value = '';
+  $('#cust-name').focus();
+});
+
+// ---------- TAB 2: Track Referrals by Phone Number ----------
+function statusBadge(lead) {
+  if (lead.conversion_status === 'converted' && lead.payout_status === 'paid') {
+    const amt = Number(lead.reward_amount) > 0 ? ` · ${rupee(lead.reward_amount)}` : '';
+    return `<span class="st-tag st-paid">💚 कन्वर्ट · इनाम मिला${amt} / Paid</span>`;
+  }
+  if (lead.conversion_status === 'converted') {
+    const amt = Number(lead.reward_amount) > 0 ? ` (${rupee(lead.reward_amount)})` : '';
+    return `<span class="st-tag st-unpaid">✅ कन्वर्ट · इनाम बाक़ी${amt} / Unpaid</span>`;
+  }
+  if (lead.conversion_status === 'not_converted') {
+    return `<span class="st-tag st-lost">❌ कन्वर्ट नहीं हुआ / Not Converted</span>`;
+  }
+  return `<span class="st-tag st-pending">⏳ विचाराधीन / Pending</span>`;
+}
+
+async function runTrack() {
+  const st = $('#track-status');
+  const resBox = $('#track-results');
+  const phone = normPhone($('#track-phone').value);
+  if (!validPhone(phone)) {
+    st.className = 'status bad';
+    st.textContent = 'कृपया सही 10 अंकों का मोबाइल नंबर लिखें · Enter a valid 10-digit mobile number.';
+    resBox.classList.add('hide');
+    return;
+  }
+  st.className = 'status';
+  st.textContent = '⏳ आपके रेफ़रल खोजे जा रहे हैं… / Checking your referrals…';
+  $('#track-btn').disabled = true;
+
+  const byCode = new Map();
+  const put = (item, priority) => {
+    if (!item?.referral_code) return;
+    const prev = byCode.get(item.referral_code);
+    if (!prev || priority >= prev._prio) {
+      byCode.set(item.referral_code, { ...prev, ...item, _prio: priority });
+    }
+  };
+
+  // Source A (lowest priority): local device cache
+  readLocalLeads().filter((x) => normPhone(x.referrer_phone) === phone).forEach((x) => put(x, 1));
+
+  // Source B: Express server mirror (if running on local/Cloud Run server)
+  try {
+    const r = await fetch(`/api/referral-leads?phone=${encodeURIComponent(phone)}`);
+    if (r.ok) {
+      const json = await r.json();
+      if (Array.isArray(json.leads)) json.leads.forEach((x) => put(x, 2));
+    }
+  } catch {}
+
+  // Source C: Public privacy-safe admin status snapshot in Supabase site_settings
+  try {
+    const [hashKey, setRes] = await Promise.all([
+      hashPhone(phone),
+      db.from('site_settings').select('value').eq('key', 'referral_lead_statuses').maybeSingle(),
+    ]);
+    const map = parseSetting(setRes.data?.value);
+    const list = map && typeof map === 'object' ? map[hashKey] : null;
+    if (Array.isArray(list)) list.forEach((x) => put(x, 3));
+  } catch {}
+
+  // Source D (highest priority): Native referral_lead_track RPC when SQL migration is applied
+  try {
+    const rpc = await db.rpc('referral_lead_track', { p_phone: phone });
+    if (!rpc.error && rpc.data?.ok && Array.isArray(rpc.data.leads)) {
+      rpc.data.leads.forEach((x) => put(x, 4));
+    }
+  } catch {}
+
+  $('#track-btn').disabled = false;
+  const leads = [...byCode.values()].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+  if (!leads.length) {
+    st.className = 'status';
+    st.textContent = 'इस मोबाइल नंबर पर अभी कोई रेफ़रल नहीं मिला। ऊपर "ग्राहक रेफ़र करें" से नया रेफ़रल जोड़ें। / No referrals found for this mobile number yet.';
+    resBox.classList.add('hide');
+    return;
+  }
+
+  st.textContent = '';
+  resBox.classList.remove('hide');
+
+  const paid = leads.filter((x) => x.conversion_status === 'converted' && x.payout_status === 'paid');
+  const unpaid = leads.filter((x) => x.conversion_status === 'converted' && x.payout_status !== 'paid');
+  const pending = leads.filter((x) => x.conversion_status === 'pending');
+  const lost = leads.filter((x) => x.conversion_status === 'not_converted');
+  const totalEarned = paid.reduce((s, x) => s + (Number(x.reward_amount) || 0), 0);
+
+  $('#track-stats').innerHTML = `
+    <div><b>${leads.length}</b><small>कुल रेफ़रल · Total</small></div>
+    <div><b style="color:var(--green)">${paid.length}</b><small>इनाम मिला · Paid${totalEarned ? ' (' + rupee(totalEarned) + ')' : ''}</small></div>
+    <div><b style="color:#1D4ED8">${unpaid.length}</b><small>कन्वर्ट · बाक़ी / Unpaid</small></div>
+    <div><b style="color:var(--amber)">${pending.length}</b><small>विचाराधीन · Pending${lost.length ? ' · ❌ ' + lost.length : ''}</small></div>
+  `;
+
+  $('#track-list').innerHTML = leads.map((x) => {
+    const dt = x.created_at ? new Date(x.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    return `
+      <article class="lead-card">
+        <div class="lead-top">
+          <div>
+            <p class="lead-title">${esc(x.customer_name || 'ग्राहक')} · ${esc(x.furniture_needed || 'फ़र्नीचर')}</p>
+            <p class="lead-meta">कोड: <span class="lead-code">${esc(x.referral_code)}</span>${x.city_area ? ' · ' + esc(x.city_area) : ''}${dt ? ' · ' + dt : ''}</p>
+          </div>
+          ${statusBadge(x)}
+        </div>
+        ${(x.admin_note || (x.conversion_status === 'converted' && Number(x.reward_amount) > 0)) ? `
+          <div class="lead-foot">
+            <span>${x.admin_note ? '📝 ' + esc(x.admin_note) : (x.payout_status === 'paid' ? 'इनाम भुगतान पूरा' : 'ख़रीद पक्की — इनाम दुकान से लें')}</span>
+            ${Number(x.reward_amount) > 0 ? `<span class="lead-reward">${x.payout_status === 'paid' ? 'दिया गया: ' : 'इनाम: '}${rupee(x.reward_amount)}${x.payout_mode ? ' (' + esc(String(x.payout_mode).toUpperCase()) + ')' : ''}</span>` : ''}
+          </div>
+        ` : ''}
+      </article>
+    `;
+  }).join('');
+}
+
+$('#track-form').addEventListener('submit', (e) => { e.preventDefault(); runTrack(); });
+
+// Legacy order-based permanent referral code lookup
+$('#code-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const st = $('#code-status'); const btn = e.target.querySelector('button');
   st.className = 'status'; st.textContent = '⏳ ढूँढ रहे हैं… / Checking…'; btn.disabled = true;
-  const { data, error } = await db.rpc('referral_customer_code', { p_name: $('#name').value.trim(), p_phone: $('#phone').value.trim() });
+  const { data, error } = await db.rpc('referral_customer_code', { p_name: $('#old-name').value.trim(), p_phone: $('#old-phone').value.trim() });
   btn.disabled = false;
-  if (error || !data?.ok) { st.className = 'status bad'; st.textContent = data?.message || 'अभी नहीं हो पाया, दोबारा कोशिश करें। / Please try again.'; $('#mine').classList.add('hide'); return; }
+  if (error || !data?.ok) { st.className = 'status bad'; st.textContent = data?.message || 'अभी नहीं हो पाया।'; $('#mine').classList.add('hide'); return; }
   st.textContent = '';
   const link = `${location.origin}/refer.html?code=${encodeURIComponent(data.code)}`;
-  const share = `नमस्ते 🙏 रुद्र फ़र्नीचर मार्ट (जौनपुर) से ₹5,000 या ज़्यादा की ख़रीद पर ₹500 की छूट पाएँ! बिल बनवाते समय मेरा कोड बताएँ: ${data.code}\n${link}`;
-  const ST = (x) => x.status === 'qualified' ? `<span class="pill ok">✅ ${rupee(x.reward)}</span>` : x.status === 'cancelled' ? '<span class="pill">❌</span>' : '<span class="pill">⏳ भुगतान बाक़ी</span>';
   const m = $('#mine'); m.classList.remove('hide');
-  m.innerHTML = `<p class="muted">नमस्ते ${esc(data.name)} जी 🙏 आपका रेफ़रल कोड <span class="en">Your referral code</span></p>
-    <div class="code">${esc(data.code)}</div>
-    <a class="button wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">💬 दोस्तों को WhatsApp करें <small>Share on WhatsApp</small></a>
-    <button type="button" class="button soft" id="copy">📋 लिंक कॉपी करें <small>Copy link</small></button>
-    <div class="stats">
-      <div><b>${rupee(data.balance)}</b><small>बाक़ी इनाम · Reward balance</small></div>
-      <div><b>${data.qualified}</b><small>पूरे रेफ़रल · Done</small></div>
-      <div><b>${data.pending}</b><small>भुगतान बाक़ी · Waiting</small></div>
-      <div><b>${rupee(data.next_reward)}</b><small>अगला इनाम · Next reward</small></div>
-    </div>
-    ${(data.referrals || []).length ? `<div class="list">${data.referrals.map((x) => `<div><span>${esc(x.friend)} · ${new Date(x.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>${ST(x)}</div>`).join('')}</div>` : '<p class="muted">अभी कोई रेफ़रल नहीं — ऊपर से कोड भेजें। <span class="en">No referrals yet — share your code.</span></p>'}
-    ${data.balance > 0 ? '<p class="muted">🎁 अगली ख़रीद पर बिल बनवाते समय इनाम लगवाने को कहें, या दुकान से नकद लें। <span class="en">Ask for your reward on your next bill, or collect it in cash at the shop.</span></p>' : ''}`;
-  $('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); $('#copy').textContent = '✅ कॉपी हो गया / Copied'; } catch { prompt('Copy link', link); } });
+  m.innerHTML = `<div class="result-card"><p style="margin:0">आपका स्थायी कोड:</p><div class="code-box">${esc(data.code)}</div><p class="muted" style="margin:0">बाक़ी इनाम: <b>${rupee(data.balance)}</b> · पूरे रेफ़रल: <b>${data.qualified}</b></p></div>`;
 });
+
+// Support direct #track hash
+if (location.hash === '#track') { openTab('track'); if (validPhone(normPhone($('#track-phone').value))) runTrack(); }
 </script>
 </body>
 </html>

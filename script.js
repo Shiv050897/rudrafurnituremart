@@ -94,17 +94,83 @@ function photo(image,alt,className=''){
  else fallback();
  return wrap;
 }
+let bannerActive=0,bannerTimer=null,bannerControlsBound=false;
+function parseSiteSetting(val){
+ if(val==null)return null;
+ if(typeof val==='string'){try{const parsed=JSON.parse(val);return parsed;}catch{return val;}}
+ return val;
+}
 function initLaunchBanner(){
  const slides=[...document.querySelectorAll('.launch-slide')],dots=[...document.querySelectorAll('#launch-dots button')];
- if(!slides.length)return;let active=0,timer=null;
- const show=index=>{active=(index+slides.length)%slides.length;slides.forEach((slide,i)=>{slide.classList.toggle('is-active',i===active);slide.setAttribute('aria-hidden',String(i!==active));});dots.forEach((dot,i)=>{dot.classList.toggle('is-active',i===active);dot.setAttribute('aria-pressed',String(i===active));});document.getElementById('launch-counter').textContent=String(active+1).padStart(2,'0')+' / '+String(slides.length).padStart(2,'0');};
- const restart=()=>{if(timer)clearInterval(timer);timer=setInterval(()=>show(active+1),6500);};
- document.getElementById('launch-prev').addEventListener('click',()=>{show(active-1);restart();});
- document.getElementById('launch-next').addEventListener('click',()=>{show(active+1);restart();});
+ if(!slides.length)return;
+ if(bannerTimer){clearInterval(bannerTimer);bannerTimer=null;}
+ bannerActive=0;
+ const show=index=>{
+  const curSlides=[...document.querySelectorAll('.launch-slide')],curDots=[...document.querySelectorAll('#launch-dots button')];
+  if(!curSlides.length)return;
+  bannerActive=(index+curSlides.length)%curSlides.length;
+  curSlides.forEach((slide,i)=>{slide.classList.toggle('is-active',i===bannerActive);slide.setAttribute('aria-hidden',String(i!==bannerActive));});
+  curDots.forEach((dot,i)=>{dot.classList.toggle('is-active',i===bannerActive);dot.setAttribute('aria-pressed',String(i===bannerActive));});
+  const counter=document.getElementById('launch-counter');
+  if(counter)counter.textContent=String(bannerActive+1).padStart(2,'0')+' / '+String(curSlides.length).padStart(2,'0');
+ };
+ const restart=()=>{if(bannerTimer)clearInterval(bannerTimer);if(document.querySelectorAll('.launch-slide').length>1)bannerTimer=setInterval(()=>show(bannerActive+1),6500);};
+ if(!bannerControlsBound){
+  bannerControlsBound=true;
+  document.getElementById('launch-prev')?.addEventListener('click',()=>{show(bannerActive-1);restart();});
+  document.getElementById('launch-next')?.addEventListener('click',()=>{show(bannerActive+1);restart();});
+  const banner=document.querySelector('.launch-banner');
+  banner?.addEventListener('mouseenter',()=>{if(bannerTimer)clearInterval(bannerTimer);});
+  banner?.addEventListener('mouseleave',restart);
+ }
  dots.forEach((dot,i)=>dot.addEventListener('click',()=>{show(i);restart();}));
- document.querySelectorAll('[data-room-link]').forEach(link=>link.addEventListener('click',()=>{const room=link.dataset.roomLink;if(ROOMS.some(x=>x.key===room))setRoom(room);}));
- const banner=document.querySelector('.launch-banner');banner.addEventListener('mouseenter',()=>clearInterval(timer));banner.addEventListener('mouseleave',restart);
+ document.querySelectorAll('#launch-slides [data-room-link]').forEach(link=>link.addEventListener('click',()=>{const room=link.dataset.roomLink;if(room==='All'||ROOMS.some(x=>x.key===room))setRoom(room);}));
+ const controls=document.querySelector('.launch-banner__controls');
+ if(controls)controls.hidden=slides.length<=1;
  show(0);restart();
+}
+function renderLaunchBanner(list){
+ const slidesRoot=document.getElementById('launch-slides'),dotsRoot=document.getElementById('launch-dots');
+ if(!slidesRoot||!dotsRoot||!Array.isArray(list)||!list.length)return;
+ const clean=list.filter(s=>s&&typeof s.image==='string'&&s.image.trim());
+ if(!clean.length)return;
+ slidesRoot.replaceChildren(...clean.map((s,i)=>{
+  const img=el('img',{src:s.image.trim(),alt:s.alt||s.title||'Rudra Furniture Mart'});
+  if(i===0)img.setAttribute('fetchpriority','high');else img.setAttribute('loading','lazy');
+  const copyChildren=[];
+  if(s.tag)copyChildren.push(el('span',{class:'tag',text:s.tag}));
+  if(s.title)copyChildren.push(el('h2',{text:s.title}));
+  if(s.link_text!==''&&s.room!==false){
+   const roomKey=s.room||'All';
+   copyChildren.push(el('a',{class:'launch-slide__link',href:'#products','data-room-link':roomKey,text:s.link_text||'फ़र्नीचर देखें →'}));
+  }
+  return el('article',{class:'launch-slide'+(i===0?' is-active':''),'data-slide':String(i)},[img,el('div',{class:'launch-slide__shade'}),el('div',{class:'launch-slide__copy'},copyChildren)]);
+ }));
+ dotsRoot.replaceChildren(...clean.map((_,i)=>el('button',{class:i===0?'is-active':'',type:'button','aria-label':'तस्वीर '+(i+1)})));
+ initLaunchBanner();
+ const og=document.querySelector('meta[property="og:image"]');
+ if(og&&clean[0]?.image)og.setAttribute('content',clean[0].image);
+}
+async function loadWebsiteMedia(){
+ try{
+  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['website_banners','website_rooms']);
+  if(error||!data?.length)return;
+  const map=Object.fromEntries(data.map(x=>[x.key,parseSiteSetting(x.value)]));
+  if(Array.isArray(map.website_banners)&&map.website_banners.length){
+   renderLaunchBanner(map.website_banners);
+  }
+  if(map.website_rooms&&typeof map.website_rooms==='object'&&!Array.isArray(map.website_rooms)){
+   let changed=false;
+   ROOMS.forEach(room=>{
+    const ov=map.website_rooms[room.key];
+    if(!ov||typeof ov!=='object')return;
+    if(typeof ov.image==='string'&&ov.image.trim()){room.image=ov.image.trim();changed=true;}
+    if(typeof ov.hi==='string'&&ov.hi.trim()){room.hi=ov.hi.trim();changed=true;}
+    if(typeof ov.hiItems==='string'&&ov.hiItems.trim()){room.hiItems=ov.hiItems.trim();changed=true;}
+   });
+   if(changed)renderRooms();
+  }
+ }catch(err){console.warn('Could not load custom website media; using defaults.',err);}
 }
 function arrow(){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -333,7 +399,7 @@ function initQuickPay(){
 initWhatsAppLinks();
 initQuickPay();
 loadHomepageReviews();
-renderRooms();renderTabs();initCatalogueControls();initLaunchBanner();renderProducts();initForm();initCommerce();loadStoreProducts();
+renderRooms();renderTabs();initCatalogueControls();initLaunchBanner();renderProducts();initForm();initCommerce();loadWebsiteMedia();loadStoreProducts();
 
 
 const inr=value=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(Number(value)||0);

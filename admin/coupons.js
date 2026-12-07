@@ -71,25 +71,116 @@ async function loadCoupons() {
   coupons = data || []; renderCoupons();
 }
 
-// ---------------- Referrals ----------------
+// ---------------- Referrals (Customer Referral Leads + Permanent Codes) ----------------
 const rs = document.getElementById('sec-referrals');
 let refs = [], rFilter = 'all', isOwner = false;
+let leads = [], lFilter = 'all', leadsSource = 'inquiries';
 const OWNER = { customer: ['🙋', 'Customer', 'ग्राहक'], md: ['👔', 'MD', 'MD'], carpenter: ['🔨', 'Carpenter', 'कारीगर'], admin: ['👑', 'Admin', 'एडमिन'] };
 const KIND = { earned: ['✅', 'Earned', 'इनाम मिला'], used_on_bill: ['🧾', 'Used on bill', 'बिल में लगा'], paid_cash: ['💵', 'Paid out', 'नकद दिया'], reversed: ['↩️', 'Reversed', 'वापस'], refund: ['↩️', 'Returned from bill', 'बिल से लौटा'] };
+
+function normPhone10(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d;
+}
+function maskCustName(n) {
+  const parts = String(n || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'ग्राहक';
+  return parts.length > 1 ? `${parts[0]} ${parts[1][0]}.` : parts[0];
+}
+async function hashRefPhone(phone) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('rfm-ref:' + phone));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+function parseLeadFromInquiry(row) {
+  const req = String(row.requirements || '');
+  const idx = req.indexOf('[REF_DATA]');
+  if (idx === -1) return null;
+  try {
+    const meta = JSON.parse(req.slice(idx + 10));
+    return {
+      id: row.id,
+      _source: 'inquiries',
+      _readable: req.slice(0, idx).trim(),
+      referral_code: meta.referral_code || String(row.furniture_type || '').replace(/^Referral Lead\s*·\s*/i, '').trim(),
+      referrer_name: meta.referrer_name || '',
+      referrer_phone: normPhone10(meta.referrer_phone || ''),
+      customer_name: meta.customer_name || row.name || '',
+      customer_phone: normPhone10(meta.customer_phone || row.phone || ''),
+      furniture_needed: meta.furniture_needed || 'फ़र्नीचर',
+      city_area: meta.city_area || '',
+      notes: meta.notes || '',
+      conversion_status: meta.conversion_status || 'pending',
+      payout_status: meta.payout_status || 'unpaid',
+      reward_amount: Number(meta.reward_amount) || 0,
+      payout_mode: meta.payout_mode || '',
+      admin_note: meta.admin_note || '',
+      created_at: row.created_at,
+    };
+  } catch { return null; }
+}
+
+async function syncPublicLeadStatuses(list) {
+  try {
+    const grouped = {};
+    for (const l of list) {
+      const ph = normPhone10(l.referrer_phone);
+      if (!/^[6-9][0-9]{9}$/.test(ph)) continue;
+      const h = await hashRefPhone(ph);
+      (grouped[h] = grouped[h] || []).push({
+        referral_code: l.referral_code,
+        customer_name: maskCustName(l.customer_name),
+        furniture_needed: l.furniture_needed,
+        city_area: l.city_area || '',
+        conversion_status: l.conversion_status || 'pending',
+        payout_status: l.payout_status || 'unpaid',
+        reward_amount: Number(l.reward_amount) || 0,
+        payout_mode: l.payout_mode || '',
+        admin_note: l.admin_note || '',
+        created_at: l.created_at,
+      });
+    }
+    await sb.from('site_settings').upsert({ key: 'referral_lead_statuses', value: grouped }, { onConflict: 'key' });
+  } catch (err) { console.warn('Could not sync public referral statuses:', err); }
+}
+
 function refShell() {
   rs.innerHTML = `<div class="panel-head"><div><div class="kicker">${T('OFFERS · REFERRALS', 'ऑफ़र · रेफ़रल')}</div><h2>🤝 ${T('Referrals', 'रेफ़रल')}</h2></div>
-      <button type="button" class="secondary-btn" id="rf-refresh">🔄 ${T('Refresh', 'ताज़ा करें')}</button></div>
-    <p class="subtle">${T('A new customer gets ₹500 off a bill of ₹5,000 or more. When that order is fully paid, the code owner earns ₹500 (referrals 1–2), ₹750 (3–5) and ₹1,000 (6 onward). Rewards can be used on their next bill (same mobile number) or paid here in cash. Customers get their code on rudrafurnituremart.com/refer.html; MD and carpenters see theirs in the app.', 'नए ग्राहक को ₹5,000+ के बिल पर ₹500 छूट। उसका पूरा भुगतान होते ही कोड वाले को इनाम: 1–2 पर ₹500, 3–5 पर ₹750, 6 से आगे ₹1,000। इनाम अगले बिल में (उसी मोबाइल से) लगता है या यहाँ से नकद दें। ग्राहक अपना कोड वेबसाइट के refer.html पेज से लेते हैं; MD और कारीगर ऐप में देखते हैं।')}</p>
-    <div class="cu-stats" id="rf-stats"></div>
-    <form class="cu-add" id="rf-form" novalidate>
-      <input name="name" maxlength="120" placeholder="Name / नाम" required><input name="phone" maxlength="10" inputmode="numeric" placeholder="Mobile / मोबाइल">
-      <select name="type"><option value="customer">🙋 ${T('Customer', 'ग्राहक')}</option><option value="md">👔 MD</option><option value="carpenter">🔨 ${T('Carpenter (no app login)', 'कारीगर (बिना लॉगिन)')}</option></select>
-      <button type="submit" class="primary-btn">➕ ${T('Make referral code', 'रेफ़रल कोड बनाएँ')}</button><p class="message" id="rf-msg"></p>
-    </form>
-    <div class="page-tools"><input type="search" id="rf-q" placeholder="🔎 Code, name, mobile / कोड, नाम, मोबाइल"><span class="count" id="rf-count"></span></div>
-    <div class="cu-chips" id="rf-chips">${[['all', 'All', 'सभी'], ['due', 'Reward due', 'इनाम बाक़ी'], ['customer', 'Customers', 'ग्राहक'], ['md', 'MD', 'MD'], ['carpenter', 'Carpenters', 'कारीगर'], ['off', 'Off', 'बंद']].map(([k, en, hi]) => `<button type="button" data-f="${k}" class="${k === rFilter ? 'on' : ''}">${T(en, hi)}</button>`).join('')}</div>
-    <div id="rf-list" class="cu-list"></div>`;
+      <div class="pic-head-actions"><a class="secondary-btn" href="../refer.html" target="_blank" rel="noopener">↗ ${T('Open Referral Form', 'रेफ़रल फ़ॉर्म खोलें')}</a><button type="button" class="secondary-btn" id="rf-refresh">🔄 ${T('Refresh', 'ताज़ा करें')}</button></div></div>
+
+    <div class="rf-sec-head">
+      <h3>📋 ${T('Submitted Customer Referrals', 'ग्राहकों के आए हुए रेफ़रल')}</h3>
+      <p class="subtle">${T('Referrers submit buyer details on /refer.html to get a referral code and track status by phone. Mark each lead Converted (Paid or Unpaid) or Not Converted.', 'रेफ़र करने वाले /refer.html पर ग्राहक की जानकारी भरकर कोड पाते हैं और मोबाइल से स्थिति देखते हैं। यहाँ हर रेफ़रल को कन्वर्ट (इनाम दिया / बाक़ी) या कन्वर्ट नहीं हुआ चिह्नित करें।')}</p>
+    </div>
+    <div class="cu-stats" id="rfl-stats"></div>
+    <div class="page-tools"><input type="search" id="rfl-q" placeholder="🔎 Code, referrer, customer, phone / कोड, नाम, मोबाइल"><span class="count" id="rfl-count"></span></div>
+    <div class="cu-chips" id="rfl-chips">${[
+      ['all', 'All', 'सभी'],
+      ['pending', '⏳ Pending', '⏳ विचाराधीन'],
+      ['unpaid', '✅ Converted · Unpaid', '✅ कन्वर्ट · इनाम बाक़ी'],
+      ['paid', '💚 Converted · Paid', '💚 कन्वर्ट · इनाम दिया'],
+      ['not_converted', '❌ Not Converted', '❌ कन्वर्ट नहीं हुआ'],
+    ].map(([k, en, hi]) => `<button type="button" data-lf="${k}" class="${k === lFilter ? 'on' : ''}">${T(en, hi)}</button>`).join('')}</div>
+    <div id="rfl-list" class="cu-list"></div>
+
+    <details class="rf-codes-fold">
+      <summary>🔑 ${T('Permanent Referral Codes (Team & Order-based)', 'स्थायी रेफ़रल कोड (टीम व ऑर्डर वाले)')}</summary>
+      <div class="rf-codes-body">
+        <div class="cu-stats" id="rf-stats"></div>
+        <form class="cu-add" id="rf-form" novalidate>
+          <input name="name" maxlength="120" placeholder="Name / नाम" required><input name="phone" maxlength="10" inputmode="numeric" placeholder="Mobile / मोबाइल">
+          <select name="type"><option value="customer">🙋 ${T('Customer', 'ग्राहक')}</option><option value="md">👔 MD</option><option value="carpenter">🔨 ${T('Carpenter (no app login)', 'कारीगर (बिना लॉगिन)')}</option></select>
+          <button type="submit" class="primary-btn">➕ ${T('Make referral code', 'रेफ़रल कोड बनाएँ')}</button><p class="message" id="rf-msg"></p>
+        </form>
+        <div class="page-tools"><input type="search" id="rf-q" placeholder="🔎 Code, name, mobile / कोड, नाम, मोबाइल"><span class="count" id="rf-count"></span></div>
+        <div class="cu-chips" id="rf-chips">${[['all', 'All', 'सभी'], ['due', 'Reward due', 'इनाम बाक़ी'], ['customer', 'Customers', 'ग्राहक'], ['md', 'MD', 'MD'], ['carpenter', 'Carpenters', 'कारीगर'], ['off', 'Off', 'बंद']].map(([k, en, hi]) => `<button type="button" data-f="${k}" class="${k === rFilter ? 'on' : ''}">${T(en, hi)}</button>`).join('')}</div>
+        <div id="rf-list" class="cu-list"></div>
+      </div>
+    </details>`;
   rs.querySelector('#rf-refresh').addEventListener('click', loadRefs);
+  rs.querySelector('#rfl-q').addEventListener('input', renderLeads);
+  rs.querySelectorAll('#rfl-chips [data-lf]').forEach((b) => b.addEventListener('click', () => { lFilter = b.dataset.lf; rs.querySelectorAll('#rfl-chips [data-lf]').forEach((x) => x.classList.toggle('on', x === b)); renderLeads(); }));
   rs.querySelector('#rf-q').addEventListener('input', renderRefs);
   rs.querySelectorAll('#rf-chips [data-f]').forEach((b) => b.addEventListener('click', () => { rFilter = b.dataset.f; rs.querySelectorAll('#rf-chips [data-f]').forEach((x) => x.classList.toggle('on', x === b)); renderRefs(); }));
   rs.querySelector('#rf-form').addEventListener('submit', async (e) => {
@@ -99,6 +190,210 @@ function refShell() {
     m.textContent = `✅ ${data.code}`; f.reset(); loadRefs();
   });
 }
+
+function leadBadgeHtml(l) {
+  if (l.conversion_status === 'converted' && l.payout_status === 'paid') {
+    return `<span class="pp ok">💚 ${T('Converted · Paid', 'कन्वर्ट · इनाम दिया')}${l.reward_amount ? ' (' + rupee(l.reward_amount) + ')' : ''}</span>`;
+  }
+  if (l.conversion_status === 'converted') {
+    return `<span class="pp info">✅ ${T('Converted · Unpaid', 'कन्वर्ट · इनाम बाक़ी')}${l.reward_amount ? ' (' + rupee(l.reward_amount) + ')' : ''}</span>`;
+  }
+  if (l.conversion_status === 'not_converted') {
+    return `<span class="pp warn">❌ ${T('Not Converted', 'कन्वर्ट नहीं हुआ')}</span>`;
+  }
+  return `<span class="pp muted">⏳ ${T('Pending', 'विचाराधीन')}</span>`;
+}
+
+async function updateLeadStatus(lead, opts) {
+  const conv = opts.conversion_status;
+  const pay = conv === 'converted' && opts.payout_status === 'paid' ? 'paid' : 'unpaid';
+  const reward = conv === 'converted' ? Math.max(0, Math.round(Number(opts.reward_amount) || 0)) : 0;
+  const mode = pay === 'paid' && ['cash', 'upi'].includes(opts.payout_mode) ? opts.payout_mode : null;
+  const note = String(opts.admin_note ?? lead.admin_note ?? '').trim().slice(0, 300);
+  const addCashbook = !!opts.add_cashbook;
+
+  if (lead._source === 'table') {
+    const { data, error } = await sb.rpc('referral_lead_admin_update', {
+      p_id: lead.id,
+      p_conversion_status: conv,
+      p_payout_status: pay,
+      p_reward_amount: reward,
+      p_payout_mode: mode,
+      p_admin_note: note || null,
+      p_add_cashbook: addCashbook,
+    });
+    if (error || !data?.ok) { alert('Could not update referral: ' + bad(error, data)); return; }
+  } else {
+    const meta = {
+      v: 1,
+      referral_code: lead.referral_code,
+      referrer_name: lead.referrer_name,
+      referrer_phone: lead.referrer_phone,
+      customer_name: lead.customer_name,
+      customer_phone: lead.customer_phone,
+      furniture_needed: lead.furniture_needed,
+      city_area: lead.city_area || '',
+      notes: lead.notes || '',
+      conversion_status: conv,
+      payout_status: pay,
+      reward_amount: reward,
+      payout_mode: mode || '',
+      admin_note: note,
+    };
+    const inqStatus = conv === 'converted' ? 'closed' : conv === 'not_converted' ? 'closed' : 'new';
+    const nextReq = `${lead._readable || ''}\n[REF_DATA]${JSON.stringify(meta)}`;
+    const { error } = await sb.from('custom_inquiries').update({ status: inqStatus, requirements: nextReq }).eq('id', lead.id);
+    if (error) { alert('Could not update referral: ' + error.message); return; }
+
+    if (addCashbook && pay === 'paid' && lead.payout_status !== 'paid' && reward > 0) {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      await sb.from('shop_cashbook').insert({
+        entry_date: today,
+        direction: 'out',
+        category: 'रेफ़रल इनाम',
+        amount: reward,
+        mode: mode || 'cash',
+        party: (lead.referrer_name || 'Referrer').slice(0, 120),
+        note: (`रेफ़रल कोड ${lead.referral_code} · ग्राहक: ${lead.customer_name}${note ? ' · ' + note : ''}`).slice(0, 300),
+      });
+    }
+  }
+
+  // Update local Express mirror if present
+  try {
+    fetch(`/api/referral-leads/${encodeURIComponent(lead.referral_code)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversion_status: conv, payout_status: pay, reward_amount: reward, payout_mode: mode || '', admin_note: note }),
+    }).catch(() => {});
+  } catch {}
+
+  await loadLeads();
+}
+
+function renderLeads() {
+  const q = (rs.querySelector('#rfl-q')?.value || '').trim().toLowerCase();
+  const cPending = leads.filter((l) => l.conversion_status === 'pending').length;
+  const cUnpaid = leads.filter((l) => l.conversion_status === 'converted' && l.payout_status !== 'paid').length;
+  const cPaid = leads.filter((l) => l.conversion_status === 'converted' && l.payout_status === 'paid');
+  const cLost = leads.filter((l) => l.conversion_status === 'not_converted').length;
+  const sumPaid = cPaid.reduce((s, l) => s + (Number(l.reward_amount) || 0), 0);
+
+  rs.querySelector('#rfl-stats').innerHTML = [
+    ['📋', leads.length, 'Total Leads', 'कुल रेफ़रल'],
+    ['⏳', cPending, 'Pending', 'विचाराधीन'],
+    ['✅', cUnpaid, 'Converted · Unpaid', 'कन्वर्ट · बाक़ी'],
+    ['💚', cPaid.length, 'Converted · Paid', 'कन्वर्ट · दिया'],
+    ['❌', cLost, 'Not Converted', 'नहीं बिका'],
+    ['💵', rupee(sumPaid), 'Reward Paid', 'कुल इनाम दिया'],
+  ].map(([ic, v, en, hi]) => `<div><span>${ic}</span><b>${v}</b><small>${T(en, hi)}</small></div>`).join('');
+
+  const rows = leads.filter((l) => {
+    if (lFilter === 'pending' && l.conversion_status !== 'pending') return false;
+    if (lFilter === 'unpaid' && !(l.conversion_status === 'converted' && l.payout_status !== 'paid')) return false;
+    if (lFilter === 'paid' && !(l.conversion_status === 'converted' && l.payout_status === 'paid')) return false;
+    if (lFilter === 'not_converted' && l.conversion_status !== 'not_converted') return false;
+    if (q && ![l.referral_code, l.referrer_name, l.referrer_phone, l.customer_name, l.customer_phone, l.furniture_needed, l.city_area].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  rs.querySelector('#rfl-count').innerHTML = T(`${rows.length} of ${leads.length}`, `${leads.length} में से ${rows.length}`);
+  const list = rs.querySelector('#rfl-list');
+  list.innerHTML = rows.length ? rows.map((l) => `
+    <article class="cu-card rfl-card">
+      <div class="cu-top">
+        <div>
+          <b class="cp-code" data-noi18n>${esc(l.referral_code)}</b> ${leadBadgeHtml(l)}
+          <div class="rfl-people" data-noi18n>
+            <span><b>${T('Customer', 'ग्राहक')}:</b> ${esc(l.customer_name)} · 📱 <a href="tel:+91${esc(l.customer_phone)}">${esc(l.customer_phone)}</a> · ${esc(l.furniture_needed)}${l.city_area ? ' · ' + esc(l.city_area) : ''}</span>
+            <span><b>${T('Referred by', 'रेफ़रर')}:</b> ${esc(l.referrer_name)} · 📱 <a href="tel:+91${esc(l.referrer_phone)}">${esc(l.referrer_phone)}</a></span>
+          </div>
+          ${l.notes ? `<p class="cu-note" data-noi18n>📝 ${esc(l.notes)}</p>` : ''}
+          ${l.admin_note ? `<p class="cu-note rfl-anote" data-noi18n>🏷️ ${esc(l.admin_note)}</p>` : ''}
+        </div>
+        <div class="cu-money">
+          <small>${dshort(l.created_at)}</small>
+          ${l.conversion_status === 'converted' && l.reward_amount ? `<b>${rupee(l.reward_amount)}</b><small>${l.payout_status === 'paid' ? (l.payout_mode ? l.payout_mode.toUpperCase() + ' · Paid' : 'Paid') : 'Unpaid'}</small>` : ''}
+        </div>
+      </div>
+      <div class="cu-actions">
+        ${!(l.conversion_status === 'converted' && l.payout_status === 'paid') ? `<button type="button" class="primary-btn" data-lpayopen="${esc(l.id)}">💵 ${T('Converted · Mark Paid', 'कन्वर्ट · इनाम दिया')}</button>` : ''}
+        ${!(l.conversion_status === 'converted' && l.payout_status !== 'paid') ? `<button type="button" class="secondary-btn" data-lconv="${esc(l.id)}">✅ ${T('Converted · Unpaid', 'कन्वर्ट · इनाम बाक़ी')}</button>` : ''}
+        ${l.conversion_status !== 'not_converted' ? `<button type="button" class="secondary-btn del-btn" data-llost="${esc(l.id)}">❌ ${T('Not Converted', 'कन्वर्ट नहीं हुआ')}</button>` : ''}
+        ${l.conversion_status !== 'pending' ? `<button type="button" class="secondary-btn" data-lpend="${esc(l.id)}">↩️ ${T('Pending', 'विचाराधीन')}</button>` : ''}
+        <a class="secondary-btn" target="_blank" rel="noopener" href="https://wa.me/91${esc(l.customer_phone)}?text=${encodeURIComponent(`नमस्ते ${l.customer_name} जी 🙏 रुद्र फ़र्नीचर मार्ट (शाहपुर बदलापुर, जौनपुर) से बात कर रहे हैं। ${l.referrer_name} जी ने आपको ${l.furniture_needed} के लिए रेफ़र किया है (कोड: ${l.referral_code}) — ₹5,000+ ख़रीद पर ₹500 छूट मिलेगी।`)}">💬 ${T('WhatsApp Buyer', 'ग्राहक को WhatsApp')}</a>
+        <a class="secondary-btn" target="_blank" rel="noopener" href="https://wa.me/91${esc(l.referrer_phone)}?text=${encodeURIComponent(`नमस्ते ${l.referrer_name} जी 🙏 आपके रेफ़रल कोड ${l.referral_code} (${l.customer_name}) की ताज़ा स्थिति आप rudrafurnituremart.com/refer.html#track पर देख सकते हैं।`)}">💬 ${T('WhatsApp Referrer', 'रेफ़रर को WhatsApp')}</a>
+      </div>
+      <form class="rf-pay" data-lpayform="${esc(l.id)}" hidden>
+        <input name="amount" type="number" min="0" step="1" inputmode="numeric" value="${l.reward_amount || 500}" placeholder="Reward ₹" required>
+        <select name="mode"><option value="cash">💵 ${T('Cash', 'नकद')}</option><option value="upi">📱 UPI</option></select>
+        <input name="note" maxlength="200" value="${esc(l.admin_note || '')}" placeholder="Note / नोट (optional)">
+        <label class="rfl-cb"><input type="checkbox" name="cashbook" checked> ${T('Add to cash book', 'हिसाब में जोड़ें')}</label>
+        <button type="submit" class="primary-btn">✔ ${T('Save as Paid', 'इनाम दिया सेव करें')}</button>
+      </form>
+    </article>
+  `).join('') : `<p class="subtle">${T('No customer referral leads yet. Share rudrafurnituremart.com/refer.html so referrers can submit buyer details.', 'अभी कोई ग्राहक रेफ़रल नहीं आया है।')}</p>`;
+
+  const byId = (id) => leads.find((x) => x.id === id);
+  list.querySelectorAll('[data-lpayopen]').forEach((b) => b.addEventListener('click', () => {
+    const f = list.querySelector(`[data-lpayform="${b.dataset.lpayopen}"]`);
+    if (f) { f.hidden = !f.hidden; if (!f.hidden) f.amount.focus(); }
+  }));
+  list.querySelectorAll('[data-lpayform]').forEach((f) => f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const l = byId(f.dataset.lpayform);
+    if (!l) return;
+    await updateLeadStatus(l, {
+      conversion_status: 'converted',
+      payout_status: 'paid',
+      reward_amount: Number(f.amount.value) || 0,
+      payout_mode: f.mode.value,
+      admin_note: f.note.value,
+      add_cashbook: f.cashbook.checked,
+    });
+  }));
+  list.querySelectorAll('[data-lconv]').forEach((b) => b.addEventListener('click', async () => {
+    const l = byId(b.dataset.lconv);
+    if (!l) return;
+    const amtStr = window.prompt(`Mark ${l.referral_code} (${l.customer_name}) as Converted (Unpaid).\nReward amount (₹) to show as pending:`, String(l.reward_amount || 500));
+    if (amtStr === null) return;
+    await updateLeadStatus(l, { conversion_status: 'converted', payout_status: 'unpaid', reward_amount: Number(amtStr) || 0 });
+  }));
+  list.querySelectorAll('[data-llost]').forEach((b) => b.addEventListener('click', async () => {
+    const l = byId(b.dataset.llost);
+    if (!l) return;
+    const reason = window.prompt(`Mark ${l.referral_code} (${l.customer_name}) as Not Converted?\nOptional note for referrer (leave blank for none):`, l.admin_note || '');
+    if (reason === null) return;
+    await updateLeadStatus(l, { conversion_status: 'not_converted', payout_status: 'unpaid', reward_amount: 0, admin_note: reason });
+  }));
+  list.querySelectorAll('[data-lpend]').forEach((b) => b.addEventListener('click', async () => {
+    const l = byId(b.dataset.lpend);
+    if (!l) return;
+    await updateLeadStatus(l, { conversion_status: 'pending', payout_status: 'unpaid', reward_amount: 0 });
+  }));
+}
+
+async function loadLeads() {
+  const map = new Map();
+  // 1) Try native referral_leads table RPC
+  const rpc = await sb.rpc('referral_lead_admin_list');
+  if (!rpc.error && Array.isArray(rpc.data)) {
+    leadsSource = 'table';
+    rpc.data.forEach((x) => map.set(x.referral_code, { ...x, _source: 'table' }));
+  }
+  // 2) Also load any leads submitted via custom_inquiries fallback
+  const inq = await sb.from('custom_inquiries').select('id,name,phone,furniture_type,requirements,status,created_at').ilike('furniture_type', 'Referral Lead%').order('created_at', { ascending: false }).limit(200);
+  if (!inq.error && Array.isArray(inq.data)) {
+    inq.data.forEach((row) => {
+      const parsed = parseLeadFromInquiry(row);
+      if (parsed && !map.has(parsed.referral_code)) map.set(parsed.referral_code, parsed);
+    });
+  }
+  leads = [...map.values()].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  renderLeads();
+  if (leads.length) syncPublicLeadStatuses(leads);
+}
+
 function renderRefs() {
   const q = rs.querySelector('#rf-q').value.trim().toLowerCase();
   const tot = refs.reduce((a, r) => ({ codes: a.codes + 1, done: a.done + r.qualified, wait: a.wait + r.pending, earned: a.earned + Number(r.earned), due: a.due + Math.max(0, Number(r.balance)), paid: a.paid + Number(r.paid) }), { codes: 0, done: 0, wait: 0, earned: 0, due: 0, paid: 0 });
@@ -120,7 +415,7 @@ function renderRefs() {
         ${isOwner ? `<button type="button" class="secondary-btn" data-rtoggle="${r.id}" data-on="${r.is_active ? 0 : 1}">${r.is_active ? '⏸ ' + T('Turn off', 'बंद करें') : '▶️ ' + T('Turn on', 'चालू करें')}</button>` : ''}
       </div>
       <form class="rf-pay" data-payform="${r.id}" hidden><input name="amount" type="number" min="1" step="1" inputmode="numeric" value="${Math.max(0, Math.round(r.balance))}" required>
-        <select name="mode"><option value="cash">💵 ${T('Cash', 'नकद')}</option><option value="upi">📱 UPI</option><option value="bank">🏦 ${T('Bank', 'बैंक')}</option></select>
+        <select name="mode"><option value="cash">💵 ${T('Cash', 'नकद')}</option><option value="upi">📱 UPI</option></select>
         <input name="note" maxlength="200" placeholder="Note / नोट"><button type="submit" class="primary-btn">✔ ${T('Paid', 'दे दिया')}</button></form>
       <div data-detail="${r.id}" hidden>
         <div class="table-wrap"><table class="tbl"><thead><tr><th>${T('Date', 'तारीख़')}</th><th>${T('Friend', 'दोस्त')}</th><th>${T('Order', 'ऑर्डर')}</th><th>${T('Status', 'स्थिति')}</th><th>${T('Reward', 'इनाम')}</th></tr></thead>
@@ -143,7 +438,7 @@ function renderRefs() {
   }));
 }
 async function loadRefs() {
-  const [{ data, error }, { data: own }] = await Promise.all([sb.rpc('referral_admin_list'), sb.rpc('is_owner')]);
+  const [{ data, error }, { data: own }] = await Promise.all([sb.rpc('referral_admin_list'), sb.rpc('is_owner'), loadLeads()]);
   isOwner = !!own;
   if (error) { rs.querySelector('#rf-list').innerHTML = `<p class="message">⚠️ ${esc(error.message)}</p>`; return; }
   refs = data || []; renderRefs();
@@ -154,8 +449,13 @@ if (cs) couponShell();
 if (rs) refShell();
 let last = '';
 function onPage() {
+  const dash = document.getElementById('dashboard');
+  if (dash?.hidden) return;
   const p = document.body.dataset.page; if (p === last) return; last = p;
   if (p === 'coupons') loadCoupons(); else if (p === 'referrals') loadRefs();
 }
 new MutationObserver(onPage).observe(document.body, { attributes: true, attributeFilter: ['data-page'] });
+const dashEl = document.getElementById('dashboard');
+if (dashEl) new MutationObserver(onPage).observe(dashEl, { attributes: true, attributeFilter: ['hidden'] });
 onPage();
+

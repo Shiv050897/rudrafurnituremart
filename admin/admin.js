@@ -101,7 +101,8 @@ async function loadInquiries(){
   const row=document.createElement('article');row.className='inquiry-row';
   const info=document.createElement('div');const title=document.createElement('h3');title.textContent=item.name+' · '+item.furniture_type;
   const phone=document.createElement('p');phone.textContent=item.phone;
-  const detail=document.createElement('p');detail.textContent=[item.dimensions,item.material,item.budget,item.requirements].filter(Boolean).join(' · ')||'No additional details';
+  const cleanReq=String(item.requirements||'').replace(/\n?\[REF_DATA\][\s\S]*$/,'').trim();
+  const detail=document.createElement('p');detail.textContent=[item.dimensions,item.material,item.budget,cleanReq].filter(Boolean).join(' · ')||'No additional details';
   const date=document.createElement('small');date.textContent=new Date(item.created_at).toLocaleString('en-IN');
   info.append(title,phone,detail,date);
   const controls=document.createElement('div');controls.className='inquiry-controls';
@@ -183,23 +184,77 @@ function renderProducts(){
   const modeToggle=document.createElement('button');modeToggle.type='button';modeToggle.textContent=p.sales_mode==='cart'?'Set Enquiry Only':'Enable Add to Cart';modeToggle.title='Choose whether visitors can add this product to cart or must enquire';
   modeToggle.addEventListener('click',async()=>{modeToggle.disabled=true;try{const next=p.sales_mode==='cart'?'enquiry':'cart';const {error}=await supabase.from('products').update({sales_mode:next}).eq('id',p.id);if(error)throw error;await loadDashboard();}catch(error){alert('Could not update product purchase option: '+(error.message||error));modeToggle.disabled=false;}});
 
+  const editPhotos=document.createElement('button');editPhotos.type='button';editPhotos.textContent='🖼️ Photos';editPhotos.title='View, replace, reorder or delete photos for this product';
+  editPhotos.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('rfm-open-product-photos',{detail:{id:p.id,name:p.name}})));
   const addPhotos=document.createElement('button');addPhotos.type='button';addPhotos.textContent='Add photos';addPhotos.title='Add more photos without replacing existing photos';
   const photoPicker=document.createElement('input');photoPicker.type='file';photoPicker.accept='image/jpeg,image/png,image/webp';photoPicker.multiple=true;photoPicker.hidden=true;
   addPhotos.addEventListener('click',()=>photoPicker.click());
   photoPicker.addEventListener('change',async()=>{const files=Array.from(photoPicker.files||[]);if(!files.length)return;addPhotos.disabled=true;addPhotos.textContent='Uploading…';try{if(files.length>10)throw new Error('Please select no more than 10 photos at a time.');let nextOrder=Math.max(-1,...(p.product_images||[]).map(image=>Number(image.sort_order)||0))+1;for(let index=0;index<files.length;index++){const photo=files[index];if(photo.size>5*1024*1024)throw new Error(photo.name+' is larger than 5 MB.');if(!['image/jpeg','image/png','image/webp'].includes(photo.type))throw new Error('Use JPG, PNG or WebP photos only.');const safeName=slugify(photo.name.replace(/\.[^.]+$/,''))||'product-photo';const ext=photo.type.split('/')[1].replace('jpeg','jpg');const path=p.id+'/'+Date.now()+'-'+index+'-'+safeName+'.'+ext;const {error:uploadError}=await supabase.storage.from('product-images').upload(path,photo,{contentType:photo.type,upsert:false});if(uploadError)throw uploadError;const {data:publicUrl}=supabase.storage.from('product-images').getPublicUrl(path);const {error:imageError}=await supabase.from('product_images').insert({product_id:p.id,url:publicUrl.publicUrl,alt:p.name,sort_order:nextOrder+index});if(imageError)throw imageError;}alert(files.length+' photo(s) added to '+p.name+'.');await loadDashboard();}catch(error){alert('Could not add photos: '+(error.message||error));}finally{addPhotos.disabled=false;addPhotos.textContent='Add photos';photoPicker.value='';}});
   const share=document.createElement('button');share.type='button';share.textContent='Share';share.title='Share this product link';share.addEventListener('click',async()=>{const url='https://rudrafurnituremart.com/?product='+encodeURIComponent(p.slug||p.id);const payload={title:p.name,text:'View '+p.name+' at Rudra Furniture Mart',url};try{if(navigator.share){await navigator.share(payload);}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);alert('Product link copied. You can now share it with anyone.');}else{window.prompt('Copy this product link:',url);}}catch(error){if(error.name!=='AbortError')window.prompt('Copy this product link:',url);}});
   const del=document.createElement('button');del.type='button';del.textContent='Delete';del.addEventListener('click',()=>deleteProduct(p));
-  actions.append(edit,modeToggle,addPhotos,photoPicker,share,del);row.append(actions);root.append(row);
+  actions.append(edit,editPhotos,modeToggle,addPhotos,photoPicker,share,del);row.append(actions);root.append(row);
  });
 }
+function renderEditorPhotos(p){
+ const box=$('#editor-existing-photos');if(!box)return;
+ const imgs=[...(p?.product_images||[])].sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
+ if(!p||!imgs.length){box.hidden=true;box.replaceChildren();return;}
+ box.hidden=false;
+ box.replaceChildren();
+ const head=document.createElement('div');head.className='ed-photos-head';head.textContent='Current photos ('+imgs.length+') — set main, replace or delete';
+ const grid=document.createElement('div');grid.className='pic-thumb-grid';
+ imgs.forEach((img,idx)=>{
+  const card=document.createElement('div');card.className='pic-thumb-card';
+  const frame=document.createElement('div');frame.className='pic-thumb-frame';
+  const im=document.createElement('img');im.src=img.url;im.alt=p.name+' photo '+(idx+1);frame.append(im);
+  if(idx===0){const tag=document.createElement('span');tag.className='pic-main-tag';tag.textContent='Main';frame.append(tag);}
+  const acts=document.createElement('div');acts.className='pic-thumb-acts';
+  if(idx>0){
+   const mk=document.createElement('button');mk.type='button';mk.textContent='★ Main';
+   mk.addEventListener('click',async()=>{
+    const ordered=[img,...imgs.filter(x=>x.id!==img.id)];
+    for(let i=0;i<ordered.length;i++){const {error}=await supabase.from('product_images').update({sort_order:i}).eq('id',ordered[i].id);if(error){alert(error.message);return;}}
+    await loadDashboard();const updated=products.find(x=>x.id===p.id);if(updated)renderEditorPhotos(updated);
+   });
+   acts.append(mk);
+  }
+  const repLbl=document.createElement('label');repLbl.className='pic-thumb-rep';repLbl.textContent='📷 Replace';
+  const repInp=document.createElement('input');repInp.type='file';repInp.accept='image/jpeg,image/png,image/webp';repInp.hidden=true;
+  repInp.addEventListener('change',async()=>{
+   const file=repInp.files?.[0];if(!file)return;
+   if(file.size>5*1024*1024){alert('Photo must be under 5 MB.');repInp.value='';return;}
+   const safeName=slugify(file.name.replace(/\.[^.]+$/,''))||'product-photo';
+   const ext=file.type.split('/')[1].replace('jpeg','jpg');
+   const path=p.id+'/'+Date.now()+'-'+safeName+'.'+ext;
+   const {error:upErr}=await supabase.storage.from('product-images').upload(path,file,{contentType:file.type,upsert:false});
+   if(upErr){alert('Upload failed: '+upErr.message);repInp.value='';return;}
+   const {data:pub}=supabase.storage.from('product-images').getPublicUrl(path);
+   const {error:updErr}=await supabase.from('product_images').update({url:pub.publicUrl,alt:p.name}).eq('id',img.id);
+   if(updErr){alert('Could not update photo: '+updErr.message);return;}
+   await loadDashboard();const updated=products.find(x=>x.id===p.id);if(updated)renderEditorPhotos(updated);
+  });
+  repLbl.append(repInp);acts.append(repLbl);
+  const delB=document.createElement('button');delB.type='button';delB.className='del-btn';delB.textContent='🗑';delB.title='Delete photo';
+  delB.addEventListener('click',async()=>{
+   if(!confirm('Delete this photo from '+p.name+'?'))return;
+   const {error}=await supabase.from('product_images').delete().eq('id',img.id);
+   if(error){alert(error.message);return;}
+   await loadDashboard();const updated=products.find(x=>x.id===p.id);if(updated)renderEditorPhotos(updated);else renderEditorPhotos(null);
+  });
+  acts.append(delB);card.append(frame,acts);grid.append(card);
+ });
+ box.append(head,grid);
+}
+window.addEventListener('rfm-products-changed',()=>{if(!$('#dashboard').hidden)loadDashboard();});
 function resetForm(){
- $('#product-form').reset();$('#product-form [name="id"]').value='';$('#editor-title').textContent='➕ नया सामान जोड़ें / Add a product';$('#save-product').textContent='✔ सामान सेव करें / Save product';message('#form-message','');
+ $('#product-form').reset();$('#product-form [name="id"]').value='';$('#editor-title').textContent='➕ नया सामान जोड़ें / Add a product';$('#save-product').textContent='✔ सामान सेव करें / Save product';message('#form-message','');renderEditorPhotos(null);
 }
 function editProduct(p){
  const form=$('#product-form');
  for(const key of ['id','name','category_id','sales_mode','short_description','description','material','dimensions','colors','size_options','customization','delivery_estimate','price_type','price','price_tier','space_type'])form.elements[key].value=p[key]??'';
  for(const key of ['is_featured','is_bestseller','is_active'])form.elements[key].checked=!!p[key];
  form.elements.photo.value='';if(form.elements.size_options)form.elements.size_options.value=(p.size_options||[]).join('\n');$('#editor-title').textContent='✏️ सामान बदलें / Edit product';$('#save-product').textContent='Update product';message('#form-message','Editing '+p.name,true);
+ renderEditorPhotos(p);
  form.scrollIntoView({behavior:'smooth',block:'start'});
 }
 $('#product-form').addEventListener('submit',async event=>{
@@ -222,7 +277,8 @@ $('#product-form').addEventListener('submit',async event=>{
    const {error:uploadError}=await supabase.storage.from('product-images').upload(path,photo,{contentType:photo.type,upsert:false});
    if(uploadError)throw uploadError;
    const {data:publicUrl}=supabase.storage.from('product-images').getPublicUrl(path);
-   const {error:imageError}=await supabase.from('product_images').insert({product_id:productId,url:publicUrl.publicUrl,alt:name,sort_order:index});
+   const existingMax=id?Math.max(-1,...((products.find(x=>x.id===id)?.product_images)||[]).map(img=>Number(img.sort_order)||0)):-1;
+   const {error:imageError}=await supabase.from('product_images').insert({product_id:productId,url:publicUrl.publicUrl,alt:name,sort_order:existingMax+1+index});
    if(imageError)throw imageError;
   }
   message('#form-message',id?'Product updated successfully.':'Product added successfully.',true);resetForm();await loadDashboard();

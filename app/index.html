@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=37">
+<link rel="stylesheet" href="app.css?v=40">
 </head>
 <body>
 <header class="bar">
@@ -518,7 +518,6 @@
       <div class="toggle" id="recv-mode" role="group" aria-label="कैसे मिला">
         <button type="button" data-mode="upi" class="is-on">📱 UPI<small>UPI / QR</small></button>
         <button type="button" data-mode="cash">💵 नकद<small>Cash</small></button>
-        <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
       </div>
       <label id="recv-utr-row">🔢 UTR / UPI नंबर <small>UTR number (12 digits)</small><input id="recv-utr" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="जैसे 612345678901"></label>
       <p class="hint" id="recv-who"></p>
@@ -669,7 +668,7 @@
       <label>📅 तारीख़ <small>Date</small><input name="date" type="date"></label>
       <label>📝 नोट <small>Note — bill no., who brought it</small><input name="note" maxlength="200" autocomplete="off"></label>
       <label class="check only-mgr" id="inv-cash-row"><input type="checkbox" name="cash"> <span>💰 हिसाब में “पैसा गया” भी लिखें <small>Also add to cash book (money out)</small></span></label>
-      <div class="toggle only-mgr" id="inv-mode" role="group" hidden><button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button><button type="button" data-mode="upi">📱 UPI</button><button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button></div>
+      <div class="toggle only-mgr" id="inv-mode" role="group" hidden><button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button><button type="button" data-mode="upi">📱 UPI</button></div>
       <p class="ob-q" id="inv-move-total"></p>
       <div class="row-btns two"><button type="submit" class="btn btn-main">✔ सेव करें<small>Save</small></button><button type="button" class="btn btn-soft" data-close>✖ बंद<small>Close</small></button></div>
       <p class="msg" id="inv-move-msg" role="status"></p>
@@ -807,14 +806,18 @@
         <button type="button" data-step="1" aria-label="अगला दिन">▶</button>
         <button type="button" id="att-today">आज<small>Today</small></button>
       </div>
-      <p class="att-dayline" id="att-day"></p>
-      <div id="att-summary" class="chips"></div>
-      <p class="hint">👆 कारीगर के नाम पर दबाएँ — हाज़िरी, <b>⏱ आया / गया</b> और <b>💰 आज दिए पैसे</b> भरें। <span class="en">Tap a worker's name to mark attendance, ⏱ In / Out, and 💰 money paid today.</span></p>
+      <div class="att-dash" id="att-dash">
+        <div class="att-dash-top">
+          <p class="att-dayline" id="att-day"></p>
+          <span class="att-done-flag" id="att-done-flag"></span>
+        </div>
+        <div id="att-summary" class="att-stats"></div>
+      </div>
       <div id="att-list" class="list"></div>
     </div>
     <div id="att-month-view" hidden>
       <label class="date">📅 महीना <small>Month</small> <input type="month" id="att-month"></label>
-      <p class="hint" id="att-rule"></p>
+      <p class="hint" id="att-rule" hidden></p>
       <div id="att-month-list" class="list"></div>
     </div>
   </section>
@@ -855,7 +858,6 @@
         <div class="cq-mode" id="cash-mode" role="group" aria-label="कैसे">
           <button type="button" data-mode="cash" class="is-on">💵<small>नकद</small></button>
           <button type="button" data-mode="upi">📱<small>UPI</small></button>
-          <button type="button" data-mode="bank">🏦<small>बैंक</small></button>
         </div>
       </div>
       <div class="cq-lbl-row"><p class="cq-lbl" id="cb-cat-q">किस काम का? <small>What for</small></p><span class="cq-picked" id="cb-cat-picked" hidden></span></div>
@@ -971,7 +973,6 @@
           <div class="toggle" id="bulk-mode" role="group" aria-label="भुगतान माध्यम">
             <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
             <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
-            <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
           </div>
         </div>
       </div>
@@ -1042,7 +1043,7 @@
     </div>
     <div class="row">
       <label>💰 रक़म ₹ <small>Amount</small><input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1" required></label>
-      <label class="pay-only">कैसे <small>How</small><select name="mode"><option value="cash">💵 नकद / Cash</option><option value="upi">📱 UPI</option><option value="bank">🏦 बैंक / Bank</option></select></label>
+      <label class="pay-only">कैसे <small>How</small><select name="mode"><option value="cash">💵 नकद / Cash</option><option value="upi">📱 UPI</option></select></label>
     </div>
     <div class="row">
       <label class="pay-only">📅 तारीख़ <small>Date</small><input name="paid_on" type="date" required></label>
@@ -1067,9 +1068,8 @@
     <div class="toggle" id="rec-mode" role="group" aria-label="कैसे मिला">
       <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
       <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
-      <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
     </div>
-    <label>🔢 UPI / बैंक नंबर या नोट (ज़रूरी नहीं) <small>Reference / note, optional</small><input name="ref" maxlength="100" placeholder="जैसे: UTR नंबर / पहली किस्त"></label>
+    <label>🔢 UPI नंबर या नोट (ज़रूरी नहीं) <small>Reference / note, optional</small><input name="ref" maxlength="100" placeholder="जैसे: UTR नंबर / पहली किस्त"></label>
     <p class="hint">✔ दबाते ही पैसा वेरिफ़ाई होगा, हिसाब में जुड़ेगा, और पूरा पैसा मिलने पर बिल बनकर ग्राहक और टीम को ईमेल होगा। <span class="en">Saving verifies the payment, adds it to the cash book and, when fully paid, makes the bill and emails it.</span></p>
     <div class="row-btns"><button class="btn btn-main btn-big" type="submit">✔ किस्त सेव करें — वेरिफ़ाई <small>Save installment &amp; verify</small></button><button class="btn btn-soft" type="button" id="rec-cancel">✖ बंद <small>Close</small></button></div>
     <p class="msg" id="rec-msg" role="status"></p>
@@ -1077,6 +1077,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=49"></script>
+<script type="module" src="app.js?v=52"></script>
 </body>
 </html>
