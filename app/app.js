@@ -724,42 +724,315 @@ async function loadCash() {
   }));
 }
 
-// ---------- wages ----------
-async function loadWages() {
-  const m = $('#wage-month').value;
-  const [{ data, error }, pays] = await Promise.all([
-    supabase.rpc('shop_wage_summary', { p_month: monthStart(m) }),
-    supabase.from('shop_worker_payments').select('id,worker_id,paid_on,amount,kind,mode,note').gte('paid_on', monthStart(m)).lte('paid_on', monthEnd(m)).order('paid_on', { ascending: false }),
-  ]);
-  if (error) { toast(friendly(error)); return; }
-  const list = data || [];
-  const box = $('#wage-list');
-  if (!list.length) box.innerHTML = '<div class="empty">इस महीने का कोई हिसाब नहीं। पहले हाज़िरी लगाएँ।<br><small>Mark attendance first.</small></div>';
-  else box.innerHTML = list.map((w) => {
-    const due = Number(w.due); const cls = due > 0 ? 'pos' : due === 0 ? 'zero' : 'neg';
-    const dueText = due > 0 ? `देना बाक़ी ${rupee(due)}<small>To pay</small>` : due === 0 ? 'हिसाब पूरा ✓<small>Settled</small>' : `ज़्यादा दिया ${rupee(-due)}<small>Overpaid</small>`;
-    return `<div class="item wage-item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)}</div></div></div>
-      <div class="wage-head"><div class="due ${cls}">${dueText}</div><div class="wage-base">रोज़ की मज़दूरी<small>Daily wage</small><b>${rupee(w.daily_wage)}</b></div></div>
-      <div class="wage-grid"><div>✅ पूरे दिन<small>Full days</small><b>${w.full_days}</b></div><div>🌗 आधे दिन<small>Half days</small><b>${w.half_days}</b></div><div>🏖️ छुट्टी · ⏱ OT<small>Leave · overtime</small><b>${w.leave_days} · ${Number(w.ot_hours)}घं</b></div><div>💰 कमाई<small>Earned</small><b>${rupee(w.earned)}</b></div><div>⏩ एडवांस<small>Advance</small><b>${rupee(w.advance)}</b></div><div>💵 मज़दूरी दी<small>Paid</small><b>${rupee(w.wage_paid)}</b></div></div>
-      <div class="row-btns" style="margin-top:10px"><button type="button" class="btn btn-main btn-small" data-pay="${w.id}" data-name="${esc(w.name)}" data-due="${Math.max(0, due)}">💵 पैसे दें <small>Pay</small></button>${Number(w.wage_paid) + Number(w.advance) + Number(w.bonus || 0) > 0 ? `<button type="button" class="btn btn-soft btn-small btn-reduce" data-reduce="${w.id}" data-name="${esc(w.name)}">➖ घटाएँ <small>Reduce</small></button>` : ''}</div></div>`;
-  }).join('');
-  box.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => openPay(b.dataset.pay, b.dataset.name, b.dataset.due)));
-  box.querySelectorAll('[data-reduce]').forEach((b) => b.addEventListener('click', () => openReduce(b.dataset.reduce, b.dataset.name)));
-  const payBox = $('#pay-list');
-  const prow = pays.data || []; wagePays = prow;
-  if (!prow.length) { payBox.innerHTML = '<div class="empty">इस महीने अभी कोई भुगतान नहीं।<br><small>No payments this month.</small></div>'; return; }
-  const name = (id) => workers.find((w) => w.id === id)?.name || '';
-  payBox.innerHTML = prow.map((p, i) => `<div class="item" data-pworker="${p.worker_id}"><div class="item-top"><div><div class="item-name">${esc(name(p.worker_id))} · ${KIND[p.kind]}</div><div class="item-sub">${hiDate(p.paid_on)} · ${MODE[p.mode]}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div style="text-align:right"><div class="amt-out">${rupee(p.amount)}</div><button type="button" class="del edit" data-editpay="${i}">✏️ ठीक करें</button> <button type="button" class="del" data-delpay="${p.id}">🗑 हटाएँ</button></div></div></div>`).join('');
-  payBox.querySelectorAll('[data-editpay]').forEach((b) => b.addEventListener('click', () => { const p = prow[b.dataset.editpay]; openPayEdit(p, name(p.worker_id)); }));
-  payBox.querySelectorAll('[data-delpay]').forEach((b) => b.addEventListener('click', async () => {
-    if (isOwner()) return ownerDelete('shop_worker_payments', b.dataset.delpay, 'मज़दूरी भुगतान / Wage payment', loadWages);
-    if (!confirm('यह भुगतान हटा दें? “रोज़ का हिसाब” से भी हट जाएगा।')) return;
-    const { error: e } = await supabase.from('shop_worker_payments').delete().eq('id', b.dataset.delpay);
-    if (e) { toast(friendly(e)); return; }
-    toast('हटा दिया'); loadWages();
-  }));
+// ---------- wages (totals, date-wise filter, bulk entry by date) ----------
+let wageMode = 'month';
+let lastWageRows = [];
+let bulkKind = 'wage';
+let bulkMode = 'cash';
+let bulkDayEarned = {};
+let bulkDayPaid = {};
+const ATT_LABEL = { present: '✅ हाज़िर', half: '🌗 आधा दिन', absent: '❌ नहीं आए', paid_leave: '🏖️ छुट्टी' };
+const shiftISO = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const wageForAtt = (a, dailyWage) => {
+  const dw = Number(dailyWage) || 0;
+  const base = (a.status === 'present' || a.status === 'paid_leave') ? dw : a.status === 'half' ? dw / 2 : 0;
+  const ot = (a.status === 'present' || a.status === 'half') ? (Number(a.overtime_hours) || 0) * (dw / 8) : 0;
+  return base + ot;
+};
+function wageRange() {
+  if (wageMode === 'day') {
+    const d = $('#wage-day')?.value || todayISO();
+    return { from: d, to: d, label: `📆 ${hiDate(d)} · ${dayName(d)}` };
+  }
+  if (wageMode === 'range') {
+    let from = $('#wage-from')?.value || monthStart(monthISO());
+    let to = $('#wage-to')?.value || todayISO();
+    if (from > to) { [from, to] = [to, from]; if ($('#wage-from')) $('#wage-from').value = from; if ($('#wage-to')) $('#wage-to').value = to; }
+    const days = Math.round((new Date(to + 'T00:00') - new Date(from + 'T00:00')) / 86400000) + 1;
+    return { from, to, label: `🗓️ ${hiDate(from)} – ${hiDate(to)} · ${days} दिन / days` };
+  }
+  const m = $('#wage-month')?.value || monthISO();
+  return { from: monthStart(m), to: monthEnd(m), label: `📅 ${hiDate(monthStart(m))} – ${hiDate(monthEnd(m))}` };
 }
-// ➖ Reduce: take an amount off what was paid this month (newest payment first; a payment that reaches 0 is removed)
+function syncWageFilterUI() {
+  document.querySelectorAll('#wage-mode-seg [data-wm]').forEach((b) => b.classList.toggle('is-on', b.dataset.wm === wageMode));
+  if ($('#wf-month-row')) $('#wf-month-row').hidden = wageMode !== 'month';
+  if ($('#wf-day-row')) $('#wf-day-row').hidden = wageMode !== 'day';
+  if ($('#wf-range-row')) $('#wf-range-row').hidden = wageMode !== 'range';
+  const sel = $('#wage-worker-filter');
+  if (sel) {
+    const cur = sel.value;
+    const sig = workers.map((w) => `${w.id}:${w.name}:${w.is_active ? 1 : 0}`).join('|');
+    if (sel.dataset.sig !== sig) {
+      sel.innerHTML = '<option value="">सभी कारीगर · All workers</option>' + workers.map((w) => `<option value="${w.id}">${esc(w.name)} · ${esc(w.work_type || '')}${w.is_active ? '' : ' (बंद)'}</option>`).join('');
+      sel.dataset.sig = sig;
+    }
+    sel.value = cur;
+  }
+}
+async function loadWages() {
+  syncWageFilterUI();
+  const { from, to, label } = wageRange();
+  const filterWorker = $('#wage-worker-filter')?.value || '';
+  if ($('#wage-period-label')) $('#wage-period-label').textContent = label + (filterWorker ? ` · ${workers.find((w) => w.id === filterWorker)?.name || ''}` : '');
+  const box = $('#wage-list');
+  const payBox = $('#pay-list');
+  box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
+
+  const [attRes, payRes] = await Promise.all([
+    supabase.from('shop_attendance').select('worker_id,work_date,status,overtime_hours').gte('work_date', from).lte('work_date', to).order('work_date', { ascending: false }).limit(5000),
+    supabase.from('shop_worker_payments').select('id,worker_id,paid_on,amount,kind,mode,note').gte('paid_on', from).lte('paid_on', to).order('paid_on', { ascending: false }).limit(5000),
+  ]);
+  const err = attRes.error || payRes.error;
+  if (err) { toast(friendly(err)); box.innerHTML = `<div class="empty">${esc(friendly(err))}</div>`; return; }
+
+  const allAtt = attRes.data || [];
+  const allPay = payRes.data || [];
+  wagePays = allPay;
+
+  const workerMap = new Map();
+  workers.forEach((w) => {
+    workerMap.set(w.id, {
+      id: w.id, name: w.name, work_type: w.work_type || '', daily_wage: Number(w.daily_wage) || 0, is_active: !!w.is_active,
+      full_days: 0, half_days: 0, leave_days: 0, absent_days: 0, ot_hours: 0,
+      earned: 0, advance: 0, wage_paid: 0, bonus: 0, days: [], payments: [],
+    });
+  });
+
+  const byDate = {};
+  const ensureDay = (d) => { if (!byDate[d]) byDate[d] = { date: d, present: 0, half: 0, earned: 0, paid: 0 }; return byDate[d]; };
+
+  allAtt.forEach((a) => {
+    const w = workerMap.get(a.worker_id);
+    if (!w) return;
+    const e = wageForAtt(a, w.daily_wage);
+    if (a.status === 'present') w.full_days++;
+    else if (a.status === 'half') w.half_days++;
+    else if (a.status === 'paid_leave') w.leave_days++;
+    else if (a.status === 'absent') w.absent_days++;
+    if (a.status === 'present' || a.status === 'half') w.ot_hours += Number(a.overtime_hours) || 0;
+    w.earned += e;
+    w.days.push({ date: a.work_date, status: a.status, ot: Number(a.overtime_hours) || 0, earned: e });
+    if (!filterWorker || a.worker_id === filterWorker) {
+      const d = ensureDay(a.work_date);
+      if (a.status === 'present' || a.status === 'paid_leave') d.present++;
+      else if (a.status === 'half') d.half++;
+      d.earned += e;
+    }
+  });
+
+  allPay.forEach((p) => {
+    const w = workerMap.get(p.worker_id);
+    const amt = Number(p.amount) || 0;
+    if (w) {
+      if (p.kind === 'advance') w.advance += amt;
+      else if (p.kind === 'bonus') w.bonus += amt;
+      else w.wage_paid += amt;
+      w.payments.push(p);
+    }
+    if (!filterWorker || p.worker_id === filterWorker) {
+      const d = ensureDay(p.paid_on);
+      d.paid += amt;
+    }
+  });
+
+  const allList = [...workerMap.values()]
+    .filter((w) => w.is_active || w.days.length || w.payments.length)
+    .map((w) => {
+      const earned = Math.round(w.earned);
+      const wagePaid = Math.round(w.wage_paid);
+      const advance = Math.round(w.advance);
+      const bonus = Math.round(w.bonus);
+      const totalPaid = wagePaid + advance;
+      const due = earned - totalPaid;
+      return { ...w, earned, wage_paid: wagePaid, advance, bonus, total_paid: totalPaid, due };
+    });
+
+  lastWageRows = allList;
+  const list = filterWorker ? allList.filter((w) => w.id === filterWorker) : allList;
+  const payRows = filterWorker ? allPay.filter((p) => p.worker_id === filterWorker) : allPay;
+
+  // Total Wage Summary KPIs: Total Earned, Total Wage Paid, Total Remaining to Pay
+  const totEarned = list.reduce((s, w) => s + w.earned, 0);
+  const totWageOnly = list.reduce((s, w) => s + w.wage_paid, 0);
+  const totAdvance = list.reduce((s, w) => s + w.advance, 0);
+  const totBonus = list.reduce((s, w) => s + w.bonus, 0);
+  const totPaid = totWageOnly + totAdvance;
+  const totRemaining = list.reduce((s, w) => s + Math.max(0, w.due), 0);
+  const totOverpaid = list.reduce((s, w) => s + Math.max(0, -w.due), 0);
+  const remCount = list.filter((w) => w.due > 0).length;
+
+  $('#wage-totals').innerHTML = `
+    <div class="tot neutral">
+      <span>💰 कुल कमाई · Total earned</span>
+      <b>${rupee(totEarned)}</b>
+      <small>${list.length} कारीगर · ${list.reduce((s, w) => s + w.full_days + w.leave_days + w.half_days * 0.5, 0)} दिन</small>
+    </div>
+    <div class="tot in">
+      <span>✅ कुल भुगतान · Total wage paid</span>
+      <b>${rupee(totPaid)}</b>
+      <small>मज़दूरी ${rupee(totWageOnly)} · एडवांस ${rupee(totAdvance)}${totBonus ? ` · बोनस ${rupee(totBonus)}` : ''}</small>
+    </div>
+    <div class="tot ${totRemaining > 0 ? 'out' : 'in'}">
+      <span>📌 देना बाक़ी · Remaining to pay</span>
+      <b>${rupee(totRemaining)}</b>
+      <small>${remCount ? `${remCount} कारीगरों का बाक़ी` : 'सबका हिसाब पूरा ✓'}${totOverpaid ? ` · ज़्यादा दिया ${rupee(totOverpaid)}` : ''}</small>
+    </div>`;
+
+  // Worker-wise folded list
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">चुनी हुई तारीख़ में कोई कारीगर या हिसाब नहीं मिला।<br><small>No workers or records in this date filter.</small></div>';
+  } else {
+    box.innerHTML = list.map((w) => {
+      const due = w.due;
+      const cls = due > 0 ? 'pos' : due === 0 ? 'zero' : 'neg';
+      const dueText = due > 0 ? `देना बाक़ी ${rupee(due)}<small>Remaining to pay</small>` : due === 0 ? 'हिसाब पूरा ✓<small>Settled</small>' : `ज़्यादा दिया ${rupee(-due)}<small>Overpaid</small>`;
+      const peekMain = due > 0 ? `बाक़ी ${rupee(due)}` : due === 0 ? 'हिसाब पूरा ✓' : `ज़्यादा ${rupee(-due)}`;
+      const payByDay = {};
+      w.payments.forEach((p) => { payByDay[p.paid_on] = (payByDay[p.paid_on] || 0) + Number(p.amount || 0); });
+      const attByDay = Object.fromEntries(w.days.map((d) => [d.date, d]));
+      const allDates = [...new Set([...w.days.map((d) => d.date), ...w.payments.map((p) => p.paid_on)])].sort().reverse();
+      const detailsHtml = allDates.length ? `<details class="wage-details"><summary>📅 तारीख़वार विवरण (${allDates.length} दिन) <small>Date-wise details</small></summary>
+        <table class="wage-day-table"><thead><tr><th>तारीख़</th><th>हाज़िरी</th><th class="r">कमाई</th><th class="r">दिया</th></tr></thead><tbody>
+        ${allDates.map((d) => {
+          const a = attByDay[d]; const pd = payByDay[d] || 0;
+          return `<tr><td>${hiDate(d)}</td><td>${a ? `${ATT_LABEL[a.status] || a.status}${a.ot ? ` +${a.ot}घं` : ''}` : '—'}</td><td class="r">${a ? rupee(a.earned) : '—'}</td><td class="r">${pd ? `<b class="bulk-row__paid">${rupee(pd)}</b>` : '—'}</td></tr>`;
+        }).join('')}
+        </tbody></table></details>` : '';
+
+      return `<div class="item wage-item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · दिया ${rupee(w.total_paid)}</div></div><div class="wage-peek ${cls}"><b>${peekMain}</b><small>कमाई ${rupee(w.earned)}</small></div></div>
+        <div class="wage-head"><div class="due ${cls}">${dueText}</div><div class="wage-base">रोज़ की मज़दूरी<small>Daily wage</small><b>${rupee(w.daily_wage)}</b></div></div>
+        <div class="wage-grid"><div>✅ पूरे दिन<small>Full days</small><b>${w.full_days}</b></div><div>🌗 आधे दिन<small>Half days</small><b>${w.half_days}</b></div><div>🏖️ छुट्टी · ⏱ OT<small>Leave · overtime</small><b>${w.leave_days} · ${Number(w.ot_hours)}घं</b></div><div>💰 कमाई<small>Earned</small><b>${rupee(w.earned)}</b></div><div>⏩ एडवांस<small>Advance</small><b>${rupee(w.advance)}</b></div><div>💵 कुल दिया<small>Paid</small><b>${rupee(w.total_paid)}</b></div></div>
+        ${w.bonus ? `<div class="item-sub" style="margin-top:6px">🎁 बोनस / Bonus: <b>${rupee(w.bonus)}</b></div>` : ''}
+        <div class="row-btns" style="margin-top:10px"><button type="button" class="btn btn-main btn-small" data-pay="${w.id}" data-name="${esc(w.name)}" data-due="${Math.max(0, due)}">💵 पैसे दें <small>Pay</small></button>${w.total_paid + w.bonus > 0 ? `<button type="button" class="btn btn-soft btn-small btn-reduce" data-reduce="${w.id}" data-name="${esc(w.name)}">➖ घटाएँ <small>Reduce</small></button>` : ''}</div>
+        ${detailsHtml}</div>`;
+    }).join('');
+    box.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => openPay(b.dataset.pay, b.dataset.name, b.dataset.due)));
+    box.querySelectorAll('[data-reduce]').forEach((b) => b.addEventListener('click', () => openReduce(b.dataset.reduce, b.dataset.name)));
+  }
+
+  // Date-wise breakdown table (multi-day periods)
+  const dateSec = $('#wage-date-section');
+  const dateEntries = Object.values(byDate).sort((a, b) => b.date.localeCompare(a.date));
+  if (from !== to && dateEntries.length) {
+    dateSec.hidden = false;
+    $('#wage-date-box').innerHTML = `<div class="card" style="padding:10px"><table class="wage-day-table wage-date-table">
+      <thead><tr><th>तारीख़ / Date</th><th class="r">हाज़िर</th><th class="r">कमाई / Earned</th><th class="r">भुगतान / Paid</th></tr></thead>
+      <tbody>${dateEntries.map((d) => `<tr data-pick-day="${d.date}"><td><b>${hiDate(d.date)}</b> <small>${DAY_HI[new Date(d.date + 'T00:00').getDay()]}</small></td><td class="r">${d.present}${d.half ? ` + ${d.half}½` : ''}</td><td class="r">${rupee(d.earned)}</td><td class="r"><b class="bulk-row__paid">${rupee(d.paid)}</b></td></tr>`).join('')}</tbody>
+    </table></div>`;
+    $('#wage-date-box').querySelectorAll('[data-pick-day]').forEach((tr) => tr.addEventListener('click', () => {
+      wageMode = 'day';
+      $('#wage-day').value = tr.dataset.pickDay;
+      loadWages();
+    }));
+  } else {
+    dateSec.hidden = true;
+  }
+
+  // Date-grouped payments list (with Edit & Delete preserved)
+  if ($('#pay-list-heading')) {
+    const paySum = payRows.reduce((s, p) => s + Number(p.amount || 0), 0);
+    $('#pay-list-heading').innerHTML = `💵 दिए गए पैसे (${payRows.length} · ${rupee(paySum)}) <small class="en">Payments in selected period (grouped by date)</small>`;
+  }
+  if (!payRows.length) {
+    payBox.innerHTML = '<div class="empty">चुनी हुई तारीख़ में कोई भुगतान दर्ज नहीं।<br><small>No payments recorded in this period.</small></div>';
+  } else {
+    const name = (id) => workers.find((w) => w.id === id)?.name || '';
+    const grouped = [];
+    const gmap = new Map();
+    payRows.forEach((p, idx) => {
+      if (!gmap.has(p.paid_on)) { const g = { date: p.paid_on, total: 0, items: [] }; gmap.set(p.paid_on, g); grouped.push(g); }
+      const g = gmap.get(p.paid_on);
+      g.total += Number(p.amount || 0);
+      g.items.push({ p, idx });
+    });
+    payBox.innerHTML = grouped.map((g) => `<div class="pay-day-group">
+      <div class="pay-day-head"><span>📅 ${hiDate(g.date)} <small>· ${DAY_HI[new Date(g.date + 'T00:00').getDay()]}</small></span><span>${rupee(g.total)}</span></div>
+      ${g.items.map(({ p, idx }) => `<div class="item" data-nofold data-pworker="${p.worker_id}"><div class="item-top"><div><div class="item-name">${esc(name(p.worker_id))} · ${KIND[p.kind] || p.kind}</div><div class="item-sub">${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || p.mode}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div style="text-align:right"><div class="amt-out">${rupee(p.amount)}</div><button type="button" class="del edit" data-editpay="${idx}">✏️ ठीक करें</button> <button type="button" class="del" data-delpay="${p.id}">🗑 हटाएँ</button></div></div></div>`).join('')}
+    </div>`).join('');
+    payBox.querySelectorAll('[data-editpay]').forEach((b) => b.addEventListener('click', () => { const p = payRows[b.dataset.editpay]; openPayEdit(p, name(p.worker_id)); }));
+    payBox.querySelectorAll('[data-delpay]').forEach((b) => b.addEventListener('click', async () => {
+      if (isOwner()) return ownerDelete('shop_worker_payments', b.dataset.delpay, 'मज़दूरी भुगतान / Wage payment', loadWages);
+      if (!confirm('यह भुगतान हटा दें? “रोज़ का हिसाब” से भी हट जाएगा।')) return;
+      const { error: e } = await supabase.from('shop_worker_payments').delete().eq('id', b.dataset.delpay);
+      if (e) { toast(friendly(e)); return; }
+      toast('हटा दिया'); loadWages();
+    }));
+  }
+
+  if (!$('#bulk-pay-card')?.hidden) refreshBulkContext(true);
+}
+
+// ---------- bulk wage entry (one date for all employees) ----------
+function setBulkKind(k) { bulkKind = k; document.querySelectorAll('#bulk-kind [data-kind]').forEach((b) => b.classList.toggle('is-on', b.dataset.kind === k)); }
+function setBulkMode(m) { bulkMode = m; document.querySelectorAll('#bulk-mode [data-mode]').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === m)); }
+function updateBulkLive() {
+  let count = 0, total = 0;
+  document.querySelectorAll('#bulk-rows .bulk-amt').forEach((inp) => {
+    const v = Number(inp.value) || 0;
+    inp.closest('.bulk-row')?.classList.toggle('has-val', v > 0);
+    if (v > 0) { count++; total += v; }
+  });
+  const live = $('#bulk-live');
+  if (live) live.innerHTML = `<span>${count} कारीगर चुने · <small>${count} workers</small></span><b>${rupee(total)}</b>`;
+}
+async function refreshBulkContext(preserveValues = false) {
+  const date = $('#bulk-date')?.value || todayISO();
+  const prev = {};
+  if (preserveValues) {
+    document.querySelectorAll('#bulk-rows .bulk-amt').forEach((inp) => { if (inp.value) prev[inp.dataset.wid] = inp.value; });
+  }
+  const rowsBox = $('#bulk-rows');
+  const dueMap = Object.fromEntries(lastWageRows.map((w) => [w.id, w.due]));
+  const activeList = workers.filter((w) => w.is_active || (dueMap[w.id] || 0) > 0);
+  if (!activeList.length) {
+    rowsBox.innerHTML = '<div class="empty">पहले “कारीगर” में कारीगर जोड़ें।<br><small>Add workers first.</small></div>';
+    updateBulkLive();
+    return;
+  }
+  const [attRes, payRes] = await Promise.all([
+    supabase.from('shop_attendance').select('worker_id,status,overtime_hours').eq('work_date', date),
+    supabase.from('shop_worker_payments').select('worker_id,amount,kind').eq('paid_on', date),
+  ]);
+  const attMap = Object.fromEntries((attRes.data || []).map((a) => [a.worker_id, a]));
+  bulkDayEarned = {};
+  bulkDayPaid = {};
+  (payRes.data || []).forEach((p) => { bulkDayPaid[p.worker_id] = (bulkDayPaid[p.worker_id] || 0) + (Number(p.amount) || 0); });
+  activeList.forEach((w) => {
+    const a = attMap[w.id];
+    bulkDayEarned[w.id] = a ? Math.round(wageForAtt(a, w.daily_wage)) : 0;
+  });
+
+  rowsBox.innerHTML = activeList.map((w) => {
+    const a = attMap[w.id];
+    const dayEarn = bulkDayEarned[w.id] || 0;
+    const paidToday = bulkDayPaid[w.id] || 0;
+    const due = dueMap[w.id] ?? 0;
+    const attText = a ? `${ATT_LABEL[a.status] || a.status}${a.overtime_hours ? ` +${Number(a.overtime_hours)}घं` : ''} (${rupee(dayEarn)})` : 'हाज़िरी नहीं लगी';
+    return `<div class="bulk-row${prev[w.id] ? ' has-val' : ''}">
+      <div class="bulk-row__info">
+        <div class="bulk-row__name">${esc(w.name)}</div>
+        <div class="bulk-row__meta">${esc(w.work_type || '')} · ${rupee(w.daily_wage)}/दिन · ${attText}</div>
+        <div class="bulk-row__meta">${due > 0 ? `<span class="bulk-row__due">बाक़ी ${rupee(due)}</span>` : 'बाक़ी ₹0'}${paidToday ? ` · <span class="bulk-row__paid">${hiDate(date)} को दिया ${rupee(paidToday)}</span>` : ''}</div>
+      </div>
+      <input type="number" class="bulk-amt" data-wid="${w.id}" inputmode="numeric" min="0" step="1" placeholder="₹ 0" aria-label="${esc(w.name)} की रक़म" value="${esc(prev[w.id] || '')}">
+    </div>`;
+  }).join('');
+  rowsBox.querySelectorAll('.bulk-amt').forEach((inp) => inp.addEventListener('input', updateBulkLive));
+  updateBulkLive();
+}
+function openBulkPay() {
+  const card = $('#bulk-pay-card');
+  const opening = card.hidden;
+  card.hidden = !opening;
+  if (!opening) return;
+  $('#bulk-date').value = wageMode === 'day' ? ($('#wage-day').value || todayISO()) : todayISO();
+  msg('#bulk-msg', '');
+  refreshBulkContext(false);
+  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ➖ Reduce: take an amount off what was paid in the selected period (newest payment first; a payment that reaches 0 is removed)
 let wagePays = [], reduceWorker = null;
 function paidByKind(workerId) { const t = { wage: 0, advance: 0, bonus: 0 }; wagePays.filter((p) => p.worker_id === workerId).forEach((p) => { t[p.kind] += Number(p.amount) || 0; }); return t; }
 function reduceInfo() {
@@ -806,7 +1079,8 @@ function openPayEdit(p, name) {
   $('#pay-sheet').hidden = false; f.amount.focus(); f.amount.select();
 }
 function openPay(workerId, name, due) {
-  const f = $('#pay-form'); f.reset(); f.worker_id.value = workerId; f.pay_id.value = ''; f.dataset.mode = ''; f.amount.removeAttribute('max'); document.querySelectorAll('.pay-only').forEach((x) => { x.hidden = false; }); f.paid_on.value = todayISO();
+  const f = $('#pay-form'); f.reset(); f.worker_id.value = workerId; f.pay_id.value = ''; f.dataset.mode = ''; f.amount.removeAttribute('max'); document.querySelectorAll('.pay-only').forEach((x) => { x.hidden = false; });
+  f.paid_on.value = wageMode === 'day' ? ($('#wage-day')?.value || todayISO()) : todayISO();
   $('#pay-was').hidden = true; $('#pay-hint').innerHTML = 'यह रक़म “रोज़ का हिसाब” में भी अपने आप जुड़ जाएगी। <span class="en">Also added to the cash book.</span>';
   if (Number(due) > 0) f.amount.value = due;
   setPayKind('wage'); $('#pay-title').textContent = `${name} को पैसे दें`; $('#pay-msg').textContent = '';
@@ -823,7 +1097,9 @@ async function loadMonth() {
   ]);
   if (error) { $('#sum-box').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const s = data; const w = wages.data || [];
-  const earned = w.reduce((a, x) => a + Number(x.earned), 0), due = w.reduce((a, x) => a + Math.max(0, Number(x.due)), 0);
+  const earned = w.reduce((a, x) => a + Number(x.earned), 0);
+  const paid = w.reduce((a, x) => a + Number(x.wage_paid || 0) + Number(x.advance || 0), 0);
+  const due = w.reduce((a, x) => a + Math.max(0, Number(x.due)), 0);
   const cat = (dir) => (s.by_category || []).filter((c) => c.direction === dir).map((c) => `<tr><td>${esc(c.category)}</td><td>${rupee(c.total)}</td></tr>`).join('') || '<tr><td>—</td><td></td></tr>';
   $('#sum-box').innerHTML = `
     <div class="sum-big">
@@ -835,7 +1111,12 @@ async function loadMonth() {
     <h2>⬇️ कहाँ से आया <small class="en">Money in by type</small></h2><table class="cat">${cat('in')}</table>
     <h2>⬆️ कहाँ गया <small class="en">Money out by type</small></h2><table class="cat">${cat('out')}</table>
     <h2>👷 कारीगर <small class="en">Workers</small></h2>
-    <div class="sum-big"><div class="tot"><span>कुल हाज़िरी (दिन) · Work days</span><b>${Number(s.attendance_days)}</b></div><div class="tot"><span>बनी मज़दूरी · Wages earned</span><b>${rupee(earned)}</b></div><div class="tot out"><span>मज़दूरी बाक़ी · Wages due</span><b>${rupee(due)}</b></div></div>
+    <div class="sum-big">
+      <div class="tot"><span>कुल हाज़िरी (दिन) · Work days</span><b>${Number(s.attendance_days)}</b></div>
+      <div class="tot"><span>बनी मज़दूरी · Wages earned</span><b>${rupee(earned)}</b></div>
+      <div class="tot in"><span>कुल मज़दूरी दी · Wages paid</span><b>${rupee(paid)}</b></div>
+      <div class="tot ${due > 0 ? 'out' : 'in'}"><span>मज़दूरी बाक़ी · Remaining due</span><b>${rupee(due)}</b></div>
+    </div>
     <h2>🛒 ऑर्डर <small class="en">Orders</small></h2>
     <div class="sum-big"><div class="tot"><span>इस महीने ऑर्डर · Orders</span><b>${s.orders_count}</b></div><div class="tot"><span>ऑर्डर की रक़म · Order value</span><b>${rupee(s.orders_value)}</b></div><div class="tot out"><span>ग्राहकों से लेना बाक़ी · To collect</span><b>${rupee(s.unpaid_orders_value)}</b></div></div>
     <p class="hint">“बचत” सिर्फ़ यहाँ लिखे हिसाब से बनती है। <span class="en">Saving counts only entries written here.</span></p>`;
@@ -860,7 +1141,91 @@ function setupForms() {
     b.dataset.v === 'day' ? loadAttendance() : loadAttMonth();
   }));
   $('#cash-month').addEventListener('change', loadCash);
+  $('#wage-day').value = todayISO();
+  $('#wage-from').value = shiftISO(-6);
+  $('#wage-to').value = todayISO();
+  $('#bulk-date').value = todayISO();
   $('#wage-month').addEventListener('change', loadWages);
+  $('#wage-day').addEventListener('change', loadWages);
+  $('#wage-from').addEventListener('change', loadWages);
+  $('#wage-to').addEventListener('change', loadWages);
+  $('#wage-worker-filter').addEventListener('change', loadWages);
+  document.querySelectorAll('#wage-mode-seg [data-wm]').forEach((b) => b.addEventListener('click', () => {
+    wageMode = b.dataset.wm;
+    loadWages();
+  }));
+  document.querySelectorAll('[data-wpreset]').forEach((b) => b.addEventListener('click', () => {
+    const p = b.dataset.wpreset;
+    if (p === 'today') { wageMode = 'day'; $('#wage-day').value = todayISO(); }
+    else if (p === 'yesterday') { wageMode = 'day'; $('#wage-day').value = shiftISO(-1); }
+    else if (p === '7d') { wageMode = 'range'; $('#wage-from').value = shiftISO(-6); $('#wage-to').value = todayISO(); }
+    else if (p === 'week') {
+      const now = new Date(); const back = (now.getDay() + 6) % 7;
+      wageMode = 'range'; $('#wage-from').value = shiftISO(-back); $('#wage-to').value = todayISO();
+    } else if (p === 'month') {
+      wageMode = 'range'; $('#wage-from').value = monthStart(monthISO()); $('#wage-to').value = todayISO();
+    }
+    loadWages();
+  }));
+  $('#bulk-pay-toggle').addEventListener('click', openBulkPay);
+  $('#bulk-pay-close').addEventListener('click', () => { $('#bulk-pay-card').hidden = true; });
+  $('#bulk-date').addEventListener('change', () => refreshBulkContext(true));
+  document.querySelectorAll('#bulk-kind [data-kind]').forEach((b) => b.addEventListener('click', () => setBulkKind(b.dataset.kind)));
+  document.querySelectorAll('#bulk-mode [data-mode]').forEach((b) => b.addEventListener('click', () => setBulkMode(b.dataset.mode)));
+  $('#bulk-fill-day').addEventListener('click', () => {
+    let n = 0;
+    document.querySelectorAll('#bulk-rows .bulk-amt').forEach((inp) => {
+      const v = Math.round(bulkDayEarned[inp.dataset.wid] || 0);
+      inp.value = v > 0 ? String(v) : '';
+      if (v > 0) n++;
+    });
+    updateBulkLive();
+    toast(n ? `${n} कारीगरों की दिन की कमाई भरी ✓` : 'इस तारीख़ की हाज़िरी दर्ज नहीं है');
+  });
+  $('#bulk-fill-due').addEventListener('click', () => {
+    const dueMap = Object.fromEntries(lastWageRows.map((w) => [w.id, Math.max(0, w.due)]));
+    let n = 0;
+    document.querySelectorAll('#bulk-rows .bulk-amt').forEach((inp) => {
+      const v = Math.round(dueMap[inp.dataset.wid] || 0);
+      inp.value = v > 0 ? String(v) : '';
+      if (v > 0) n++;
+    });
+    updateBulkLive();
+    toast(n ? `${n} कारीगरों की बाक़ी रक़म भरी ✓` : 'किसी की बाक़ी रक़म नहीं है');
+  });
+  $('#bulk-clear').addEventListener('click', () => {
+    document.querySelectorAll('#bulk-rows .bulk-amt').forEach((inp) => { inp.value = ''; });
+    updateBulkLive();
+  });
+  $('#bulk-pay-card').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const date = $('#bulk-date').value;
+    if (!date) { msg('#bulk-msg', 'तारीख़ चुनें। / Pick a date.'); $('#bulk-date').focus(); return; }
+    const note = $('#bulk-note').value.trim() || null;
+    const rows = [];
+    document.querySelectorAll('#bulk-rows .bulk-amt').forEach((inp) => {
+      const amount = Math.round(Number(inp.value) || 0);
+      if (amount > 0) rows.push({ worker_id: inp.dataset.wid, amount, kind: bulkKind, mode: bulkMode, paid_on: date, note });
+    });
+    if (!rows.length) { msg('#bulk-msg', 'कम से कम एक कारीगर की रक़म भरें। / Enter amount for at least one worker.'); return; }
+    const total = rows.reduce((s, r) => s + r.amount, 0);
+    if (!confirm(`${hiDate(date)} के लिए ${rows.length} कारीगरों को कुल ${rupee(total)} (${KIND[bulkKind]} · ${MODE[bulkMode]}) सेव करें?\nSave ${rupee(total)} for ${rows.length} workers on ${date}?`)) return;
+    const btn = $('#bulk-save'); btn.disabled = true; msg('#bulk-msg', 'सेव हो रहा है… / Saving…', true);
+    const { error } = await supabase.from('shop_worker_payments').insert(rows);
+    btn.disabled = false;
+    if (error) { msg('#bulk-msg', friendly(error)); return; }
+    $('#bulk-note').value = '';
+    $('#bulk-pay-card').hidden = true;
+    msg('#bulk-msg', '');
+    toast(`✅ ${rows.length} कारीगरों की ${KIND[bulkKind]} (${rupee(total)}) सेव ✓`);
+    const cur = wageRange();
+    if (date < cur.from || date > cur.to) {
+      if (wageMode === 'month') $('#wage-month').value = date.slice(0, 7);
+      else if (wageMode === 'day') $('#wage-day').value = date;
+      else { if (date < cur.from) $('#wage-from').value = date; if (date > cur.to) $('#wage-to').value = date; }
+    }
+    loadWages();
+  });
   $('#sum-month').addEventListener('change', loadMonth);
 
   const cf = $('#cash-form'); cf.entry_date.value = todayISO(); cf.entry_date.max = todayISO(); fillCategories();

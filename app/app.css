@@ -726,3 +726,66 @@ input,select,textarea{font-size:18px!important}
 .att-btns button{font-size:15px;min-height:60px}.att-btns small{font-size:12px}
 .seg button{font-size:15.5px}
 .toggle button{font-size:16px}
+
+/* Wages KPIs, date filter & bulk wage entry */
+.wage-summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+.wage-period-label{font-size:14.5px;font-weight:700;color:var(--ink2)}
+.wage-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 12px}
+.wage-kpis .tot{padding:12px 12px;border-radius:16px;text-align:left;font-variant-numeric:tabular-nums}
+.wage-kpis .tot span{font-size:13.5px}
+.wage-kpis .tot b{display:block;font-size:24px;line-height:1.15;margin-top:2px;font-variant-numeric:tabular-nums}
+.wage-kpis .tot small{display:block;margin-top:3px;font-size:12.5px;color:var(--muted);line-height:1.25}
+.wage-kpis .tot.in{background:var(--in-bg);border-color:#86EFAC}
+.wage-kpis .tot.out{background:var(--out-bg);border-color:#FCA5A5}
+.wage-kpis .tot.neutral{background:var(--paper);border-color:var(--gold)}
+@media(max-width:540px){.wage-kpis{grid-template-columns:1fr}.wage-kpis .tot{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}.wage-kpis .tot small{width:100%}}
+
+.wage-peek{text-align:right;font-variant-numeric:tabular-nums;line-height:1.2;margin-left:auto;padding-right:4px}
+.wage-peek b{display:block;font-size:16px}
+.wage-peek small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.wage-peek.pos b{color:var(--out)}
+.wage-peek.zero b{color:var(--in)}
+.wage-peek.neg b{color:var(--leave)}
+
+.wage-filter{display:flex;flex-direction:column;gap:12px;padding:14px}
+.wage-filter-controls{display:flex;flex-direction:column;gap:10px}
+.wage-filter-row{display:flex;flex-direction:column;gap:8px}
+.wage-filter-row .date{width:100%;flex-wrap:wrap}
+.wage-filter-row .date input{flex:1;min-width:170px}
+.wage-quick button{min-height:42px;font-size:14.5px;font-weight:700;padding:4px 10px;flex:1 1 110px}
+.wage-worker-pick{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:15.5px}
+.wage-worker-pick .recv-select{min-height:46px;font-size:16px!important}
+
+.bulk-pay-card{border:2px solid var(--gold);background:#FFFDF8}
+.bulk-toggles{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:680px){.bulk-toggles{grid-template-columns:1fr 1fr}}
+.bulk-label{font-weight:700;font-size:14.5px;color:var(--ink2);margin-bottom:4px}
+.bulk-fill-actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;min-height:52px;font-size:14.5px;padding:6px 8px}
+.bulk-fill-actions button small{font-size:11.5px;font-weight:600;color:var(--muted)}
+.bulk-rows{display:flex;flex-direction:column;gap:8px;max-height:54vh;overflow-y:auto;padding-right:2px}
+.bulk-row{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:10px;align-items:center;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:14px;transition:border-color .15s ease,background .15s ease}
+.bulk-row.has-val{border-color:var(--walnut);background:#FBF4E6}
+.bulk-row__info{min-width:0}
+.bulk-row__name{font-weight:800;font-size:17.5px;line-height:1.2}
+.bulk-row__meta{font-size:13.5px;color:var(--muted);line-height:1.3;margin-top:2px}
+.bulk-row__paid{color:var(--in);font-weight:700}
+.bulk-row__due{color:var(--out);font-weight:700}
+.bulk-amt{min-height:48px!important;padding:6px 10px!important;font-size:20px!important;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.bulk-footer{display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.bulk-live{display:flex;justify-content:space-between;align-items:center;font-size:16.5px;font-weight:700;color:var(--ink2);padding:8px 12px;background:#F2E3C8;border-radius:12px;font-variant-numeric:tabular-nums}
+.bulk-live b{font-size:22px;color:var(--walnut)}
+
+.wage-details{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
+.wage-details summary{cursor:pointer;font-weight:700;font-size:15px;color:var(--walnut);padding:4px 0}
+.wage-day-table{width:100%;border-collapse:collapse;font-size:14.5px;margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums}
+.wage-day-table th,.wage-day-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}
+.wage-day-table th{background:#FBF4E6;font-size:13px;color:var(--muted)}
+.wage-day-table td.r,.wage-day-table th.r{text-align:right}
+.wage-day-table tr:last-child td{border-bottom:0}
+.wage-date-table tr[data-pick-day]{cursor:pointer;transition:background .15s ease}
+.wage-date-table tr[data-pick-day]:hover{background:#FBF4E6}
+
+.pay-day-group{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.pay-day-head{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;background:#EFE3CB;border-radius:10px;font-weight:800;font-size:15.5px;color:var(--walnut);font-variant-numeric:tabular-nums}
+.pay-day-head small{font-weight:600;color:var(--muted)}
+

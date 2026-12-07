@@ -295,9 +295,10 @@ small[lang="en"], .en { color: var(--muted); font-weight: 500; }
 
 /* Mobile action bar + floating WhatsApp */
 .action-bar { display: none; }
-.floating-wa { position: fixed; right: 24px; bottom: 24px; z-index: 40; display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 999px; background: var(--walnut); color: #FCF4E6; border: 1px solid rgba(232, 199, 133, .4); font-weight: 600; font-size: 14.5px; text-decoration: none; box-shadow: 0 10px 26px rgba(24, 14, 8, .22); transition: transform .16s ease, background .16s ease; }
-.floating-wa svg { color: #4ADE80; }
-.floating-wa:hover { background: var(--walnut-dark); color: #fff; transform: translateY(-2px); }
+.floating-wa { position: fixed; right: 24px; bottom: 24px; z-index: 65; display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 20px 0 16px; border-radius: 999px; background: linear-gradient(135deg, #271911 0%, #1B110B 100%); color: #FCF4E6; border: 1px solid rgba(212, 170, 99, .38); font-weight: 600; font-size: 15px; text-decoration: none; box-shadow: 0 12px 28px rgba(15, 8, 4, .28), inset 0 1px 0 rgba(255, 240, 210, .1); transition: transform .2s cubic-bezier(0.16, 1, 0.3, 1), border-color .2s ease, box-shadow .2s ease; }
+.floating-wa svg { color: #4ADE80; flex: none; transition: transform .22s cubic-bezier(0.16, 1, 0.3, 1); }
+.floating-wa:hover { color: #fff; border-color: rgba(232, 199, 133, .65); box-shadow: 0 16px 34px rgba(15, 8, 4, .34), 0 0 18px rgba(74, 222, 128, .18); transform: translateY(-2px); }
+.floating-wa:hover svg { transform: scale(1.1); }
 
 /* Photo fallback */
 .photo-fallback { display: flex !important; align-items: center; justify-content: center; flex-direction: column; gap: 8px; background: linear-gradient(145deg, #EEE7DC, #DED2C0) !important; color: #69543A !important; min-height: 130px; }
@@ -491,14 +492,133 @@ small[lang="en"], .en { color: var(--muted); font-weight: 500; }
 .qp-way[hidden] { display: none !important; }
 .qp-amount-note { margin: 0; padding: 8px 12px; border-radius: 10px; background: #DCFCE7; color: #14532D; font-weight: 700; font-size: 16px; text-align: center; }
 
-/* Customer app: install banner (shown above the bottom action bar) */
-.app-banner{position:fixed;left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:70;display:flex;align-items:center;gap:10px;background:#FFFBF4;border:2px solid var(--gold,#C79A52);border-radius:18px;padding:10px 10px 10px 12px;box-shadow:0 10px 28px rgba(47,35,25,.25)}
-.app-banner[hidden]{display:none}
-.app-banner img{border-radius:12px;flex:none}
-.app-banner b{display:block;font-size:16px;line-height:1.2}
-.app-banner small{display:block;font-size:12px;color:#6E5D4B}
-.app-banner div{flex:1;min-width:0}
-#app-banner-install{border:0;border-radius:999px;background:#3B2618;color:#FFF4DF;font-family:inherit;font-weight:800;font-size:15px;line-height:1;padding:12px 14px;cursor:pointer;white-space:nowrap}
-#app-banner-close{border:0;background:none;font-size:20px;color:#6E5D4B;cursor:pointer;padding:6px}
-@media(min-width:900px){.app-banner{left:auto;right:20px;bottom:20px;max-width:380px}}
+/* Customer app: install banner (bottom-left on desktop/tablet so it never covers floating WhatsApp) */
+@keyframes bannerSlideUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.app-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(35, 22, 14, .96) 0%, rgba(23, 14, 9, .98) 100%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(212, 170, 99, .34);
+  box-shadow: 0 18px 40px rgba(15, 8, 4, .34), inset 0 1px 0 rgba(255, 240, 210, .1);
+  color: #FCF4E6;
+  animation: bannerSlideUp .36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.app-banner[hidden] { display: none; }
+.app-banner__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  flex: none;
+  border: 1px solid rgba(232, 199, 133, .45);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .28);
+  object-fit: cover;
+}
+.app-banner__copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.app-banner__copy b {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #FCF4E6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-banner__copy small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: #C9B79E;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#app-banner-install {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #E8C684 0%, #C69546 100%);
+  color: #1F120A;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  line-height: 1;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(198, 149, 70, .26);
+  transition: transform .2s cubic-bezier(0.16, 1, 0.3, 1), filter .2s ease, box-shadow .2s ease;
+}
+#app-banner-install::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 22%, rgba(255, 255, 255, .42) 50%, transparent 78%);
+  transform: translateX(-125%);
+  transition: transform .5s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+#app-banner-install:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(212, 170, 99, .38);
+}
+#app-banner-install:hover::before { transform: translateX(125%); }
+#app-banner-install:active { transform: translateY(0) scale(.98); }
+#app-banner-install svg { flex: none; }
+#app-banner-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #A9957B;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease, transform .18s ease;
+}
+#app-banner-close:hover {
+  background: rgba(255, 255, 255, .1);
+  color: #FCF4E6;
+  transform: scale(1.06);
+}
+@media (min-width: 681px) {
+  .app-banner {
+    left: 24px;
+    right: auto;
+    bottom: 24px;
+    width: auto;
+    max-width: min(396px, calc(100vw - 196px));
+    padding: 11px 12px 11px 13px;
+  }
+}
 .in-app .nav-app { display: none !important; }

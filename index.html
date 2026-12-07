@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=hindi4">
+  <link rel="stylesheet" href="styles.css?v=hindi5">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर"></head>
 <body>
 
@@ -330,11 +330,19 @@
   </footer>
 
   <script type="module" src="script.js?v=hindi2"></script>
-<div class="app-banner" id="app-banner" hidden>
-  <img src="/icons/rudra-192.png" alt="" width="44" height="44">
-  <div><b>रुद्र फ़र्नीचर का ऐप</b><small>मुफ़्त · एक बटन में फ़ोन पर · Free app</small></div>
-  <button type="button" id="app-banner-install">📲 डाउनलोड</button>
-  <button type="button" id="app-banner-close" aria-label="बंद करें / Close">✕</button>
+<div class="app-banner" id="app-banner" hidden role="region" aria-label="रुद्र फ़र्नीचर ऐप डाउनलोड">
+  <img class="app-banner__icon" src="/icons/rudra-192.png" alt="रुद्र फ़र्नीचर मार्ट" width="44" height="44">
+  <div class="app-banner__copy">
+    <b>रुद्र फ़र्नीचर ऐप</b>
+    <small>मुफ़्त · सीधे अपने फ़ोन पर</small>
+  </div>
+  <button type="button" id="app-banner-install">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <span>डाउनलोड</span>
+  </button>
+  <button type="button" id="app-banner-close" aria-label="बंद करें / Close">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+  </button>
 </div>
 <script>
 (function(){var ev=null,b=document.getElementById('app-banner');

@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=31">
+<link rel="stylesheet" href="app.css?v=32">
 </head>
 <body>
 <header class="bar">
@@ -810,10 +810,107 @@
 
   <!-- Wages -->
   <section class="panel" id="tab-wage" hidden>
-    <div class="head"><h1>मज़दूरी <small class="en">Wages</small></h1><label class="date">📅 महीना <small>Month</small> <input type="month" id="wage-month"></label></div>
+    <div class="head">
+      <h1>मज़दूरी <small class="en">Wages</small></h1>
+      <button type="button" class="btn btn-main small" id="bulk-pay-toggle">⚡ एक साथ सबकी मज़दूरी भरें <small>Bulk add for a date</small></button>
+    </div>
+
+    <!-- Total Wage Summary (Earned / Paid / Remaining) -->
+    <div class="wage-summary-head">
+      <span class="wage-period-label" id="wage-period-label"></span>
+    </div>
+    <div id="wage-totals" class="totals wage-kpis"></div>
+
+    <!-- Date-wise Filter Bar -->
+    <div class="card wage-filter" id="wage-filter">
+      <div class="toggle seg" id="wage-mode-seg" role="group" aria-label="तारीख़ फ़िल्टर / Date filter">
+        <button type="button" data-wm="month" class="is-on">📅 महीना<small>Month</small></button>
+        <button type="button" data-wm="day">📆 एक तारीख़<small>Single date</small></button>
+        <button type="button" data-wm="range">🗓️ तारीख़ से तारीख़<small>Date range</small></button>
+      </div>
+      <div class="wage-filter-controls">
+        <div class="wage-filter-row" id="wf-month-row">
+          <label class="date">📅 महीना <small>Month</small> <input type="month" id="wage-month"></label>
+        </div>
+        <div class="wage-filter-row" id="wf-day-row" hidden>
+          <label class="date">📆 तारीख़ चुनें <small>Pick date</small> <input type="date" id="wage-day"></label>
+          <div class="quick wage-quick">
+            <button type="button" data-wpreset="today">आज · Today</button>
+            <button type="button" data-wpreset="yesterday">कल · Yesterday</button>
+          </div>
+        </div>
+        <div class="wage-filter-row" id="wf-range-row" hidden>
+          <div class="row">
+            <label>से <small>From</small><input type="date" id="wage-from"></label>
+            <label>तक <small>To</small><input type="date" id="wage-to"></label>
+          </div>
+          <div class="quick wage-quick">
+            <button type="button" data-wpreset="7d">पिछले 7 दिन · Last 7 days</button>
+            <button type="button" data-wpreset="week">इस हफ़्ते · This week</button>
+            <button type="button" data-wpreset="month">यह महीना · This month</button>
+          </div>
+        </div>
+        <label class="wage-worker-pick">👷 कारीगर फ़िल्टर <small>Filter by worker</small>
+          <select id="wage-worker-filter" class="recv-select"><option value="">सभी कारीगर · All workers</option></select>
+        </label>
+      </div>
+    </div>
+
+    <!-- Bulk Add Wages for a Particular Date (all employees at once) -->
+    <form class="card form bulk-pay-card" id="bulk-pay-card" hidden novalidate>
+      <div class="item-top">
+        <div>
+          <h2 style="margin:0">⚡ एक साथ सबकी मज़दूरी जोड़ें <small class="en">Add wages for all employees on one date</small></h2>
+        </div>
+        <button type="button" class="btn btn-soft btn-small" id="bulk-pay-close">✖ बंद <small>Close</small></button>
+      </div>
+      <p class="hint" style="margin:0">एक बार तारीख़ चुनें और सभी कारीगरों की रक़म एक साथ भरें — हर कारीगर के लिए अलग से तारीख़ नहीं चुननी पड़ेगी। <span class="en">Pick the date once and fill amounts for all workers together. Leave blank or 0 to skip a worker.</span></p>
+      <div class="row">
+        <label>📅 भुगतान की तारीख़ <small>Payment date (for all)</small><input type="date" id="bulk-date" required></label>
+        <label>📝 साझा नोट (ज़रूरी नहीं) <small>Common note, optional</small><input type="text" id="bulk-note" maxlength="200" placeholder="जैसे: हफ़्ते की मज़दूरी"></label>
+      </div>
+      <div class="bulk-toggles">
+        <div>
+          <div class="bulk-label">किस तरह का भुगतान <small>Type</small></div>
+          <div class="toggle" id="bulk-kind" role="group" aria-label="भुगतान प्रकार">
+            <button type="button" data-kind="wage" class="is-on">💰 मज़दूरी<small>Wage</small></button>
+            <button type="button" data-kind="advance">⏩ एडवांस<small>Advance</small></button>
+            <button type="button" data-kind="bonus">🎁 बोनस<small>Bonus</small></button>
+          </div>
+        </div>
+        <div>
+          <div class="bulk-label">कैसे दिया <small>Mode</small></div>
+          <div class="toggle" id="bulk-mode" role="group" aria-label="भुगतान माध्यम">
+            <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
+            <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
+            <button type="button" data-mode="bank">🏦 बैंक<small>Bank</small></button>
+          </div>
+        </div>
+      </div>
+      <div class="quick bulk-fill-actions">
+        <button type="button" id="bulk-fill-day">📅 इस तारीख़ की कमाई भरें <small>Fill day's earned</small></button>
+        <button type="button" id="bulk-fill-due">📌 बाक़ी रक़म भरें <small>Fill remaining due</small></button>
+        <button type="button" id="bulk-clear" class="clear">✖ सब साफ़ <small>Clear all</small></button>
+      </div>
+      <div id="bulk-rows" class="bulk-rows"></div>
+      <div class="bulk-footer">
+        <div class="bulk-live" id="bulk-live">0 कारीगर चुने · कुल <b>₹0</b></div>
+        <button type="submit" class="btn btn-main btn-big" id="bulk-save">✔ सबकी मज़दूरी सेव करें <small>Save all entered wages</small></button>
+      </div>
+      <p class="msg" id="bulk-msg" role="status"></p>
+    </form>
+
     <p class="hint">✅ पूरा दिन = पूरी मज़दूरी · 🌗 आधा दिन = आधी · 🏖️ छुट्टी = पूरी · ⏱ ओवरटाइम = दिन की मज़दूरी ÷ 8 हर घंटा <span class="en">Full day = full wage, half day = half, paid leave = full, overtime = daily wage ÷ 8 per hour.</span></p>
+
+    <h2>👷 कारीगर के अनुसार हिसाब <small class="en">Worker-wise wages (tap name to expand)</small></h2>
     <div id="wage-list" class="list"></div>
-    <h2>इस महीने दिए गए पैसे <small class="en">Payments this month</small></h2>
+
+    <div id="wage-date-section" hidden>
+      <h2>📅 तारीख़ के अनुसार रोज़ का हिसाब <small class="en">Date-wise breakdown (tap a date to filter)</small></h2>
+      <div id="wage-date-box"></div>
+    </div>
+
+    <h2 id="pay-list-heading">💵 दिए गए पैसे <small class="en">Payments in selected period</small></h2>
     <div id="pay-list" class="list"></div>
   </section>
 
@@ -889,6 +986,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=43"></script>
+<script type="module" src="app.js?v=44"></script>
 </body>
 </html>
