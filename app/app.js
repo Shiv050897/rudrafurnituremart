@@ -20,8 +20,13 @@ const MODE = { cash: 'नकद', upi: 'UPI', bank: 'बैंक' };
 const KIND = { wage: 'मज़दूरी', advance: 'एडवांस', bonus: 'बोनस' };
 const MODE_ICON = { cash: '💵', upi: '📱', bank: '🏦' };
 // Each category: [icon, Hindi (saved), English helper]
+const ORDER_INCOME_CAT = 'बिक्री / ऑर्डर पैसा';
 const CATS = {
-  in: [['🛋️', 'बिक्री (सामान बिका)', 'Sale'], ['⏩', 'ग्राहक एडवांस', 'Customer advance'], ['💵', 'बाक़ी पैसा मिला', 'Balance received'], ['🔧', 'मरम्मत का काम', 'Repair work'], ['➕', 'अन्य आमदनी', 'Other income']],
+  in: [
+    ['🛋️', ORDER_INCOME_CAT, 'Product sale, advance, installment or balance'],
+    ['🔧', 'मरम्मत का काम', 'Repair work'],
+    ['➕', 'अन्य आमदनी', 'Other income'],
+  ],
   out: [['🪵', 'लकड़ी / प्लाई', 'Wood / ply'], ['🔩', 'हार्डवेयर / कील-पेंच', 'Hardware'], ['🎨', 'पॉलिश / पेंट', 'Polish / paint'], ['🧵', 'फोम / कपड़ा', 'Foam / cloth'], ['🚚', 'ढुलाई / डीज़ल', 'Transport'], ['💡', 'बिजली', 'Electricity'], ['🏠', 'किराया', 'Rent'], ['🛠️', 'औज़ार / मशीन मरम्मत', 'Tools / repair'], ['☕', 'चाय-नाश्ता', 'Tea / snacks'], ['👪', 'घर ख़र्च (एडमिन)', 'Admin home use'], ['➖', 'अन्य ख़र्च', 'Other expense']],
 };
 const CAT_OUT_GROUPS = [
@@ -886,6 +891,280 @@ async function saveOvertime(workerId, value) {
 // How often each choice is used on this phone, so the most used ones come first.
 const useGet = (k) => { try { return JSON.parse(localStorage.getItem('rfm-use-' + k) || '{}'); } catch { return {}; } };
 const useAdd = (k, v) => { try { const m = useGet(k); m[v] = (m[v] || 0) + 1; localStorage.setItem('rfm-use-' + k, JSON.stringify(m)); } catch { /* storage off */ } };
+let cboMode = 'existing';
+let cboOrders = [];
+let cboOrdersLoaded = false;
+let cboSelected = null;
+let cboPayType = 'किस्त';
+let cboPayTypeManual = false;
+let cboNewStage = 'delivered';
+let cboNewStageManual = false;
+let cboCustTimer = null;
+let cboCustSeq = 0;
+
+const isOrderIncome = () => attDir === 'in' && $('#cash-form')?.category?.value === ORDER_INCOME_CAT;
+
+function syncCashOrderPanel() {
+  const panel = $('#cb-order-panel');
+  const row2 = $('#cq-party-note-row');
+  if (!panel) return;
+  const active = isOrderIncome();
+  panel.hidden = !active;
+  if (row2) row2.classList.toggle('is-note-only', active);
+  if (!active) return;
+  $('#cbo-existing').hidden = cboMode !== 'existing';
+  $('#cbo-new').hidden = cboMode !== 'new';
+  document.querySelectorAll('#cbo-mode-tabs [data-omode]').forEach((b) => {
+    const on = b.dataset.omode === cboMode;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  if (cboMode === 'existing') {
+    if (!cboOrdersLoaded) loadCashOrders();
+    renderCashPickedOrder();
+  }
+  renderCashOrderMath();
+}
+
+async function loadCashOrders(force = false) {
+  const listEl = $('#cbo-list');
+  if (!listEl) return;
+  if (cboOrdersLoaded && !force) { renderCashOrdersList(); return; }
+  listEl.innerHTML = '<div class="cbo-empty">⏳ ऑर्डर लोड हो रहे हैं…</div>';
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id,order_number,customer_name,phone,total,status,created_at,order_items(product_name,quantity),customer_payment_submissions(amount,status)')
+    .neq('status', 'cancelled')
+    .order('created_at', { ascending: false })
+    .limit(120);
+  if (error) {
+    listEl.innerHTML = `<div class="cbo-empty">${esc(friendly(error))}</div>`;
+    return;
+  }
+  cboOrders = (data || []).map((o) => {
+    const paid = (o.customer_payment_submissions || [])
+      .filter((p) => p.status === 'verified')
+      .reduce((s, p) => s + Number(p.amount || 0), 0);
+    const total = Number(o.total || 0);
+    const balance = Math.max(0, total - paid);
+    const itemsText = (o.order_items || [])
+      .map((i) => (Number(i.quantity) > 1 ? `${i.product_name} ×${i.quantity}` : i.product_name))
+      .filter(Boolean)
+      .join(', ');
+    return {
+      id: o.id,
+      order_number: o.order_number || '',
+      customer_name: o.customer_name || 'ग्राहक',
+      phone: String(o.phone || '').slice(-10),
+      total,
+      paid,
+      balance,
+      itemsText: itemsText || 'फ़र्नीचर ऑर्डर',
+      created_at: String(o.created_at || '').slice(0, 10),
+      status: o.status || 'confirmed',
+    };
+  });
+  cboOrders.sort((a, b) => {
+    const ap = a.balance > 0.009 ? 0 : 1;
+    const bp = b.balance > 0.009 ? 0 : 1;
+    if (ap !== bp) return ap - bp;
+    return b.created_at.localeCompare(a.created_at);
+  });
+  cboOrdersLoaded = true;
+  if (cboSelected) {
+    cboSelected = cboOrders.find((x) => x.id === cboSelected.id) || null;
+  }
+  renderCashOrdersList();
+  renderCashPickedOrder();
+  renderCashOrderMath();
+}
+
+function renderCashOrdersList() {
+  const listEl = $('#cbo-list');
+  if (!listEl) return;
+  const q = ($('#cbo-search')?.value || '').trim().toLowerCase();
+  let rows = cboOrders;
+  if (q) {
+    rows = cboOrders.filter((o) =>
+      o.order_number.toLowerCase().includes(q) ||
+      o.customer_name.toLowerCase().includes(q) ||
+      o.phone.includes(q) ||
+      o.itemsText.toLowerCase().includes(q)
+    );
+  } else {
+    const dueOnly = cboOrders.filter((o) => o.balance > 0.009);
+    rows = dueOnly.length ? dueOnly : cboOrders.slice(0, 20);
+  }
+  if (!rows.length) {
+    listEl.innerHTML = `<div class="cbo-empty">${q ? 'कोई मिलता ऑर्डर नहीं मिला। नया ऑर्डर बनाने के लिए ऊपर “➕ नया ऑर्डर / बिक्री” दबाएँ।' : 'कोई बाक़ी ऑर्डर नहीं है। “➕ नया ऑर्डर / बिक्री” चुनें।'}</div>`;
+    return;
+  }
+  listEl.innerHTML = rows.slice(0, 40).map((o) => `
+    <button type="button" class="cbo-item" data-cbord="${o.id}">
+      <span class="cbo-item-l">
+        <b>#${esc(o.order_number)} · ${esc(o.customer_name)}</b>
+        <small>${esc(o.itemsText)}${o.phone ? ` · 📱 ${esc(o.phone)}` : ''}</small>
+      </span>
+      <span class="cbo-item-r">
+        <b class="${o.balance > 0.009 ? '' : 'is-paid'}">${o.balance > 0.009 ? `बाक़ी ${rupee(o.balance)}` : '✅ पूरा'}</b>
+        <small>कुल ${rupee(o.total)} · मिला ${rupee(o.paid)}</small>
+      </span>
+    </button>
+  `).join('');
+  listEl.querySelectorAll('[data-cbord]').forEach((b) => b.addEventListener('click', () => {
+    const found = cboOrders.find((x) => x.id === b.dataset.cbord);
+    if (!found) return;
+    cboSelected = found;
+    cboPayTypeManual = false;
+    renderCashPickedOrder();
+    renderCashOrderMath();
+    cbPreview();
+    const amtInput = $('#cash-form')?.amount;
+    if (amtInput && !amtInput.value) amtInput.focus({ preventScroll: true });
+  }));
+}
+
+function renderCashPickedOrder() {
+  const pickedEl = $('#cbo-picked');
+  const pickerEl = $('#cbo-picker');
+  const ptEl = $('#cbo-paytype');
+  if (!pickedEl || !pickerEl) return;
+  if (!cboSelected) {
+    pickedEl.hidden = true;
+    pickedEl.innerHTML = '';
+    pickerEl.hidden = false;
+    if (ptEl) ptEl.hidden = true;
+    return;
+  }
+  pickerEl.hidden = true;
+  pickedEl.hidden = false;
+  if (ptEl) ptEl.hidden = false;
+  pickedEl.innerHTML = `
+    <div class="cbo-picked-l">
+      <b>#${esc(cboSelected.order_number)} · ${esc(cboSelected.customer_name)}</b>
+      <small>${esc(cboSelected.itemsText)}${cboSelected.phone ? ` · 📱 ${esc(cboSelected.phone)}` : ''}</small>
+    </div>
+    <button type="button" class="cbo-chg-btn" id="cbo-change-ord">बदलें / Change</button>
+  `;
+  $('#cbo-change-ord')?.addEventListener('click', () => {
+    cboSelected = null;
+    cboPayTypeManual = false;
+    renderCashPickedOrder();
+    renderCashOrderMath();
+    cbPreview();
+    $('#cbo-search')?.focus();
+  });
+}
+
+function setCboPayType(pt, manual = false) {
+  cboPayType = pt;
+  if (manual) cboPayTypeManual = true;
+  document.querySelectorAll('#cbo-paytype [data-pt]').forEach((b) => b.classList.toggle('is-on', b.dataset.pt === cboPayType));
+}
+
+function setCboNewStage(st, manual = false) {
+  cboNewStage = st;
+  if (manual) cboNewStageManual = true;
+  document.querySelectorAll('#cbo-stage-btns [data-ost]').forEach((b) => b.classList.toggle('is-on', b.dataset.ost === cboNewStage));
+}
+
+function renderCashOrderMath() {
+  const box = $('#cbo-math');
+  if (!box) return;
+  if (!isOrderIncome()) { box.hidden = true; return; }
+  const amt = Number($('#cash-form')?.amount?.value) || 0;
+
+  if (cboMode === 'existing') {
+    if (!cboSelected) { box.hidden = true; return; }
+    if (!cboPayTypeManual && amt > 0) {
+      setCboPayType(amt >= cboSelected.balance - 0.01 ? 'बाक़ी पैसा' : 'किस्त', false);
+    }
+    const afterBal = Math.max(0, cboSelected.balance - amt);
+    const over = amt > cboSelected.balance + 0.01;
+    const paidFull = cboSelected.balance <= 0.009;
+    box.hidden = false;
+    box.className = 'cbo-math is-4';
+    box.innerHTML = `
+      <div><span>कुल</span><b>${rupee(cboSelected.total)}</b></div>
+      <div><span>पहले मिला</span><b>${rupee(cboSelected.paid)}</b></div>
+      <div class="is-in"><span>अभी मिला</span><b>${amt ? `+${rupee(amt)}` : '₹0'}</b></div>
+      <div class="${afterBal > 0.009 ? 'is-out' : 'is-in'}"><span>नया बाक़ी</span><b>${afterBal > 0.009 ? rupee(afterBal) : '✅ पूरा'}</b></div>
+      ${paidFull ? '<p class="cbo-math-warn">⚠️ इस ऑर्डर का पूरा पैसा पहले ही मिल चुका है।</p>' : over ? `<p class="cbo-math-warn">⚠️ बाक़ी सिर्फ़ ${rupee(cboSelected.balance)} है — इससे ज़्यादा नहीं जोड़ सकते।</p>` : ''}
+    `;
+    return;
+  }
+
+  const price = Number($('#cbo-price')?.value) || 0;
+  if (!price && !amt) { box.hidden = true; return; }
+  if (!cboNewStageManual && price > 0 && amt > 0) {
+    setCboNewStage(amt >= price - 0.01 ? 'delivered' : 'confirmed', false);
+  }
+  const rem = Math.max(0, price - amt);
+  const over = price > 0 && amt > price + 0.01;
+  box.hidden = false;
+  box.className = 'cbo-math';
+  box.innerHTML = `
+    <div><span>कुल कीमत</span><b>${price ? rupee(price) : '₹ ?'}</b></div>
+    <div class="is-in"><span>आज मिला</span><b>${amt ? rupee(amt) : '₹0'}</b></div>
+    <div class="${price > 0 && rem > 0.009 ? 'is-out' : 'is-in'}"><span>बाक़ी</span><b>${!price ? '—' : rem > 0.009 ? rupee(rem) : '✅ पूरा'}</b></div>
+    ${over ? `<p class="cbo-math-warn">⚠️ आज मिली रक़म (${rupee(amt)}) कुल कीमत (${rupee(price)}) से ज़्यादा है।</p>` : ''}
+  `;
+}
+
+async function suggestCashCustomer(val) {
+  const box = $('#cbo-cust-sugg');
+  if (!box) return;
+  const q = String(val || '').trim().replace(/[%,()]/g, '');
+  const isDigits = /^\d+$/.test(q);
+  if (q.length < (isDigits ? 4 : 2)) { box.hidden = true; box.innerHTML = ''; return; }
+  const seq = ++cboCustSeq;
+  const { data } = await supabase
+    .from('orders')
+    .select('customer_name,phone,city')
+    .or(`customer_name.ilike.%${q}%,phone.ilike.%${q}%`)
+    .order('created_at', { ascending: false })
+    .limit(10);
+  if (seq !== cboCustSeq) return;
+  const seen = new Set();
+  const picks = [];
+  for (const r of (data || [])) {
+    const ph = String(r.phone || '').replace(/\D/g, '').slice(-10);
+    const key = ph || (r.customer_name || '').toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    picks.push({ name: r.customer_name || '', ph, city: r.city || '' });
+    if (picks.length >= 4) break;
+  }
+  if (!picks.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = picks.map((c, idx) => `<button type="button" data-cbcs="${idx}"><b>🙋 ${esc(c.name)}</b><small>📱 ${esc(c.ph)}${c.city ? ` · ${esc(c.city)}` : ''}</small></button>`).join('');
+  box.querySelectorAll('[data-cbcs]').forEach((b) => b.addEventListener('click', () => {
+    const c = picks[Number(b.dataset.cbcs)];
+    if (!c) return;
+    if ($('#cbo-cname')) $('#cbo-cname').value = c.name;
+    if ($('#cbo-cphone')) $('#cbo-cphone').value = c.ph;
+    box.hidden = true; box.innerHTML = '';
+    cbPreview();
+    if (!$('#cbo-item')?.value.trim()) $('#cbo-item')?.focus();
+    else $('#cbo-price')?.focus();
+  }));
+}
+
+function resetCashOrderInputs() {
+  cboSelected = null;
+  cboPayTypeManual = false;
+  cboNewStageManual = false;
+  setCboPayType('किस्त', false);
+  setCboNewStage('delivered', false);
+  if ($('#cbo-search')) $('#cbo-search').value = '';
+  if ($('#cbo-cname')) $('#cbo-cname').value = '';
+  if ($('#cbo-cphone')) $('#cbo-cphone').value = '';
+  if ($('#cbo-item')) $('#cbo-item').value = '';
+  if ($('#cbo-qty')) $('#cbo-qty').value = '1';
+  if ($('#cbo-price')) $('#cbo-price').value = '';
+  if ($('#cbo-cust-sugg')) { $('#cbo-cust-sugg').hidden = true; $('#cbo-cust-sugg').innerHTML = ''; }
+}
+
 function fillCategories(keepSelected = false) {
   const f = $('#cash-form');
   if (!keepSelected) f.category.value = '';
@@ -893,14 +1172,14 @@ function fillCategories(keepSelected = false) {
   const used = useGet('cat-' + attDir);
   const box = $('#cat-tiles');
 
-  const tileHtml = (list) => `<div class="cq-cat-grid">${list.map(([icon, hi, en], idx) => {
-    const span = list.length % 2 === 1 && idx === list.length - 1 ? ' span2' : '';
+  const tileHtml = (list, firstSpan = false) => `<div class="cq-cat-grid">${list.map(([icon, hi, en], idx) => {
+    const span = (firstSpan && idx === 0) || (!firstSpan && list.length % 2 === 1 && idx === list.length - 1) ? ' span2' : '';
     const on = curVal === hi ? ' is-on' : '';
     return `<button type="button" class="cq-cat-tile${span}${on}" data-cat="${esc(hi)}" data-ic="${esc(icon)}"><span class="cq-cat-ic">${icon}</span><span class="cq-cat-txt"><b>${esc(hi)}</b><small>${esc(en)}</small></span></button>`;
   }).join('')}</div>`;
 
   if (attDir === 'in') {
-    box.innerHTML = tileHtml(CATS.in);
+    box.innerHTML = tileHtml(CATS.in, true);
   } else {
     const byKey = Object.fromEntries(CATS.out.map((c) => [c[1], c]));
     const grp = CAT_OUT_GROUPS.find((g) => g.id === cashOutGroup) || CAT_OUT_GROUPS[0];
@@ -917,7 +1196,7 @@ function fillCategories(keepSelected = false) {
     }
     const tabsHtml = `<div class="cq-grp-tabs" role="tablist" aria-label="ख़र्च के भाग">${CAT_OUT_GROUPS.map((g) => `<button type="button" role="tab" class="cq-grp-tab${g.id === grp.id ? ' is-on' : ''}" data-cgrp="${g.id}" aria-selected="${g.id === grp.id}">${g.icon} ${g.hi}<small>${g.en}</small></button>`).join('')}</div>`;
     const hint = grp.id === 'daily' ? '<p class="cq-cat-hint">👆 रोज़ के ख़र्च ऊपर हैं — बाक़ी के लिए माल, दुकान या घर/अन्य दबाएँ</p>' : '';
-    box.innerHTML = tabsHtml + tileHtml(list) + hint;
+    box.innerHTML = tabsHtml + tileHtml(list, false) + hint;
     box.querySelectorAll('[data-cgrp]').forEach((tb) => tb.addEventListener('click', () => {
       cashOutGroup = tb.dataset.cgrp;
       fillCategories(true);
@@ -927,14 +1206,21 @@ function fillCategories(keepSelected = false) {
   box.querySelectorAll('.cq-cat-tile').forEach((t) => t.addEventListener('click', () => {
     f.category.value = t.dataset.cat;
     box.querySelectorAll('.cq-cat-tile').forEach((x) => x.classList.toggle('is-on', x === t));
+    syncCashOrderPanel();
     cbPreview();
-    if (!f.amount.value) f.amount.focus({ preventScroll: true });
-    else document.activeElement?.blur?.();
+    if (t.dataset.cat === ORDER_INCOME_CAT && attDir === 'in') {
+      $('#cb-order-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (!f.amount.value) {
+      f.amount.focus({ preventScroll: true });
+    } else {
+      document.activeElement?.blur?.();
+    }
   }));
   $('#cb-cat-q').innerHTML = attDir === 'in' ? 'पैसा कहाँ से आया? <small>Money in from</small>' : 'पैसा कहाँ गया? <small>Money spent on</small>';
   $('#cash-form').classList.toggle('is-out', attDir === 'out');
   const parties = Object.entries(useGet('party')).sort((a, b) => b[1] - a[1]).slice(0, 30).map((x) => x[0]);
   $('#cq-parties').innerHTML = parties.map((p) => `<option value="${esc(p)}">`).join('');
+  syncCashOrderPanel();
   cbPreview();
 }
 // One plain sentence of what will be saved, so the person can check before saving.
@@ -947,10 +1233,31 @@ function cbPreview() {
     pickedEl.hidden = !f.category.value;
     pickedEl.textContent = f.category.value ? `✓ ${match ? match[0] + ' ' : ''}${f.category.value}` : '';
   }
+  const btn = $('#cb-save');
+  btn.className = `btn btn-big ${inn ? 'cb-in' : 'cb-out'}`;
+
+  if (isOrderIncome()) {
+    renderCashOrderMath();
+    if (cboMode === 'existing') {
+      const ordTxt = cboSelected ? `ऑर्डर #${esc(cboSelected.order_number)} (${esc(cboSelected.customer_name)}) · ${esc(cboPayType)}` : '<i>नीचे से ऑर्डर चुनें</i>';
+      $('#cb-preview').innerHTML = [day, `⬇️ आया <b>${amt ? rupee(amt) : '₹ ?'}</b>`, ordTxt, `${MODE_ICON[cashMode]} ${MODE[cashMode]}`].join(' · ');
+      btn.innerHTML = '✔ ऑर्डर में जोड़ें और सेव करें<small>Add to order &amp; save cash in</small>';
+      return;
+    }
+    const nm = ($('#cbo-cname')?.value || '').trim();
+    const it = ($('#cbo-item')?.value || '').trim();
+    const pr = Number($('#cbo-price')?.value) || 0;
+    const parts = [day, `⬇️ आया <b>${amt ? rupee(amt) : '₹ ?'}</b>`, `नया ऑर्डर${it ? `: ${esc(it)}` : ''}${pr ? ` (कुल ${rupee(pr)})` : ''}`];
+    if (nm) parts.push(`ग्राहक: ${esc(nm)}`);
+    parts.push(`${MODE_ICON[cashMode]} ${MODE[cashMode]}`);
+    $('#cb-preview').innerHTML = parts.join(' · ');
+    btn.innerHTML = '✔ नया ऑर्डर बनाएँ और सेव करें<small>Create order &amp; save cash in</small>';
+    return;
+  }
+
   const parts = [day, `${inn ? '⬇️ आया' : '⬆️ गया'} <b>${amt ? rupee(amt) : '₹ ?'}</b>`, f.category.value ? esc(f.category.value) : '<i>किस काम का?</i>', `${MODE_ICON[cashMode]} ${MODE[cashMode]}`];
   if (f.party.value.trim()) parts.push(`${inn ? 'से' : 'को'}: ${esc(f.party.value.trim())}`);
   $('#cb-preview').innerHTML = parts.join(' · ');
-  const btn = $('#cb-save'); btn.className = `btn btn-big ${inn ? 'cb-in' : 'cb-out'}`;
   btn.innerHTML = inn ? '✔ आया — सेव करें<small>Save money in</small>' : '✔ गया — सेव करें<small>Save money out</small>';
 }
 async function loadCashToday() {
@@ -961,6 +1268,8 @@ async function loadCashToday() {
 }
 async function loadCash() {
   loadDues();
+  cboOrdersLoaded = false;
+  if (isOrderIncome() && cboMode === 'existing') loadCashOrders(true);
   const m = $('#cash-month').value;
   const { data, error } = await supabase.from('shop_cashbook').select('*').gte('entry_date', monthStart(m)).lte('entry_date', monthEnd(m)).order('entry_date', { ascending: false }).order('created_at', { ascending: false });
   if (error) { toast(friendly(error)); return; }
@@ -1509,20 +1818,174 @@ function setupForms() {
   cf.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => { attDir = b.dataset.dir; cf.querySelectorAll('[data-dir]').forEach((x) => x.classList.toggle('is-on', x === b)); fillCategories();
     // quick entry: form to the top, cursor in the amount
     cf.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => cf.amount.focus({ preventScroll: true }), 300); }));
+
+  // Wire unified Product Sale / Order Payment panel controls
+  document.querySelectorAll('#cbo-mode-tabs [data-omode]').forEach((b) => b.addEventListener('click', () => {
+    cboMode = b.dataset.omode;
+    syncCashOrderPanel();
+    cbPreview();
+  }));
+  $('#cbo-search')?.addEventListener('input', renderCashOrdersList);
+  $('#cbo-refresh')?.addEventListener('click', () => loadCashOrders(true));
+  document.querySelectorAll('#cbo-paytype [data-pt]').forEach((b) => b.addEventListener('click', () => {
+    setCboPayType(b.dataset.pt, true);
+    cbPreview();
+  }));
+  document.querySelectorAll('#cbo-stage-btns [data-ost]').forEach((b) => b.addEventListener('click', () => {
+    setCboNewStage(b.dataset.ost, true);
+    cbPreview();
+  }));
+  document.querySelectorAll('#cbo-item-chips [data-cpreset]').forEach((b) => b.addEventListener('click', () => {
+    const it = $('#cbo-item');
+    if (it) it.value = b.dataset.cpreset;
+    cbPreview();
+    if (!$('#cbo-price')?.value) $('#cbo-price')?.focus();
+  }));
+  $('#cbo-eq-amt')?.addEventListener('click', () => {
+    const amt = Number(cf.amount.value) || 0;
+    if (!(amt > 0)) { toast('पहले ऊपर मिली रक़म (₹) लिखें'); cf.amount.focus(); return; }
+    if ($('#cbo-price')) $('#cbo-price').value = String(Math.round(amt));
+    cboNewStageManual = false;
+    setCboNewStage('delivered', false);
+    cbPreview();
+  });
+  ['#cbo-cname', '#cbo-cphone', '#cbo-item', '#cbo-qty', '#cbo-price'].forEach((sel) => {
+    $(sel)?.addEventListener('input', cbPreview);
+  });
+  $('#cbo-cname')?.addEventListener('input', (ev) => {
+    clearTimeout(cboCustTimer);
+    cboCustTimer = setTimeout(() => suggestCashCustomer(ev.target.value), 260);
+  });
+  $('#cbo-cphone')?.addEventListener('input', (ev) => {
+    clearTimeout(cboCustTimer);
+    cboCustTimer = setTimeout(() => suggestCashCustomer(ev.target.value), 260);
+  });
+
   cf.addEventListener('submit', async (e) => {
     e.preventDefault();
     const amount = Number(cf.amount.value);
     if (!cf.category.value) { msg('#cash-msg', '👆 पहले बताएँ किस काम का पैसा है। / Choose what it was for.'); $('#cat-tiles').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (!(amount > 0)) { msg('#cash-msg', 'सही रक़म लिखें। / Enter the amount.'); cf.amount.focus(); return; }
+    const entryDate = cf.entry_date.value || todayISO();
+    const noteText = cf.note.value.trim();
+
+    if (isOrderIncome()) {
+      const btn = cf.querySelector('[type=submit]');
+      if (cboMode === 'existing') {
+        if (!cboSelected) {
+          msg('#cash-msg', '👆 पहले सूची में से ऑर्डर चुनें (या “नया ऑर्डर / बिक्री” दबाएँ)। / Pick an order first.');
+          $('#cb-order-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        if (cboSelected.balance <= 0.009) {
+          msg('#cash-msg', 'इस ऑर्डर का पूरा पैसा पहले ही मिल चुका है। / This order is already fully paid.');
+          return;
+        }
+        if (amount > cboSelected.balance + 0.01) {
+          msg('#cash-msg', `इस ऑर्डर का बाक़ी सिर्फ़ ${rupee(cboSelected.balance)} है। / Remaining balance is only ${rupee(cboSelected.balance)}.`);
+          cf.amount.focus();
+          return;
+        }
+        const refText = [cboPayType, noteText].filter(Boolean).join(' · ');
+        btn.disabled = true;
+        const { data, error } = await recordOrderInstallment(cboSelected.id, { amount, mode: cashMode, ref: refText, date: entryDate });
+        btn.disabled = false;
+        if (error || !data?.ok) {
+          msg('#cash-msg', error ? friendly(error) : (data?.message || 'सेव नहीं हुआ'));
+          return;
+        }
+        const ordId = cboSelected.id;
+        const ordNo = cboSelected.order_number;
+        const custNm = cboSelected.customer_name;
+        const newBal = Math.max(0, cboSelected.balance - amount);
+        const mEl = $('#cash-msg');
+        mEl.className = 'msg ok';
+        mEl.innerHTML = `✅ सेव हो गया — ऑर्डर <b>#${esc(ordNo)}</b> (${esc(custNm)}) में ${rupee(amount)} (${esc(cboPayType)}) जुड़ा · ${newBal > 0.009 ? `अब बाक़ी ${rupee(newBal)}` : 'पूरा भुगतान ✅'} <button type="button" class="cbo-open-ord" data-open-ord="${ordId}">📋 ऑर्डर देखें</button>`;
+        mEl.querySelector('[data-open-ord]')?.addEventListener('click', () => editOrder(ordId));
+        toast('✅ ऑर्डर और हिसाब दोनों में सेव');
+        cf.amount.value = ''; cf.note.value = '';
+        resetCashOrderInputs();
+        cboOrdersLoaded = false;
+        fillCategories(true);
+        $('#cash-month').value = entryDate.slice(0, 7);
+        loadCash();
+        loadCashOrders(true);
+        return;
+      }
+
+      // Mode B: Create new order with total price + record today's advance / full payment
+      const custName = ($('#cbo-cname')?.value || '').trim();
+      const custPhone = ($('#cbo-cphone')?.value || '').replace(/\D/g, '').slice(-10);
+      const itemName = ($('#cbo-item')?.value || '').trim();
+      const qty = Math.max(1, Math.round(Number($('#cbo-qty')?.value) || 1));
+      const totalPrice = Number($('#cbo-price')?.value) || 0;
+
+      if (!custName) { msg('#cash-msg', 'ग्राहक का नाम लिखें। / Enter customer name.'); $('#cbo-cname')?.focus(); return; }
+      if (!/^[6-9]\d{9}$/.test(custPhone)) { msg('#cash-msg', 'सही 10 अंकों का मोबाइल नंबर लिखें। / Enter a valid 10-digit mobile.'); $('#cbo-cphone')?.focus(); return; }
+      if (!itemName) { msg('#cash-msg', 'सामान का नाम लिखें या ऊपर से चुनें। / Enter product name.'); $('#cbo-item')?.focus(); return; }
+      if (!(totalPrice > 0)) { msg('#cash-msg', 'ऑर्डर की कुल कीमत (₹) लिखें। / Enter total order price.'); $('#cbo-price')?.focus(); return; }
+      if (amount > totalPrice + 0.01) {
+        msg('#cash-msg', `आज मिली रक़म (${rupee(amount)}) कुल कीमत (${rupee(totalPrice)}) से ज़्यादा है। / Received amount cannot exceed total price.`);
+        $('#cbo-price')?.focus();
+        return;
+      }
+
+      const itemsPayload = qty > 1 && totalPrice % qty === 0
+        ? [{ name: itemName, qty, rate: totalPrice / qty }]
+        : [{ name: qty > 1 ? `${itemName} (×${qty})` : itemName, qty: 1, rate: totalPrice }];
+
+      btn.disabled = true;
+      const ordRes = await supabase.rpc('staff_new_order', {
+        p_customer: { name: custName, phone: custPhone },
+        p_items: itemsPayload,
+        p_payment: null,
+        p_date: entryDate,
+        p_status: cboNewStage,
+        p_note: noteText || null,
+        p_offers: null,
+      });
+      if (ordRes.error || !ordRes.data?.ok) {
+        btn.disabled = false;
+        msg('#cash-msg', ordRes.error ? friendly(ordRes.error) : (ordRes.data?.message || 'ऑर्डर सेव नहीं हुआ'));
+        return;
+      }
+      const newOrdId = ordRes.data.order_id;
+      const newOrdNo = ordRes.data.order_number;
+      const payLabel = amount >= totalPrice - 0.01 ? 'सामान बिक्री' : 'एडवांस';
+      const refText = [payLabel, noteText].filter(Boolean).join(' · ');
+      const payRes = await recordOrderInstallment(newOrdId, { amount, mode: cashMode, ref: refText, date: entryDate });
+      btn.disabled = false;
+      if (payRes.error || !payRes.data?.ok) {
+        msg('#cash-msg', `ऑर्डर #${newOrdNo} बन गया, पर भुगतान दर्ज नहीं हुआ: ${payRes.error ? friendly(payRes.error) : (payRes.data?.message || '')}`);
+        cboOrdersLoaded = false;
+        loadCashOrders(true);
+        return;
+      }
+      const rem = Math.max(0, totalPrice - amount);
+      const mEl = $('#cash-msg');
+      mEl.className = 'msg ok';
+      mEl.innerHTML = `✅ नया ऑर्डर <b>#${esc(newOrdNo)}</b> (${esc(custName)}) बना और ${rupee(amount)} जुड़ा · कुल ${rupee(totalPrice)} · ${rem > 0.009 ? `बाक़ी ${rupee(rem)}` : 'पूरा भुगतान ✅'} <button type="button" class="cbo-open-ord" data-open-ord="${newOrdId}">📋 ऑर्डर / बिल देखें</button>`;
+      mEl.querySelector('[data-open-ord]')?.addEventListener('click', () => editOrder(newOrdId));
+      toast(`✅ नया ऑर्डर #${newOrdNo} सेव`);
+      cf.amount.value = ''; cf.note.value = '';
+      resetCashOrderInputs();
+      cboOrdersLoaded = false;
+      fillCategories(true);
+      $('#cash-month').value = entryDate.slice(0, 7);
+      loadCash();
+      loadCashOrders(true);
+      return;
+    }
+
     const btn = cf.querySelector('[type=submit]'); btn.disabled = true;
-    const { error } = await supabase.from('shop_cashbook').insert({ direction: attDir, category: cf.category.value, amount, mode: cashMode, entry_date: cf.entry_date.value || todayISO(), party: cf.party.value.trim() || null, note: cf.note.value.trim() || null });
+    const { error } = await supabase.from('shop_cashbook').insert({ direction: attDir, category: cf.category.value, amount, mode: cashMode, entry_date: entryDate, party: cf.party.value.trim() || null, note: noteText || null });
     btn.disabled = false;
     if (error) { msg('#cash-msg', friendly(error)); return; }
     msg('#cash-msg', `✅ सेव हो गया — ${attDir === 'in' ? 'आया' : 'गया'} ${rupee(amount)} · ${cf.category.value}. अगली एंट्री भरें 👇`, true); toast('✅ सेव हो गया');
     useAdd('cat-' + attDir, cf.category.value); if (cf.party.value.trim()) useAdd('party', cf.party.value.trim());
     cf.amount.value = ''; cf.party.value = ''; cf.note.value = ''; fillCategories(); // direction, mode and date stay for the next entry
     cf.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    $('#cash-month').value = cf.entry_date.value.slice(0, 7); loadCash();
+    $('#cash-month').value = entryDate.slice(0, 7); loadCash();
   });
 
   const wf = $('#worker-form');

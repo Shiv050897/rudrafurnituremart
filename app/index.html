@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=40">
+<link rel="stylesheet" href="app.css?v=41">
 </head>
 <body>
 <header class="bar">
@@ -863,7 +863,77 @@
       <div class="cq-lbl-row"><p class="cq-lbl" id="cb-cat-q">किस काम का? <small>What for</small></p><span class="cq-picked" id="cb-cat-picked" hidden></span></div>
       <div class="cq-cats" id="cat-tiles" role="group" aria-label="किस काम का"></div>
       <input type="hidden" name="category">
-      <div class="cq-row2">
+
+      <!-- Unified Product Sale / Order Payment panel (shown when Order/Sale income is picked) -->
+      <div class="cbo-panel" id="cb-order-panel" hidden>
+        <div class="cbo-tabs" id="cbo-mode-tabs" role="tablist" aria-label="ऑर्डर चुनें या नया बनाएँ">
+          <button type="button" role="tab" data-omode="existing" class="is-on" aria-selected="true">📋 पुराना ऑर्डर<small>Existing order · installment / balance</small></button>
+          <button type="button" role="tab" data-omode="new" aria-selected="false">➕ नया ऑर्डर / बिक्री<small>New order or product sale</small></button>
+        </div>
+
+        <!-- Mode A: Existing Order -->
+        <div id="cbo-existing">
+          <div id="cbo-picked" class="cbo-picked" hidden></div>
+          <div id="cbo-picker">
+            <div class="cbo-search-row">
+              <input type="search" id="cbo-search" placeholder="🔎 ऑर्डर ID, ग्राहक का नाम या मोबाइल खोजें / Search order…" autocomplete="off">
+              <button type="button" class="cbo-refresh" id="cbo-refresh" aria-label="ऑर्डर सूची ताज़ा करें">🔄</button>
+            </div>
+            <div class="cbo-list" id="cbo-list"></div>
+          </div>
+          <div class="cbo-paytype" id="cbo-paytype" hidden>
+            <span>भुगतान प्रकार <small>Type</small></span>
+            <div class="cbo-pt-btns" role="group">
+              <button type="button" data-pt="किस्त" class="is-on">किस्त<small>Installment</small></button>
+              <button type="button" data-pt="बाक़ी पैसा">बाक़ी पैसा<small>Remaining</small></button>
+              <button type="button" data-pt="एडवांस">एडवांस<small>Advance</small></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mode B: New Order / Product Sale -->
+        <div id="cbo-new" hidden>
+          <div class="cbo-grid2">
+            <label class="cbo-fld">ग्राहक का नाम * <small>Customer name</small><input type="text" id="cbo-cname" maxlength="120" autocomplete="off" placeholder="जैसे: रमेश यादव"></label>
+            <label class="cbo-fld">📱 मोबाइल * <small>10 digits</small><input type="tel" id="cbo-cphone" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="98XXXXXXXX"></label>
+          </div>
+          <div id="cbo-cust-sugg" class="ord-cust-sugg" hidden></div>
+
+          <div class="cbo-chips" id="cbo-item-chips" aria-label="जल्दी सामान चुनें">
+            <button type="button" data-cpreset="पलंग (Bed)">🛏️ पलंग</button>
+            <button type="button" data-cpreset="सोफ़ा सेट (Sofa)">🛋️ सोफ़ा</button>
+            <button type="button" data-cpreset="अलमारी (Almirah)">🚪 अलमारी</button>
+            <button type="button" data-cpreset="डाइनिंग टेबल (Dining)">🍽️ डाइनिंग</button>
+            <button type="button" data-cpreset="ड्रेसिंग टेबल (Dressing)">🪞 ड्रेसिंग</button>
+            <button type="button" data-cpreset="दीवान (Diwan)">🛋️ दीवान</button>
+            <button type="button" data-cpreset="मेज़ (Table)">🪑 मेज़</button>
+            <button type="button" data-cpreset="कुर्सी (Chair)">🪑 कुर्सी</button>
+            <button type="button" data-cpreset="TV यूनिट">📺 TV यूनिट</button>
+          </div>
+
+          <div class="cbo-item-row">
+            <label class="cbo-fld cbo-fld-item">🛋️ सामान का नाम * <small>Product / item</small><input type="text" id="cbo-item" maxlength="160" autocomplete="off" placeholder="जैसे: सगुवान डबल बेड"></label>
+            <label class="cbo-fld cbo-fld-qty">नग <small>Qty</small><input type="number" id="cbo-qty" inputmode="numeric" min="1" max="100" step="1" value="1"></label>
+          </div>
+
+          <div class="cbo-price-row">
+            <label class="cbo-fld">💰 ऑर्डर की कुल कीमत ₹ * <small>Total order / product price</small><input type="number" id="cbo-price" inputmode="numeric" min="1" step="1" placeholder="जैसे: 25000"></label>
+            <button type="button" class="cbo-eq-btn" id="cbo-eq-amt">＝ मिली रक़म<small>Full cash sale</small></button>
+          </div>
+
+          <div class="cbo-stage-row">
+            <span>स्थिति <small>Status</small></span>
+            <div class="cbo-pt-btns" id="cbo-stage-btns" role="group">
+              <button type="button" data-ost="delivered" class="is-on">🏠 सामान दे दिया<small>Direct sale</small></button>
+              <button type="button" data-ost="confirmed">🤝 नया ऑर्डर पक्का<small>To be made / delivered</small></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cbo-math" id="cbo-math" hidden></div>
+      </div>
+
+      <div class="cq-row2" id="cq-party-note-row">
         <input name="party" maxlength="120" placeholder="👤 किससे / किसको (ज़रूरी नहीं)" aria-label="नाम / Person" autocomplete="off" list="cq-parties">
         <input name="note" maxlength="300" placeholder="📝 नोट (ज़रूरी नहीं)" aria-label="नोट / Note" autocomplete="off">
       </div>
@@ -1077,6 +1147,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=52"></script>
+<script type="module" src="app.js?v=53"></script>
 </body>
 </html>

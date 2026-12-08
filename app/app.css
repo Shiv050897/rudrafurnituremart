@@ -1058,5 +1058,77 @@ input,select,textarea{font-size:18px!important}
 #tab-att .ap-tot{background:transparent;padding:0;border-radius:0;color:var(--in);font-size:14px}
 #tab-att .af-undo{margin-top:12px;min-height:44px;border-radius:12px}
 
+/* ================= Cash Book: Unified Product Sale / Order Payment panel ================= */
+.cbo-panel{margin-top:10px;padding:12px;border:1.5px solid var(--line);border-radius:14px;background:#FAF6EE}
+.cbo-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#EFE3CB;padding:4px;border-radius:11px;margin-bottom:10px}
+.cbo-tabs button{min-height:46px;padding:6px 8px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:14px;font-weight:800;color:var(--ink2);cursor:pointer;line-height:1.15;text-align:center}
+.cbo-tabs button small{display:block;font-size:10.5px;font-weight:600;color:var(--muted);margin-top:2px}
+.cbo-tabs button.is-on{background:#fff;color:var(--walnut);box-shadow:0 1px 4px rgba(47,35,25,.14)}
+.cbo-tabs button.is-on small{color:var(--ink2)}
+
+.cbo-search-row{display:flex;gap:6px;align-items:center}
+.cbo-search-row input{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:6px 12px;font-size:15px;background:#fff;color:var(--ink)}
+.cbo-refresh{flex:0 0 44px;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:16px;cursor:pointer}
+.cbo-list{margin-top:8px;display:flex;flex-direction:column;gap:6px;max-height:248px;overflow-y:auto;padding-right:2px}
+.cbo-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:56px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#fff;text-align:left;font:inherit;color:var(--ink);cursor:pointer;transition:border-color .12s,background .12s}
+.cbo-item:hover{border-color:var(--gold);background:#FFFDF9}
+.cbo-item:active{transform:scale(.99)}
+.cbo-item-l{min-width:0;display:flex;flex-direction:column;gap:2px}
+.cbo-item-l b{font-size:14.5px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbo-item-l small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbo-item-r{flex:0 0 auto;text-align:right;font-variant-numeric:tabular-nums}
+.cbo-item-r b{display:block;font-size:14.5px;font-weight:800;color:var(--out)}
+.cbo-item-r b.is-paid{color:var(--in)}
+.cbo-item-r small{display:block;font-size:11px;color:var(--muted)}
+.cbo-empty{padding:14px 10px;text-align:center;font-size:13px;color:var(--muted)}
+
+.cbo-picked{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1.5px solid var(--in);border-radius:11px;background:#fff}
+.cbo-picked-l{min-width:0}
+.cbo-picked-l b{display:block;font-size:15px;font-weight:800;color:var(--ink)}
+.cbo-picked-l small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.cbo-chg-btn{flex:0 0 auto;min-height:38px;padding:6px 12px;border:1px solid var(--line);border-radius:9px;background:#FAF6EE;font:inherit;font-size:12.5px;font-weight:800;color:var(--walnut);cursor:pointer}
+
+.cbo-paytype,.cbo-stage-row{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.cbo-paytype>span,.cbo-stage-row>span{font-size:12.5px;font-weight:800;color:var(--ink2)}
+.cbo-paytype>span small,.cbo-stage-row>span small{color:var(--muted);font-weight:600}
+.cbo-pt-btns{display:flex;gap:6px}
+.cbo-pt-btns button{flex:1;min-height:44px;padding:5px 8px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font:inherit;font-size:13px;font-weight:800;color:var(--ink2);cursor:pointer;line-height:1.15}
+.cbo-pt-btns button small{display:block;font-size:10px;font-weight:600;color:var(--muted)}
+.cbo-pt-btns button.is-on{background:var(--in-bg);border-color:var(--in);color:var(--in)}
+.cbo-pt-btns button.is-on small{color:var(--in)}
+
+.cbo-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cbo-fld{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:800;color:var(--ink2)}
+.cbo-fld small{font-weight:600;color:var(--muted);font-size:11px}
+.cbo-fld input{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:6px 10px;font-size:15px;font-weight:700;background:#fff;color:var(--ink);width:100%;box-sizing:border-box}
+.cbo-fld input:focus{outline:none;border-color:var(--gold)}
+
+.cbo-chips{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0 8px}
+.cbo-chips button{min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font:inherit;font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer}
+.cbo-chips button:active{transform:scale(.97)}
+
+.cbo-item-row{display:grid;grid-template-columns:1fr 76px;gap:8px}
+.cbo-price-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:8px}
+.cbo-eq-btn{min-height:44px;padding:5px 12px;border:1.5px solid var(--in);border-radius:10px;background:var(--in-bg);font:inherit;font-size:12.5px;font-weight:800;color:var(--in);cursor:pointer;line-height:1.15;white-space:nowrap}
+.cbo-eq-btn small{display:block;font-size:10px;font-weight:600}
+
+.cbo-math{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff;border:1px solid var(--line);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center;font-variant-numeric:tabular-nums}
+.cbo-math.is-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.cbo-math>div span{display:block;font-size:11px;font-weight:700;color:var(--muted)}
+.cbo-math>div b{display:block;font-size:15px;font-weight:800;color:var(--ink);margin-top:1px}
+.cbo-math>div.is-in b{color:var(--in)}
+.cbo-math>div.is-out b{color:var(--out)}
+.cbo-math-warn{grid-column:1/-1;margin:4px 0 0;padding-top:6px;border-top:1px solid var(--line);font-size:12.5px;font-weight:800;color:var(--out);text-align:left}
+
+.cq-row2.is-note-only{grid-template-columns:1fr}
+.cq-row2.is-note-only input[name="party"]{display:none}
+
+.cbo-open-ord{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:4px 10px;border:1px solid var(--in);border-radius:8px;background:#fff;color:var(--in);font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+
+@media(max-width:480px){
+  .cbo-grid2{grid-template-columns:1fr}
+  .cbo-math.is-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
 
 
