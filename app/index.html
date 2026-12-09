@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=44">
+<link rel="stylesheet" href="app.css?v=45">
 </head>
 <body>
 <header class="bar">
@@ -50,8 +50,8 @@
   <div class="side-group only-mgr"><h3>आज का काम <small>Daily</small></h3>
     <button type="button" data-go="home"  class="only-mgr"><span class="ic">🏠</span><span><b>आज</b><small>Today</small></span></button>
     <button type="button" data-go="projects" class="only-mgr"><span class="ic">🏗️</span><span><b>प्रोजेक्ट प्रबंधन</b><small>Project Management</small></span></button>
-    <button type="button" data-go="orders" data-seg="pay" class="only-mgr"><span class="ic">💳</span><span><b>पैसे जाँचें</b><small>Check payments</small></span></button>
     <button type="button" data-go="orders" data-seg="ord" class="only-mgr"><span class="ic">🛒</span><span><b>ऑर्डर</b><small>Orders</small></span></button>
+    <button type="button" data-go="orders" data-seg="pay" class="only-mgr"><span class="ic">💳</span><span><b>पैसे जाँचें</b><small>Check payments</small></span></button>
     <button type="button" data-go="orders" data-seg="enq" class="only-mgr"><span class="ic">📝</span><span><b>पूछताछ</b><small>Enquiries</small></span></button>
     <button type="button" data-go="att"  class="only-mgr"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
     <button type="button" data-go="cash" data-dir="in" class="only-mgr"><span class="ic">⬇️</span><span><b>पैसा आया</b><small>Money in</small></span></button>
@@ -165,9 +165,9 @@
     </div>
     <button type="button" class="btn btn-main ord-new-btn" data-go="order">➕ नया ऑर्डर / बिल<small>New order → payment → bill → share</small></button>
     <div class="toggle seg" id="orders-seg" role="group" aria-label="कौन सी सूची">
-      <button type="button" data-seg="pay" class="is-on">💳 पैसे जाँचें<small>Payments</small><b class="count" id="c-pay"></b></button>
+      <button type="button" data-seg="ord" class="is-on">🛒 ऑर्डर<small>Orders</small><b class="count" id="c-ord"></b></button>
+      <button type="button" data-seg="pay">💳 पैसे जाँचें<small>Payments</small><b class="count" id="c-pay"></b></button>
       <button type="button" data-seg="enq">📝 पूछताछ<small>Enquiries</small><b class="count" id="c-enq"></b></button>
-      <button type="button" data-seg="ord">🛒 ऑर्डर<small>Orders</small><b class="count" id="c-ord"></b></button>
     </div>
     <div class="ord-search-bar" id="orders-search-wrap">
       <input type="search" id="orders-search" class="cu-search" placeholder="🔎 ऑर्डर ID (RFM-...), नाम या मोबाइल से खोजें / Search by unique Order ID, name or phone" autocomplete="off">
@@ -224,6 +224,7 @@
       <div class="ord-head-btns">
         <button type="button" class="btn btn-soft small" id="ord-lookup-toggle">🔎 ID खोजें</button>
         <button type="button" class="btn btn-soft small" id="ord-new-reset" hidden>➕ नया</button>
+        <button type="button" class="btn btn-soft small ord-cancel-btn" id="ord-cancel-top">✖ रद्द करें</button>
       </div>
     </div>
 
@@ -254,7 +255,7 @@
         </div>
         <div class="ob-grid2">
           <label class="ob-fld">नाम * <small>Name</small><input name="name" maxlength="120" autocomplete="off" enterkeyhint="next" placeholder="जैसे: रमेश यादव"></label>
-          <label class="ob-fld">📱 मोबाइल * <small>10 digits</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="off" enterkeyhint="next" placeholder="98XXXXXXXX"></label>
+          <label class="ob-fld">📱 मोबाइल <small>Optional · ज़रूरी नहीं</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="off" enterkeyhint="next" placeholder="ज़रूरी नहीं / optional"></label>
         </div>
         <div id="ord-cust-sugg" class="ord-cust-sugg" hidden></div>
         <details class="ob-extra" id="ob-cust-extra">
@@ -294,19 +295,24 @@
         </div>
       </div>
 
-      <!-- 3. Payments & Installments (1-tap full / add installment / none, with date received) -->
+      <!-- 3. Payments & Installments (Advance & Installments by default; Full Paid is optional) -->
       <div class="card ob-card" id="ob-pay">
         <div class="ob-card-head">
-          <h2><span class="ob-n">3</span> 💰 पैसे और किस्तें <small class="en">Installments</small></h2>
+          <h2><span class="ob-n">3</span> 💰 पैसे और किस्तें <small class="en">Advance &amp; Installments</small></h2>
           <span class="ob-card-sum" id="peek-pay">₹0</span>
         </div>
         <div id="ord-inst-history" hidden></div>
         <p class="hint" id="ord-paid-before" hidden></p>
-        <div class="ob-pay-quick" id="ord-pay-quick">
-          <button type="button" id="ord-inst-full" class="is-good">✅ पूरा मिला<small>Full paid</small></button>
+        <div class="ob-pay-quick" id="ord-pay-quick" role="group" aria-label="भुगतान का तरीक़ा">
+          <button type="button" id="ord-inst-adv" class="is-on">💵 एडवांस<small>Advance paid</small></button>
           <button type="button" id="ord-inst-add">➕ किस्त जोड़ें<small>Add installment</small></button>
-          <button type="button" id="ord-inst-none">⏳ कुछ नहीं<small>Pay later</small></button>
+          <button type="button" id="ord-inst-none">⏳ अभी नहीं<small>Pay later</small></button>
         </div>
+        <div class="ob-pay-status" id="ord-pay-status">💵 केवल एडवांस / किस्त दर्ज करें · Advance / Installment mode</div>
+        <label class="ob-fullpaid-opt" id="ord-fullpaid-wrap">
+          <input type="checkbox" id="ord-inst-full-chk">
+          <span><b>✅ पूरा भुगतान मिला (वैकल्पिक)</b><small>Optional — tick only if customer paid the full amount</small></span>
+        </label>
         <div id="ord-inst-rows" class="ord-inst-rows"></div>
         <button type="button" class="btn btn-main ord-inst-save-now" id="ord-inst-save-now" hidden>✔ ऊपर भरी किस्तें अभी सेव करें<small>Save entered installment(s) now</small></button>
       </div>
@@ -357,7 +363,10 @@
           <span class="ok">मिला<small>Paid</small><b id="ord-paid-sum">₹0</b></span>
           <span class="due">बाक़ी<small>Pending</small><b id="ord-pending">₹0</b></span>
         </div>
-        <button class="btn btn-main btn-big" type="submit" id="ord-save">✔ ऑर्डर सेव करें<small>Save order &amp; installments</small></button>
+        <div class="ob-bar-actions">
+          <button class="btn btn-soft btn-big ord-cancel-btn" type="button" id="ord-cancel">✖ रद्द करें<small>Cancel</small></button>
+          <button class="btn btn-main btn-big" type="submit" id="ord-save">✔ ऑर्डर सेव करें<small>Save order &amp; installments</small></button>
+        </div>
       </div>
       <p class="msg" id="ord-msg" role="status"></p>
       <div id="ord-done" hidden></div>
@@ -945,7 +954,7 @@
         <div id="cbo-new" hidden>
           <div class="cbo-grid2">
             <label class="cbo-fld">ग्राहक का नाम * <small>Customer name</small><input type="text" id="cbo-cname" maxlength="120" autocomplete="off" placeholder="जैसे: रमेश यादव"></label>
-            <label class="cbo-fld">📱 मोबाइल * <small>10 digits</small><input type="tel" id="cbo-cphone" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="98XXXXXXXX"></label>
+            <label class="cbo-fld">📱 मोबाइल <small>Optional · ज़रूरी नहीं</small><input type="tel" id="cbo-cphone" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="ज़रूरी नहीं / optional"></label>
           </div>
           <div id="cbo-cust-sugg" class="ord-cust-sugg" hidden></div>
 
@@ -1266,6 +1275,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=56"></script>
+<script type="module" src="app.js?v=57"></script>
 </body>
 </html>

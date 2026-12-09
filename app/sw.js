@@ -1,6 +1,6 @@
 // Rudra Management app — keeps the app screens on the phone so it opens fast,
 // even on a weak village network. Data (Supabase) is never cached.
-const VERSION = 'rudra-management-v63';
+const VERSION = 'rudra-management-v64';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'analytics.js', 'projects.js', 'export.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

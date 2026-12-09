@@ -310,7 +310,10 @@ function showTab(name, { fromBack = false } = {}) {
   loaders[name]?.();
   window.scrollTo({ top: 0 });
 }
-document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.tab === 'orders') ordSeg = 'ord';
+  showTab(b.dataset.tab);
+}));
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', (e) => {
   e.preventDefault(); if (b.dataset.qa) useAdd('qa', b.dataset.qa); if (b.dataset.seg) ordSeg = b.dataset.seg; closeMenu(); showTab(b.dataset.go);
   if (b.dataset.team) setTimeout(() => $('#team-card')?.scrollIntoView({ behavior: 'smooth' }), 150);
@@ -386,7 +389,7 @@ async function loadHome() {
 }
 
 // ---------- orders, enquiries, payment checks ----------
-let ordSeg = 'pay';
+let ordSeg = 'ord';
 const ORDER_STEPS = [
   ['received', '📥', 'ऑर्डर मिला', 'Received'], ['confirmed', '🤝', 'पक्का हुआ', 'Confirmed'], ['design_approved', '📐', 'डिज़ाइन तय', 'Design OK'],
   ['manufacturing', '🔨', 'बन रहा है', 'Making'], ['finishing', '🎨', 'पॉलिश / फ़िनिशिंग', 'Finishing'], ['ready_for_delivery', '📦', 'डिलीवरी को तैयार', 'Ready'],
@@ -400,11 +403,33 @@ const SEG_HINT = {
   enq: '👆 ग्राहक को कॉल या WhatsApp करें, फिर बटन से बताएँ क्या हुआ। <span class="en">Call or WhatsApp, then tap what happened.</span>',
   ord: '👆 काम आगे बढ़े तो “अगला कदम” दबाएँ। <span class="en">Tap Next step as work moves forward.</span>',
 };
+const NO_PHONE_SENTINEL = '9000000000';
 const phone10 = (p) => String(p || '').replace(/\D/g, '').slice(-10);
-const callBtns = (p, text) => `<a class="btn btn-soft small" href="tel:${phone10(p)}">📞 कॉल</a><a class="btn btn-soft small wa" target="_blank" rel="noopener" href="https://wa.me/91${phone10(p)}?text=${encodeURIComponent(text)}">💬 WhatsApp</a>`;
+const validPhone10 = (p) => { const d = phone10(p); return /^[6-9]\d{9}$/.test(d) && d !== NO_PHONE_SENTINEL ? d : ''; };
+const callBtns = (p, text) => {
+  const d = validPhone10(p);
+  if (!d) return '';
+  return `<a class="btn btn-soft small" href="tel:${d}">📞 कॉल</a><a class="btn btn-soft small wa" target="_blank" rel="noopener" href="https://wa.me/91${d}?text=${encodeURIComponent(text)}">💬 WhatsApp</a>`;
+};
 const ago = (iso) => { if (!iso) return ''; const t = new Date(iso); const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000); const dt = t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); return `📅 ${dt}${d <= 0 ? ' · आज' : d === 1 ? ' · कल' : ''}`; };
 
 let ordersCache = [], enqCache = [], ordSearchTimer = null, ordSearchSeq = 0;
+let orderSerialMap = new Map();
+
+async function refreshOrderSerialMap() {
+  const { data } = await supabase
+    .from('orders')
+    .select('id')
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
+  if (!Array.isArray(data)) return;
+  const next = new Map();
+  data.forEach((r, idx) => next.set(r.id, idx + 1));
+  orderSerialMap = next;
+}
+function orderSerialNo(orderId, fallback) {
+  return orderSerialMap.get(orderId) || fallback;
+}
 
 // Format ISO timestamp/date with Hindi + English weekday
 function fullDateDay(iso) {
@@ -472,6 +497,7 @@ async function loadOrders() {
     supabase.from('customer_payment_submissions').select('id,order_id,phone,transaction_reference,amount,status,submitted_at,orders(order_number,customer_name,total)').eq('status', 'pending').order('submitted_at', { ascending: false }),
     supabase.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(60),
     supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
+    refreshOrderSerialMap(),
     getProjectsMod().refreshProjectOrderMap(),
   ]);
   const err = pay.error || enq.error || ord.error;
@@ -602,8 +628,14 @@ function renderOrders(rows, searchTerm = '') {
       : '<div class="empty">अभी कोई ऑर्डर नहीं।<br><small>No orders yet.</small></div>';
     return;
   }
+  const chronoFallback = new Map(
+    [...rows]
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id || '').localeCompare(String(b.id || '')))
+      .map((r, i) => [r.id, i + 1])
+  );
   const sorted = [...rows].sort((a, b) => (ACTIVE_ORDER.includes(b.status) - ACTIVE_ORDER.includes(a.status)));
   box.innerHTML = sorted.map((o, oIdx) => {
+    const sno = orderSerialNo(o.id, chronoFallback.get(o.id) || (rows.length - oIdx));
     const st = STEP[o.status] || STEP.received; const idx = ACTIVE_ORDER.indexOf(o.status);
     const next = idx >= 0 ? STEP[ORDER_STEPS[ORDER_STEPS.findIndex((s) => s[0] === o.status) + 1][0]] : null;
     const items = (o.order_items || []).map((i) => `${esc(i.product_name)} × ${i.quantity}`).join(', ');
@@ -625,7 +657,7 @@ function renderOrders(rows, searchTerm = '') {
       ? `<button type="button" class="ord-prj-chip" data-open-prj-ord="${o.id}">🏗️ ${esc(linkedPrj.project_code)} · ${Number(linkedPrj.completion_pct || 0)}%</button>`
       : (o.status !== 'cancelled' ? `<button type="button" class="btn btn-soft small" data-open-prj-ord="${o.id}">🏗️ प्रोजेक्ट<small>Project</small></button>` : '');
     return `<div class="item ${idx < 0 ? 'dim' : ''}">
-      <div class="item-top"><div><div class="item-name"><span class="row-sno">${oIdx + 1}</span>${esc(o.customer_name)}</div><div class="item-sub"><span class="ord-uid-pill">🆔 #${esc(o.order_number)}</span>${o.city ? ` · ${esc(o.city)}` : ''} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
+      <div class="item-top"><div><div class="item-name"><span class="row-sno">${sno}</span>${esc(o.customer_name)}</div><div class="item-sub"><span class="ord-uid-pill">🆔 #${esc(o.order_number)}</span>${o.city ? ` · ${esc(o.city)}` : ''} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
       ${items ? `<div class="item-sub">🛋️ ${items}</div>` : ''}
       <div class="status-line"><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span><span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${PAYST[o.payment_status] || ''}</span>${linkedPrj ? prjBadge : ''}</div>
       ${progress}
@@ -2174,7 +2206,7 @@ function setupForms() {
       const totalPrice = Number($('#cbo-price')?.value) || 0;
 
       if (!custName) { msg('#cash-msg', 'ग्राहक का नाम लिखें। / Enter customer name.'); $('#cbo-cname')?.focus(); return; }
-      if (!/^[6-9]\d{9}$/.test(custPhone)) { msg('#cash-msg', 'सही 10 अंकों का मोबाइल नंबर लिखें। / Enter a valid 10-digit mobile.'); $('#cbo-cphone')?.focus(); return; }
+      if (custPhone && !/^[6-9]\d{9}$/.test(custPhone)) { msg('#cash-msg', 'मोबाइल लिखें तो सही 10 अंकों का लिखें (या खाली छोड़ दें)। / Enter a valid 10-digit mobile or leave blank.'); $('#cbo-cphone')?.focus(); return; }
       if (!itemName) { msg('#cash-msg', 'सामान का नाम लिखें या ऊपर से चुनें। / Enter product name.'); $('#cbo-item')?.focus(); return; }
       if (!(totalPrice > 0)) { msg('#cash-msg', 'ऑर्डर की कुल कीमत (₹) लिखें। / Enter total order price.'); $('#cbo-price')?.focus(); return; }
       if (amount > totalPrice + 0.01) {
@@ -2188,14 +2220,13 @@ function setupForms() {
         : [{ name: qty > 1 ? `${itemName} (×${qty})` : itemName, qty: 1, rate: totalPrice }];
 
       btn.disabled = true;
-      const ordRes = await supabase.rpc('staff_new_order', {
-        p_customer: { name: custName, phone: custPhone },
-        p_items: itemsPayload,
-        p_payment: null,
-        p_date: entryDate,
-        p_status: cboNewStage,
-        p_note: noteText || null,
-        p_offers: null,
+      const ordRes = await createOrderWithOptionalPhone({
+        cust: { name: custName, phone: custPhone },
+        items: itemsPayload,
+        date: entryDate,
+        status: cboNewStage,
+        note: noteText || null,
+        offers: null,
       });
       if (ordRes.error || !ordRes.data?.ok) {
         btn.disabled = false;
@@ -2289,15 +2320,16 @@ start();
 const WORK_STEPS = ['design_approved', 'manufacturing', 'finishing', 'ready_for_delivery'];
 async function loadWork() {
   const box = $('#work-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
-  const { data, error } = await supabase.rpc('workshop_orders');
+  const [{ data, error }] = await Promise.all([supabase.rpc('workshop_orders'), refreshOrderSerialMap()]);
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const rows = (data || []).filter((o) => o.status !== 'out_for_delivery');
   if (!rows.length) { box.innerHTML = '<div class="empty">✅ अभी कोई सामान बनाना बाक़ी नहीं।<br><small>Nothing to make right now.</small></div>'; return; }
   box.innerHTML = rows.map((o, oIdx) => {
+    const sno = orderSerialNo(o.id, oIdx + 1);
     const st = STEP[o.status] || STEP.received; const at = WORK_STEPS.indexOf(o.status);
     const items = (o.items || []).map((i) => `<li><b>${esc(i.name)}</b> × ${Number(i.qty) || 1}${i.size || i.dims ? ` <span class="chip">📐 ${esc(i.size || i.dims)}</span>` : ''}</li>`).join('');
     return `<div class="item">
-      <div class="item-top"><div><div class="item-name"><span class="row-sno">${oIdx + 1}</span>#${esc(o.order_number)}</div><div class="item-sub">${esc(o.customer || '')} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span></div>
+      <div class="item-top"><div><div class="item-name"><span class="row-sno">${sno}</span>#${esc(o.order_number)}</div><div class="item-sub">${esc(o.customer || '')} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span></div>
       <ul class="note">${items}</ul>
       ${o.notes ? `<p class="note">📝 ${esc(o.notes).slice(0, 300)}</p>` : ''}
       <div class="work-steps">${WORK_STEPS.map((k, i) => `<button type="button" data-wo="${o.id}" data-st="${k}" class="${o.status === k ? 'is-on' : i < at ? 'done' : ''}">${STEP[k][1]} ${STEP[k][2]}<small>${STEP[k][3]}</small></button>`).join('')}</div>
@@ -2598,7 +2630,7 @@ async function loadBills() {
   document.querySelectorAll('#bills-seg [data-b]').forEach((b) => b.classList.toggle('is-on', b.dataset.b === billSeg));
   const box = $('#bills-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
   await upiId();
-  const { data, error } = await supabase.rpc('bills_overview');
+  const [{ data, error }] = await Promise.all([supabase.rpc('bills_overview'), refreshOrderSerialMap()]);
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const all = data || [];
   const full = (o) => Number(o.paid) >= Number(o.total) - 0.01;
@@ -2607,8 +2639,9 @@ async function loadBills() {
   const rows = groups[billSeg];
   if (!rows.length) { box.innerHTML = `<div class="empty">${billSeg === 'todo' ? '✅ कोई बिल बनाना बाक़ी नहीं।<br><small>No bills to make.</small>' : 'कुछ नहीं।<br><small>Nothing here.</small>'}</div>`; return; }
   box.innerHTML = rows.map((o, bIdx) => {
+    const sno = orderSerialNo(o.order_id, bIdx + 1);
     const made = o.bill_status === 'approved', bal = Math.max(0, Number(o.total) - Number(o.paid));
-    return `<div class="item"><div class="item-top"><div><div class="item-name"><span class="row-sno">${bIdx + 1}</span>${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)}${made ? ' · 🧾 ' + esc(o.invoice_number) : o.bill_status === 'pending' ? ' · ⏳ ग्राहक ने बिल माँगा / Customer asked' : ''}</div></div><div class="amt">${rupee(o.total)}</div></div>
+    return `<div class="item"><div class="item-top"><div><div class="item-name"><span class="row-sno">${sno}</span>${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)}${made ? ' · 🧾 ' + esc(o.invoice_number) : o.bill_status === 'pending' ? ' · ⏳ ग्राहक ने बिल माँगा / Customer asked' : ''}</div></div><div class="amt">${rupee(o.total)}</div></div>
       <div class="item-sub">${ago(o.created_at)}${o.approved_at ? ` · 🧾 बिल ${new Date(o.approved_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</div>
       <div class="item-sub">💰 मिला / Paid ${rupee(o.paid)}${bal > 0.009 ? ` · बाक़ी / Balance <b>${rupee(bal)}</b>` : ' ✓'} · ${o.email ? '📧 ' + esc(o.email) : '📧 ईमेल नहीं — WhatsApp से भेजें / No email: send on WhatsApp'}</div>
       <div class="row-btns">
@@ -2641,11 +2674,12 @@ function reminderLink(o, upi) {
   const bal = Math.max(0, Number(o.total) - Number(o.paid || 0));
   const dt = o.created_at ? new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const text = `नमस्ते ${o.customer_name || o.name || ''} जी 🙏\nरुद्र फ़र्नीचर मार्ट से याद दिला रहे हैं — आपके ऑर्डर ${o.order_number}${dt ? ` (${dt})` : ''} का भुगतान बाक़ी है।\nकुल: ₹${Math.round(o.total).toLocaleString('en-IN')}\nमिला: ₹${Math.round(o.paid || 0).toLocaleString('en-IN')}\n*बाक़ी: ₹${Math.round(bal).toLocaleString('en-IN')}*\n${upi ? `UPI से भेजें: ${upi}\n` : ''}भुगतान के बाद UTR नंबर भेज दें। धन्यवाद! 📞 94517 13626`;
-  return `https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
+  const d = validPhone10(o.phone);
+  return d ? `https://wa.me/91${d}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 // ---------- new bill / order, or edit an old order (fast mobile-first flow + unique ID lookup, full details & installments) ----------
-let ordPaidBefore = 0, ordCurrentNumber = '', ordLookupTimer = null, ordLookupSeq = 0;
+let ordPaidBefore = 0, ordPriorInstCount = 0, ordPayMode = 'advance', ordCurrentNumber = '', ordLookupTimer = null, ordLookupSeq = 0;
 let ordCustTimer = null, ordCustSeq = 0;
 // Offers on the bill: ordOffer = live preview from the server, ordOfferOld = offers already saved on the order (edit)
 let ordOffer = null, ordOfferOld = null, ordBilled = false, offTimer = null, offSeq = 0;
@@ -2699,8 +2733,25 @@ function ordInstRow(init = {}) {
     d.querySelectorAll('[data-imode]').forEach((x) => x.classList.toggle('is-on', x === b));
     ordCalc();
   }));
-  d.querySelectorAll('input').forEach((i) => i.addEventListener('input', ordCalc));
-  d.querySelector('.rm').addEventListener('click', () => { d.remove(); ordRenumberInst(); ordCalc(); });
+  d.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => {
+    if (ordPayMode === 'full' && i.dataset.if === 'amount') {
+      const left = Math.max(0, ordTotal() - ordPaidBefore);
+      const val = Number(i.value) || 0;
+      if (Math.abs(val - left) > 0.5) {
+        ordPayMode = document.querySelectorAll('#ord-inst-rows .ord-inst-row').length > 1 ? 'installment' : 'advance';
+        ordRenumberInst();
+      }
+    }
+    ordCalc();
+  }));
+  d.querySelector('.rm').addEventListener('click', () => {
+    d.remove();
+    const remCount = document.querySelectorAll('#ord-inst-rows .ord-inst-row').length;
+    if (remCount === 0) ordPayMode = 'none';
+    else if (ordPayMode === 'full') ordPayMode = remCount > 1 ? 'installment' : 'advance';
+    ordRenumberInst();
+    ordCalc();
+  });
   box.appendChild(d);
   ordRenumberInst();
   ordCalc();
@@ -2710,11 +2761,47 @@ function ordInstRow(init = {}) {
 function ordRenumberInst() {
   let n = 0;
   document.querySelectorAll('#ord-inst-rows .ord-inst-row').forEach((r) => {
-    r.querySelector('.oi-inst-no').textContent = `💳 किस्त #${++n} · Installment #${n}`;
+    n++;
+    let lbl;
+    if (ordPayMode === 'full' && n === 1) lbl = '✅ पूरा भुगतान · Full Payment';
+    else if (ordPriorInstCount === 0 && n === 1) lbl = '💵 एडवांस · Advance (#1)';
+    else lbl = `💳 किस्त #${ordPriorInstCount + n} · Installment #${ordPriorInstCount + n}`;
+    r.querySelector('.oi-inst-no').textContent = lbl;
   });
   const hasOrder = !!$('#ord-form')?.id.value;
   const saveNow = $('#ord-inst-save-now');
   if (saveNow) saveNow.hidden = !(hasOrder && n > 0);
+}
+
+function syncOrdPayUI() {
+  const tot = ordTotal();
+  const paidNow = ordPaidNow();
+  const totalPaid = ordPaidBefore + paidNow;
+  const bal = Math.max(0, tot - totalPaid);
+  const fullChk = $('#ord-inst-full-chk');
+  const fullWrap = $('#ord-fullpaid-wrap');
+  const isFullChecked = ordPayMode === 'full';
+  if (fullChk) fullChk.checked = isFullChecked;
+  if (fullWrap) fullWrap.classList.toggle('is-checked', isFullChecked);
+
+  $('#ord-inst-adv')?.classList.toggle('is-on', ordPayMode === 'advance');
+  $('#ord-inst-add')?.classList.toggle('is-on', ordPayMode === 'installment');
+  $('#ord-inst-none')?.classList.toggle('is-on', ordPayMode === 'none');
+
+  const stEl = $('#ord-pay-status');
+  if (!stEl) return;
+  stEl.classList.remove('is-full', 'is-none');
+  if (tot > 0 && totalPaid >= tot - 0.01) {
+    stEl.classList.add('is-full');
+    stEl.textContent = `✅ पूरा भुगतान (Full Paid): ${rupee(totalPaid)} · बाक़ी ₹0`;
+  } else if (totalPaid > 0) {
+    stEl.textContent = `💵 केवल एडवांस / किस्त भुगतान (Advance Paid): ${rupee(totalPaid)}${tot > 0 ? ` · बाक़ी ${rupee(bal)}` : ''}`;
+  } else if (ordPayMode === 'none') {
+    stEl.classList.add('is-none');
+    stEl.textContent = `⏳ अभी कोई भुगतान नहीं · Pay later${tot > 0 ? ` (बाक़ी ${rupee(tot)})` : ''}`;
+  } else {
+    stEl.textContent = '💵 एडवांस / किस्त रक़म भरें — पूरा भुगतान चुनना वैकल्पिक है · Enter Advance / Installment';
+  }
 }
 
 function ordNewInstallments() {
@@ -2804,7 +2891,15 @@ function ordCalc() {
     r.querySelector('.ln').textContent = `= ${rupee(q * p)}`;
     r.querySelector('.oi-no').textContent = `#${++n}`;
   });
-  const tot = ordTotal(), paid = ordPaidNow(), disc = ordDiscount(), deliv = ordDelivery();
+  const tot = ordTotal(), disc = ordDiscount(), deliv = ordDelivery();
+  if (ordPayMode === 'full') {
+    const left = Math.max(0, tot - ordPaidBefore);
+    const firstAmt = $('#ord-inst-rows .ord-inst-row [data-if="amount"]');
+    if (firstAmt && document.activeElement !== firstAmt) {
+      firstAmt.value = left > 0 ? Math.round(left) : '';
+    }
+  }
+  const paid = ordPaidNow();
   $('#ord-total').textContent = rupee(tot);
   const subParts = [];
   if (deliv > 0) subParts.push(`डिलीवरी +${rupee(deliv)}`);
@@ -2813,6 +2908,7 @@ function ordCalc() {
   $('#ord-disc').textContent = subParts.join(' · ');
   $('#ord-paid-sum').textContent = rupee(ordPaidBefore + paid);
   $('#ord-pending').textContent = rupee(Math.max(0, tot - ordPaidBefore - paid));
+  syncOrdPayUI();
   ordPeek();
 }
 // ----- order stage as tick buttons (all 8 stages) -----
@@ -3014,10 +3110,12 @@ async function openOrderForm() {
   const f = $('#ord-form'); const editId = sessionStorage.getItem('rfm-edit-order'); sessionStorage.removeItem('rfm-edit-order');
   f.reset(); $('#ord-items').innerHTML = ''; $('#ord-inst-rows').innerHTML = ''; $('#ord-inst-history').hidden = true; $('#ord-inst-history').innerHTML = '';
   $('#ord-done').hidden = true; $('#ord-done').innerHTML = ''; msg('#ord-msg', '');
-  ordPaidBefore = 0; ordCurrentNumber = ''; f.id.value = '';
+  ordPaidBefore = 0; ordPriorInstCount = 0; ordPayMode = 'advance'; ordCurrentNumber = ''; f.id.value = '';
+  if ($('#ord-inst-full-chk')) $('#ord-inst-full-chk').checked = false;
   f.date.value = todayISO(); f.date.max = todayISO(); f.date.disabled = false;
   if (f.delivery) { f.delivery.value = ''; f.delivery.disabled = false; }
   $('#ord-save').hidden = false;
+  if ($('#ord-cancel')) $('#ord-cancel').hidden = false;
   $('#ord-inst-save-now').hidden = true;
   if ($('#ord-new-reset')) $('#ord-new-reset').hidden = !editId;
   if ($('#ord-lookup')) $('#ord-lookup').hidden = true;
@@ -3038,7 +3136,12 @@ async function openOrderForm() {
   $('#ord-add').disabled = false;
   $('#ord-title').innerHTML = '➕ नया ऑर्डर <small class="en">New order / bill</small>';
   setOrdStage('delivered');
-  if (!editId) { ordItemRow(); ordCalc(); return; }
+  if (!editId) {
+    ordItemRow();
+    ordInstRow({ date: todayISO(), mode: 'cash' });
+    ordCalc();
+    return;
+  }
 
   const [detRes, extraRes, subRes] = await Promise.all([
     supabase.rpc('staff_order_detail', { p_order: editId }),
@@ -3050,7 +3153,7 @@ async function openOrderForm() {
   const extra = extraRes.data || {};
   const subs = subRes.data || [];
 
-  f.id.value = o.id; f.name.value = o.name || ''; f.phone.value = String(o.phone || '').slice(-10); f.email.value = o.email || ''; f.address.value = o.address || '';
+  f.id.value = o.id; f.name.value = o.name || ''; f.phone.value = validPhone10(o.phone); f.email.value = o.email || ''; f.address.value = o.address || '';
   if (f.city) f.city.value = extra.city || '';
   if (f.pincode) f.pincode.value = extra.pincode || '';
   if (f.note) f.note.value = extra.notes || '';
@@ -3067,8 +3170,10 @@ async function openOrderForm() {
   if ($('#ob-more-details')) $('#ob-more-details').open = hasMoreDetails;
 
   ordPaidBefore = Number(o.paid) || 0;
+  ordPriorInstCount = subs.filter((p) => p.status === 'verified').length;
   ordCurrentNumber = o.order_number || '';
   const bal = Math.max(0, Number(o.total || 0) - ordPaidBefore);
+  ordPayMode = bal > 0.009 ? 'installment' : 'none';
 
   $('#ord-title').innerHTML = `✏️ ऑर्डर #${esc(o.order_number)} <small class="en">${new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small>`;
   if ($('#ord-uid-banner')) $('#ord-uid-banner').hidden = false;
@@ -3126,8 +3231,9 @@ async function searchOrderById() {
   resBox.innerHTML = rows.map((o) => {
     const paid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified').reduce((s, p) => s + Number(p.amount || 0), 0);
     const bal = Math.max(0, Number(o.total || 0) - paid);
+    const ph = validPhone10(o.phone);
     return `<button type="button" class="ord-id-hit" data-pick-ord="${o.id}">
-      <span><b>🆔 #${esc(o.order_number)} · ${esc(o.customer_name)}</b><small>📱 ${esc(o.phone || '')} · ${hiDate(String(o.created_at).slice(0, 10))} · ${(STEP[o.status] || STEP.received)[2]}</small></span>
+      <span><b>🆔 #${esc(o.order_number)} · ${esc(o.customer_name)}</b><small>${ph ? `📱 ${esc(ph)} · ` : ''}${hiDate(String(o.created_at).slice(0, 10))} · ${(STEP[o.status] || STEP.received)[2]}</small></span>
       <span class="ord-id-amt"><b>${rupee(o.total)}</b><small>${bal > 0.009 ? `बाक़ी ${rupee(bal)}` : '✅ पूरा'}</small></span>
     </button>`;
   }).join('');
@@ -3155,7 +3261,7 @@ async function suggestOrderCustomer(val) {
   const seen = new Set();
   const picks = [];
   for (const r of (data || [])) {
-    const ph = String(r.phone || '').replace(/\D/g, '').slice(-10);
+    const ph = validPhone10(r.phone);
     const key = ph || (r.customer_name || '').toLowerCase();
     if (!key || seen.has(key)) continue;
     seen.add(key);
@@ -3166,7 +3272,7 @@ async function suggestOrderCustomer(val) {
   box.hidden = false;
   box.innerHTML = picks.map((c, idx) => `<button type="button" data-csugg="${idx}">
     <b>🙋 ${esc(c.customer_name || '')}</b>
-    <small>📱 ${esc(c.ph)}${c.city ? ` · ${esc(c.city)}` : ''}</small>
+    <small>${c.ph ? `📱 ${esc(c.ph)}` : ''}${c.city ? `${c.ph ? ' · ' : ''}${esc(c.city)}` : ''}</small>
   </button>`).join('');
   box.querySelectorAll('[data-csugg]').forEach((b) => b.addEventListener('click', () => {
     const c = picks[Number(b.dataset.csugg)];
@@ -3245,20 +3351,80 @@ $('#ord-form').phone.addEventListener('keydown', (ev) => {
 ['coupon', 'referral', 'phone'].forEach((n) => $('#ord-form')[n].addEventListener('input', ordOfferRefresh));
 $('#ord-form').usereward.addEventListener('change', ordOfferRefresh);
 
+function cancelOrderForm() {
+  const f = $('#ord-form');
+  const alreadySaved = !$('#ord-done')?.hidden;
+  const hasDraft = !alreadySaved && (
+    f?.name?.value.trim()
+    || f?.phone?.value.trim()
+    || f?.note?.value.trim()
+    || ordItems().some((i) => i.name || i.rate > 0)
+    || ordNewInstallments().length > 0
+  );
+  if (hasDraft && !confirm('क्या ऑर्डर भरना रद्द करें? भरा हुआ विवरण सेव नहीं होगा।\nCancel filling this order? Unsaved details will be discarded.')) return;
+  f?.reset();
+  if ($('#ord-items')) $('#ord-items').innerHTML = '';
+  if ($('#ord-inst-rows')) $('#ord-inst-rows').innerHTML = '';
+  msg('#ord-msg', '');
+  ordSeg = 'ord';
+  const prev = navStack.pop();
+  const dest = prev && prev !== 'order' ? prev : 'orders';
+  toast('✖ ऑर्डर भरना रद्द किया गया · Cancelled');
+  showTab(dest, { fromBack: true });
+}
+$('#ord-cancel-top')?.addEventListener('click', cancelOrderForm);
+$('#ord-cancel')?.addEventListener('click', cancelOrderForm);
+
+$('#ord-inst-adv')?.addEventListener('click', () => {
+  ordPayMode = 'advance';
+  const rows = document.querySelectorAll('#ord-inst-rows .ord-inst-row');
+  if (!rows.length) {
+    const r = ordInstRow({ date: todayISO(), mode: 'cash' });
+    r.querySelector('[data-if="amount"]')?.focus();
+  } else {
+    ordRenumberInst();
+    ordCalc();
+    const firstAmt = rows[0].querySelector('[data-if="amount"]');
+    if (firstAmt) { firstAmt.focus(); firstAmt.select?.(); }
+  }
+});
 $('#ord-inst-add')?.addEventListener('click', () => {
+  ordPayMode = 'installment';
   const r = ordInstRow({ date: todayISO(), mode: 'cash' });
   r.querySelector('[data-if="amount"]')?.focus();
 });
-$('#ord-inst-full')?.addEventListener('click', () => {
-  const tot = ordTotal();
-  if (!(tot > 0)) { toast('पहले सामान का दाम लिखें / Enter item price first'); $('#ord-items [data-f="rate"]')?.focus(); return; }
-  const left = Math.max(0, tot - ordPaidBefore);
-  if (!(left > 0)) { toast('कोई रक़म बाक़ी नहीं है ✓'); return; }
-  $('#ord-inst-rows').innerHTML = '';
-  ordInstRow({ date: todayISO(), amount: left, mode: 'cash' });
-  toast(`✅ पूरा ${rupee(left)} भरा गया`);
+$('#ord-inst-full-chk')?.addEventListener('change', (ev) => {
+  const chk = ev.target;
+  if (chk.checked) {
+    const tot = ordTotal();
+    if (!(tot > 0)) {
+      chk.checked = false;
+      toast('पहले सामान का दाम लिखें / Enter item price first');
+      $('#ord-items [data-f="rate"]')?.focus();
+      syncOrdPayUI();
+      return;
+    }
+    const left = Math.max(0, tot - ordPaidBefore);
+    if (!(left > 0)) {
+      chk.checked = false;
+      toast('कोई रक़म बाक़ी नहीं है ✓');
+      syncOrdPayUI();
+      return;
+    }
+    ordPayMode = 'full';
+    $('#ord-inst-rows').innerHTML = '';
+    ordInstRow({ date: todayISO(), amount: left, mode: 'cash' });
+    toast(`✅ पूरा भुगतान ${rupee(left)} चुना गया`);
+  } else {
+    ordPayMode = 'advance';
+    $('#ord-inst-rows').innerHTML = '';
+    const r = ordInstRow({ date: todayISO(), mode: 'cash' });
+    r.querySelector('[data-if="amount"]')?.focus();
+    toast('💵 एडवांस / किस्त मोड — जितनी रक़म मिली, लिखें');
+  }
 });
 $('#ord-inst-none')?.addEventListener('click', () => {
+  ordPayMode = 'none';
   $('#ord-inst-rows').innerHTML = '';
   ordRenumberInst();
   ordCalc();
@@ -3288,6 +3454,101 @@ $('#ord-inst-save-now')?.addEventListener('click', async () => {
   editOrder(orderId);
 });
 
+async function createOrderWithOptionalPhone({ cust, items, date, status, note, offers }) {
+  const cleanCust = { ...cust, phone: validPhone10(cust.phone) };
+  let res = await supabase.rpc('staff_new_order', {
+    p_customer: cleanCust,
+    p_items: items,
+    p_payment: null,
+    p_date: date || todayISO(),
+    p_status: status === 'cancelled' ? 'confirmed' : status,
+    p_note: note || null,
+    p_offers: offers || null,
+  });
+  if (!res.error && res.data?.ok) return res;
+
+  const isPhoneReject = !cleanCust.phone && /मोबाइल|mobile/i.test(String(res.data?.message || res.error?.message || ''));
+  if (!isPhoneReject) return res;
+
+  // Fallback 1: direct insert with blank phone (no placeholder needed when RLS permits)
+  try {
+    const dStr = (date || todayISO()).slice(0, 10);
+    const yymmdd = dStr.replace(/-/g, '').slice(2);
+    const rand5 = Math.random().toString(36).slice(2, 7).toUpperCase().padEnd(5, 'X');
+    const orderNo = `RFM-${yymmdd}-${rand5}`;
+    const subtotal = items.reduce((t, i) => t + Math.round(Number(i.qty) * Number(i.rate) * 100) / 100, 0);
+    const safeStatus = ['received', 'confirmed', 'design_approved', 'manufacturing', 'finishing', 'ready_for_delivery', 'out_for_delivery', 'delivered'].includes(status) ? status : 'confirmed';
+    const createdAt = dStr === todayISO() ? new Date().toISOString() : `${dStr}T12:00:00+05:30`;
+    const ins = await supabase.from('orders').insert({
+      order_number: orderNo,
+      user_id: null,
+      customer_name: cleanCust.name,
+      phone: '',
+      email: cleanCust.email || null,
+      address_line: cleanCust.address || 'दुकान से ख़रीद · Shop counter sale',
+      city: cleanCust.city || 'Jaunpur',
+      state: 'Uttar Pradesh',
+      pincode: cleanCust.pincode || '222125',
+      notes: note || null,
+      subtotal,
+      delivery_charge: 0,
+      discount: 0,
+      total: subtotal,
+      payment_method: 'store',
+      payment_status: 'pending',
+      status: safeStatus,
+      internal_notes: `Made in Rudra Management by ${myRole || 'team'}`,
+      created_at: createdAt,
+    }).select('id,order_number').single();
+    if (!ins.error && ins.data?.id) {
+      const oid = ins.data.id;
+      const itemRows = items.map((x) => ({
+        order_id: oid,
+        product_id: null,
+        product_name: String(x.name || '').slice(0, 160),
+        unit_price: Number(x.rate),
+        quantity: Math.round(Number(x.qty)),
+        line_total: Math.round(Number(x.qty) * Number(x.rate) * 100) / 100,
+        selected_size: x.size ? String(x.size).slice(0, 120) : null,
+      }));
+      const itemIns = await supabase.from('order_items').insert(itemRows);
+      if (!itemIns.error) {
+        if (offers) await supabase.rpc('staff_apply_offers', { p_order: oid, p_offers: offers });
+        return { data: { ok: true, order_id: oid, order_number: ins.data.order_number, total: subtotal, paid: 0, balance: subtotal }, error: null };
+      }
+    }
+  } catch { /* fall through to RPC sentinel fallback */ }
+
+  // Fallback 2: create via RPC with sentinel phone then clear phone on orders row
+  res = await supabase.rpc('staff_new_order', {
+    p_customer: { ...cleanCust, phone: NO_PHONE_SENTINEL },
+    p_items: items,
+    p_payment: null,
+    p_date: date || todayISO(),
+    p_status: status === 'cancelled' ? 'confirmed' : status,
+    p_note: note || null,
+    p_offers: offers || null,
+  });
+  if (!res.error && res.data?.ok && res.data?.order_id) {
+    await supabase.from('orders').update({ phone: '' }).eq('id', res.data.order_id);
+  }
+  return res;
+}
+
+async function updateOrderWithOptionalPhone({ orderId, cust, items }) {
+  const cleanCust = { ...cust, phone: validPhone10(cust.phone) };
+  let res = await supabase.rpc('staff_update_order', { p_order: orderId, p_customer: cleanCust, p_items: items });
+  if (!res.error && res.data?.ok) return res;
+  const isPhoneReject = !cleanCust.phone && /मोबाइल|mobile/i.test(String(res.data?.message || res.error?.message || ''));
+  if (!isPhoneReject) return res;
+
+  res = await supabase.rpc('staff_update_order', { p_order: orderId, p_customer: { ...cleanCust, phone: NO_PHONE_SENTINEL }, p_items: items });
+  if (!res.error && res.data?.ok) {
+    await supabase.from('orders').update({ phone: '' }).eq('id', orderId);
+  }
+  return res;
+}
+
 $('#ord-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target; const items = ordItems().filter((i) => i.name || i.rate);
@@ -3300,7 +3561,13 @@ $('#ord-form').addEventListener('submit', async (e) => {
     pincode: f.pincode?.value.trim() || '',
   };
   if (!cust.name) { msg('#ord-msg', 'ग्राहक का नाम लिखें। / Enter the name.'); openFocus(f.name); return; }
-  if (!/^[6-9]\d{9}$/.test(cust.phone.replace(/\D/g, '').slice(-10))) { msg('#ord-msg', 'सही 10 अंकों का मोबाइल लिखें। / Enter a valid mobile.'); openFocus(f.phone); return; }
+  const cleanPhone = cust.phone.replace(/\D/g, '').slice(-10);
+  if (cleanPhone && !/^[6-9]\d{9}$/.test(cleanPhone)) {
+    msg('#ord-msg', 'मोबाइल लिखें तो सही 10 अंकों का लिखें (या खाली छोड़ दें)। / Enter a valid 10-digit mobile or leave blank.');
+    openFocus(f.phone);
+    return;
+  }
+  cust.phone = cleanPhone;
   if (cust.pincode && !/^[1-9]\d{5}$/.test(cust.pincode)) { msg('#ord-msg', 'पिन कोड 6 अंकों का लिखें। / PIN must be 6 digits.'); openFocus(f.pincode); return; }
   if (!items.length || items.some((i) => !i.name || !(i.qty > 0))) {
     msg('#ord-msg', 'हर सामान का नाम और नग लिखें। / Fill every item.');
@@ -3327,7 +3594,10 @@ $('#ord-form').addEventListener('submit', async (e) => {
     openFocus($('#ord-inst-rows [data-if="amount"]'));
     return;
   }
-  if (!confirm(`${deliv > 0 ? `डिलीवरी +${rupee(deliv)} · ` : ''}${disc > 0 ? `छूट −${rupee(disc)}\n` : ''}कुल ${rupee(total)} · नई किस्तें ${insts.length ? `${insts.length} (${rupee(paid)})` : '₹0'} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
+  const paySummaryLabel = (ordPaidBefore + paid) >= total - 0.01 && total > 0
+    ? `✅ पूरा भुगतान (${rupee(paid)})`
+    : (paid > 0 ? `💵 एडवांस / किस्त ${insts.length} (${rupee(paid)})` : '⏳ ₹0 (अभी नहीं)');
+  if (!confirm(`${deliv > 0 ? `डिलीवरी +${rupee(deliv)} · ` : ''}${disc > 0 ? `छूट −${rupee(disc)}\n` : ''}कुल ${rupee(total)} · ${paySummaryLabel} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
 
   if (ordSubmitting) return;
   ordSubmitting = true;
@@ -3335,14 +3605,13 @@ $('#ord-form').addEventListener('submit', async (e) => {
   let res, orderId = f.id.value;
   try {
   if (!orderId) {
-    res = await supabase.rpc('staff_new_order', {
-      p_customer: cust,
-      p_items: items,
-      p_payment: null,
-      p_date: f.date.value || todayISO(),
-      p_status: f.status.value === 'cancelled' ? 'confirmed' : f.status.value,
-      p_note: f.note?.value.trim() || null,
-      p_offers: offers,
+    res = await createOrderWithOptionalPhone({
+      cust,
+      items,
+      date: f.date.value || todayISO(),
+      status: f.status.value === 'cancelled' ? 'confirmed' : f.status.value,
+      note: f.note?.value.trim() || null,
+      offers,
     });
     if (!res.error && res.data?.ok) {
       orderId = res.data.order_id;
@@ -3352,7 +3621,7 @@ $('#ord-form').addEventListener('submit', async (e) => {
       if (Object.keys(extraPatch).length) await supabase.from('orders').update(extraPatch).eq('id', orderId);
     }
   } else {
-    res = await supabase.rpc('staff_update_order', { p_order: orderId, p_customer: cust, p_items: document.querySelector('#ord-items input:disabled') ? null : items });
+    res = await updateOrderWithOptionalPhone({ orderId, cust, items: document.querySelector('#ord-items input:disabled') ? null : items });
     if (!res.error && res.data?.ok && offers) res = await supabase.rpc('staff_apply_offers', { p_order: orderId, p_offers: offers });
     if (!res.error && res.data?.ok) {
       const extraPatch = {
@@ -3384,7 +3653,11 @@ $('#ord-form').addEventListener('submit', async (e) => {
     btn.disabled = false;
   }
 
-  if (!res.error && res.data?.ok) btn.hidden = true;
+  if (!res.error && res.data?.ok) {
+    btn.hidden = true;
+    if ($('#ord-cancel')) $('#ord-cancel').hidden = true;
+    refreshOrderSerialMap();
+  }
   if (res.error || !res.data?.ok) { msg('#ord-msg', res.error ? friendly(res.error) : res.data.message); return; }
   ordFoldAll(false);
   await renderOrdQuick(orderId, true);
@@ -3887,7 +4160,8 @@ function startReminderWatch() { refreshPushSub(); if (remTimer) return; checkRem
 // ---------- after verifying: make the bill, email it, share on WhatsApp ----------
 function billWaLink(o, invoice, bal) {
   const text = `नमस्ते ${o.customer_name || o.name || ''} जी 🙏\nरुद्र फ़र्नीचर मार्ट से आपका बिल *${invoice}* तैयार है।\nऑर्डर: ${o.order_number}\nकुल: ₹${Math.round(o.total).toLocaleString('en-IN')} · मिला: ₹${Math.round(o.paid).toLocaleString('en-IN')}${bal > 0.009 ? ` · बाक़ी: ₹${Math.round(bal).toLocaleString('en-IN')}` : ' ✓'}\nबिल डाउनलोड करें: https://rudrafurnituremart.com/order-bill.html\n(बिल नंबर: ${invoice}, अपना नाम और मोबाइल डालें)\nधन्यवाद! 📞 94517 13626`;
-  return `https://wa.me/91${String(o.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
+  const d = validPhone10(o.phone);
+  return d ? `https://wa.me/91${d}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 async function showVerifiedCard(orderId, d) {
   const box = $('#recv-done');

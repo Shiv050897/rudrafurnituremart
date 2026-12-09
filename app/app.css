@@ -933,12 +933,24 @@ input,select,textarea{font-size:18px!important}
 .ob-deliv-inline span{white-space:nowrap}
 .ob-deliv-inline input{width:78px!important;min-height:34px!important;border:1px solid var(--line)!important;border-radius:8px!important;padding:2px 6px!important;margin:0!important;font-size:15px!important;font-weight:700;text-align:right;background:#fff}
 
-/* 1-tap payment quick strip */
+/* 1-tap payment quick strip (Advance & Installments default; Full Paid is optional checkbox) */
 .ob-pay-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 8px}
-.ob-pay-quick button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:48px;padding:5px 4px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:13.5px;font-weight:800;color:var(--ink2);cursor:pointer;line-height:1.15}
+.ob-pay-quick button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:48px;padding:5px 4px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:13.5px;font-weight:800;color:var(--ink2);cursor:pointer;line-height:1.15;transition:background .15s,border-color .15s,color .15s}
 .ob-pay-quick button small{font-size:11px;font-weight:600;color:var(--muted);margin-top:1px}
+.ob-pay-quick button.is-on{border-color:var(--walnut);background:#F6EBD6;color:var(--walnut);box-shadow:inset 0 0 0 1px var(--gold)}
+.ob-pay-quick button.is-on small{color:var(--walnut);opacity:.85}
 .ob-pay-quick button.is-good{border-color:#86EFAC;background:#F0FDF4;color:var(--in)}
 .ob-pay-quick button:active{transform:scale(.98)}
+.ob-pay-status{font-size:12.5px;font-weight:700;color:#7C4A15;background:#FEF9EE;border:1px solid #EBD7B4;border-radius:10px;padding:6px 10px;margin:0 0 8px;line-height:1.35}
+.ob-pay-status.is-full{color:var(--in);background:#F0FDF4;border-color:#86EFAC}
+.ob-pay-status.is-none{color:var(--muted);background:#F7F5F2;border-color:var(--line)}
+.ob-fullpaid-opt{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;margin:0 0 10px!important;padding:8px 11px;border:1.5px dashed var(--line);border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s}
+.ob-fullpaid-opt input[type=checkbox]{width:20px!important;height:20px!important;min-height:20px!important;margin:0!important;accent-color:var(--in);flex:0 0 auto;cursor:pointer}
+.ob-fullpaid-opt span{display:flex;flex-direction:column;line-height:1.25}
+.ob-fullpaid-opt b{font-size:13.5px;font-weight:800;color:var(--ink)}
+.ob-fullpaid-opt small{font-size:11.5px;font-weight:600;color:var(--muted)}
+.ob-fullpaid-opt.is-checked{border-style:solid;border-color:#86EFAC;background:#F0FDF4}
+.ob-fullpaid-opt.is-checked b{color:var(--in)}
 
 /* Compact installment row inside fast form */
 .ob-fast .ord-inst-row{padding:9px 10px;gap:7px;border-radius:12px}
@@ -956,6 +968,10 @@ input,select,textarea{font-size:18px!important}
 
 /* CRITICAL FIX: bottom save bar NEVER floats sticky over the mobile keyboard */
 .ob-bar-static{position:static!important;bottom:auto!important;margin:4px 0 8px!important;box-shadow:0 2px 10px rgba(47,35,25,.08)!important}
+.ob-bar-actions{display:grid;grid-template-columns:minmax(108px,.75fr) 1.55fr;gap:8px;align-items:stretch}
+.ob-bar-actions .btn-big{margin:0;width:100%}
+.ord-cancel-btn{border-color:#F3C6C6!important;color:#991B1B!important;background:#FFF5F5!important}
+.ord-cancel-btn small{color:#B91C1C!important}
 
 /* ================= Attendance: inline money paid per worker ================= */
 .chip.paid-chip{background:#FEF3C7;color:#92400E}
