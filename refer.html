@@ -433,7 +433,7 @@ $('#lead-form').addEventListener('submit', async (e) => {
 
   // Show generated referral code card
   const link = `${location.origin}/refer.html?code=${encodeURIComponent(code)}`;
-  const waMsg = `नमस्ते ${customer_name} जी 🙏 मैंने आपको रुद्र फ़र्नीचर मार्ट (शाहपुर बदलापुर, जौनपुर) के लिए रेफ़र किया है।\n₹5,000+ की ख़रीद पर ₹500 की छूट के लिए यह रेफ़रल कोड दिखाएँ: ${code}\nदुकान फ़ोन: 94517 13626\n${link}`;
+  const waMsg = `नमस्ते ${customer_name} जी 🙏 मैंने आपको रुद्र फ़र्नीचर मार्ट (जौनपुर) के लिए रेफ़र किया है।\n₹5,000+ की ख़रीद पर ₹500 की छूट के लिए यह रेफ़रल कोड दिखाएँ: ${code}\nदुकान फ़ोन: 94517 13626\n${link}`;
   $('#gen-code').textContent = code;
   $('#gen-summary').textContent = `ग्राहक: ${customer_name} · ${furniture_needed}`;
   $('#btn-wa-share').href = `https://wa.me/91${customer_phone}?text=${encodeURIComponent(waMsg)}`;

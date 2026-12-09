@@ -1969,4 +1969,841 @@ a.pdp-pill-outline {
   }
 }
 
+/* ==========================================================================
+   Authentic Heritage Walnut & Antique Gold Storefront Polish (v10)
+   Palette: Deep Heritage Walnut (#24150D / #3D2517), Burnished Teak-Gold
+            (#8F5B18 / #B8822A / #E8C785), WhatsApp Forest Green (#15803D)
+   ========================================================================== */
+
+/* 1. Trustful, Flagship Header & Navigation Menu Tile Design */
+.strip {
+  background: #120A05;
+  color: #D7C5AC;
+  border-bottom: 1px solid rgba(218, 177, 102, 0.22);
+}
+.strip__heritage {
+  color: #D2BC99;
+  font-weight: 500;
+}
+.strip-phone {
+  color: #F2D18A;
+}
+
+.header {
+  background: linear-gradient(180deg, #291810 0%, #1A0F09 100%);
+  border-top: 1px solid rgba(232, 199, 133, 0.14);
+  border-bottom: 1.5px solid rgba(218, 177, 102, 0.52);
+  box-shadow: 0 10px 30px rgba(18, 10, 5, 0.28);
+}
+.header__inner {
+  gap: 18px;
+  height: 76px;
+}
+.brand {
+  gap: 11px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(218, 177, 102, 0.2);
+  background: rgba(255, 245, 224, 0.04);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.brand:hover {
+  border-color: rgba(232, 199, 133, 0.5);
+  background: rgba(255, 245, 224, 0.08);
+}
+.brand__mark {
+  width: 40px;
+  height: 40px;
+  font-size: 24px;
+  border: 1.5px solid rgba(255, 243, 212, 0.85);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.55), 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+.brand__name {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #FDF3DF;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
+}
+.nav {
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(255, 244, 222, 0.05);
+  border: 1px solid rgba(218, 177, 102, 0.2);
+}
+.nav a {
+  font-size: 16px;
+  font-weight: 600;
+  color: #F6E9D3;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+.nav a::before {
+  display: none;
+}
+.nav a::after {
+  left: 16px;
+  right: 16px;
+  bottom: 4px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #F0CE86, transparent);
+}
+.nav a:hover,
+.nav a:focus-visible {
+  color: #FBE4AD;
+  background: rgba(232, 199, 133, 0.13);
+  border-color: rgba(232, 199, 133, 0.32);
+  transform: translateY(-1px);
+}
+.btn--header-cta {
+  background: linear-gradient(135deg, #F0CF89 0%, #C89440 100%);
+  color: #201209;
+  border-color: rgba(255, 242, 208, 0.65);
+  box-shadow: 0 5px 18px rgba(200, 148, 64, 0.32);
+}
+
+/* 2. Authentic, Trustworthy Heritage Hero */
+.hero-band {
+  position: relative;
+  background:
+    radial-gradient(ellipse 75% 70% at 14% 18%, rgba(212, 165, 86, 0.13) 0%, transparent 62%),
+    radial-gradient(ellipse 60% 55% at 86% 84%, rgba(139, 90, 32, 0.06) 0%, transparent 60%),
+    linear-gradient(180deg, #FDF9F1 0%, #F7F0E4 100%);
+  border-bottom: 1px solid rgba(196, 149, 72, 0.3);
+  overflow: hidden;
+}
+
+.hero-band .hero {
+  padding-top: 44px;
+  padding-bottom: 52px;
+  gap: 44px;
+}
+
+.hero-eyebrow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #6B3420;
+}
+.hero-eyebrow__star {
+  color: #B8822A;
+  font-size: 15px;
+}
+.hero-eyebrow__year {
+  color: #6B3420;
+}
+
+.hero .hero-title {
+  font-family: 'Noto Sans Devanagari', 'Mukta', system-ui, sans-serif;
+  font-size: clamp(34px, 4.1vw, 50px);
+  line-height: 1.24;
+  font-weight: 800;
+  letter-spacing: -0.012em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-wrap: balance;
+}
+
+.hero-title__top {
+  display: block;
+  color: #1A1411;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  filter: none;
+}
+
+.hero-title__accent {
+  display: block;
+  color: #7E2417;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  filter: none;
+}
+
+.hero-title__rule {
+  display: block;
+  width: 68px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7E2417 0%, #C49548 68%, transparent 100%);
+  margin: 0 0 4px;
+}
+
+.hero-lead {
+  font-size: 18px;
+  line-height: 1.72;
+  color: #3F332B;
+  max-width: 33rem;
+}
+.hero-lead strong {
+  font-weight: 700;
+}
+.hl-wood,
+.hl-craft,
+.hl-trust {
+  color: #1A1411;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.hl-direct {
+  color: #1A1411;
+}
+
+/* Authoritative Heritage Walnut Primary CTA & Authentic Forest Green WhatsApp CTA */
+.btn--royal {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #2D1B11 0%, #4B2E1C 100%);
+  color: #FCF2DE;
+  border-color: rgba(218, 177, 102, 0.55);
+  font-weight: 700;
+  box-shadow: 0 10px 22px rgba(36, 21, 13, 0.22);
+}
+.btn--royal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -120%;
+  width: 68%;
+  background: linear-gradient(105deg, transparent, rgba(246, 220, 157, 0.24), transparent);
+  transform: skewX(-18deg);
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.btn--royal:hover {
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #23140C 0%, #3F2516 100%);
+  border-color: #E8C785;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 26px rgba(36, 21, 13, 0.28);
+}
+.btn--royal:hover::before {
+  transform: translateX(340%) skewX(-18deg);
+}
+
+.btn--wa-vivid {
+  background: linear-gradient(135deg, #15803D 0%, #166534 100%);
+  color: #FFFFFF;
+  border-color: rgba(187, 247, 208, 0.3);
+  font-weight: 700;
+  box-shadow: 0 10px 20px rgba(21, 128, 61, 0.2);
+}
+.btn--wa-vivid:hover {
+  color: #FFFFFF;
+  filter: brightness(1.06);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 24px rgba(21, 128, 61, 0.28);
+}
+
+.hero__meta {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.hero-meta__gold { color: #7C5119; }
+.hero-meta__wood { color: #4A3324; }
+.hero-meta__teal { color: #4A3324; }
+.hero-meta__dot { color: rgba(184, 130, 42, 0.8); font-weight: 800; }
+
+.hero__call-note {
+  margin: -6px 0 0;
+  font-size: 14.5px;
+  color: #6B5747;
+  font-weight: 500;
+}
+.hero__call-note a {
+  color: #6E3E14;
+  font-weight: 800;
+  text-decoration: none;
+  border-bottom: 1.5px solid rgba(184, 130, 42, 0.5);
+  padding-bottom: 1px;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+.hero__call-note a:hover {
+  color: #24150D;
+  border-color: #24150D;
+}
+
+/* Elevated Hero Launch Banner */
+.launch-banner__slides {
+  border: 1.5px solid rgba(206, 160, 82, 0.5);
+  box-shadow: 0 24px 54px rgba(36, 21, 13, 0.16), 0 0 0 1px rgba(255, 248, 232, 0.45) inset;
+}
+.launch-slide__shade {
+  background: linear-gradient(0deg, rgba(18, 10, 6, 0.9) 0%, rgba(18, 10, 6, 0.45) 44%, rgba(18, 10, 6, 0.08) 76%, transparent 100%);
+}
+.launch-slide .tag {
+  color: #F2D18A;
+  font-weight: 700;
+  font-size: 13.5px;
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+.launch-slide__copy h2 {
+  font-family: 'Noto Sans Devanagari', 'Mukta', system-ui, sans-serif;
+  font-size: clamp(24px, 2.7vw, 34px);
+  font-weight: 800;
+  line-height: 1.24;
+  color: #FFFDF8;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+  filter: none;
+}
+.launch-slide__link {
+  color: #F5DC9F;
+  font-weight: 700;
+  border-bottom: 1.5px solid rgba(245, 220, 159, 0.72);
+}
+.launch-slide__link:hover {
+  color: #FFFFFF;
+  border-color: #FFFFFF;
+}
+.launch-banner__dots button.is-active {
+  background: linear-gradient(90deg, #3D2416 0%, #B8822A 100%);
+}
+.launch-banner__arrows button:hover {
+  background: var(--walnut);
+  border-color: var(--walnut);
+}
+
+/* 3. Animated & Attractive 4-Column Craft & Purchase Trust Strip */
+@keyframes trustCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes trustIconFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+
+.trust-strip {
+  background: linear-gradient(180deg, #FAF3E6 0%, #F4EADB 100%);
+  border-bottom: 1px solid rgba(204, 169, 114, 0.35);
+  padding: 26px 0;
+}
+.trust-strip__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.trust-item {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 18px 22px;
+  border-radius: 16px;
+  background: #FFFFFF;
+  border: 1px solid rgba(204, 169, 114, 0.38);
+  box-shadow: 0 6px 20px rgba(36, 21, 13, 0.05);
+  animation: trustCardRise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+}
+.trust-item:nth-child(1) { animation-delay: 0.05s; }
+.trust-item:nth-child(2) { animation-delay: 0.13s; }
+.trust-item:nth-child(3) { animation-delay: 0.21s; }
+.trust-item:nth-child(4) { animation-delay: 0.29s; }
+
+.trust-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -130%;
+  width: 65%;
+  background: linear-gradient(105deg, transparent, rgba(232, 199, 133, 0.2), transparent);
+  transform: skewX(-18deg);
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.trust-item::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #7E2417 0%, #C89440 100%);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.trust-item:hover {
+  transform: translateY(-5px);
+  border-color: rgba(196, 149, 72, 0.78);
+  box-shadow: 0 16px 32px rgba(36, 21, 13, 0.11);
+}
+.trust-item:hover::before {
+  transform: translateX(380%) skewX(-18deg);
+}
+.trust-item:hover::after {
+  transform: scaleX(1);
+}
+
+.trust-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.trust-item__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #FFF7E8 0%, #F2E1C2 100%);
+  border: 1px solid rgba(196, 149, 72, 0.48);
+  color: #6E2B18;
+  animation: trustIconFloat 3.6s ease-in-out infinite;
+  transition: background 0.22s ease, color 0.22s ease, transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease;
+}
+.trust-item:nth-child(2) .trust-item__icon { animation-delay: 0.5s; }
+.trust-item:nth-child(3) .trust-item__icon { animation-delay: 1s; }
+.trust-item:nth-child(4) .trust-item__icon { animation-delay: 1.5s; }
+
+.trust-item:hover .trust-item__icon {
+  background: linear-gradient(135deg, #2B1A10 0%, #4A2D1B 100%);
+  border-color: #D4A556;
+  color: #F6DC9D;
+  transform: scale(1.08) rotate(-4deg);
+}
+.trust-item__num {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgba(166, 114, 34, 0.65);
+  transition: color 0.2s ease;
+}
+.trust-item:hover .trust-item__num {
+  color: #7E2417;
+}
+.trust-item__body strong {
+  display: block;
+  font-size: 16.5px;
+  font-weight: 800;
+  color: #1A1411;
+  line-height: 1.3;
+}
+.trust-item__body span {
+  display: block;
+  font-size: 13.5px;
+  color: #5C4B3E;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+/* 4. Authentic Section Headers */
+.section__kicker {
+  display: inline-block;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #7E2417;
+  margin-bottom: 4px;
+}
+.section__title-styled {
+  font-family: 'Noto Sans Devanagari', 'Mukta', system-ui, sans-serif;
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 800;
+  line-height: 1.24;
+  letter-spacing: -0.012em;
+  color: #1A1411;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  padding-bottom: 2px;
+}
+.section__title-styled::after {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 3px;
+  border-radius: 999px;
+  margin-top: 6px;
+  background: linear-gradient(90deg, #7E2417 0%, #C49548 75%, transparent 100%);
+}
+.section__link {
+  color: #6E3E14;
+  font-weight: 700;
+  border-bottom: 1.5px solid rgba(184, 130, 42, 0.55);
+}
+.section__link:hover {
+  color: #1A1411;
+  border-color: #1A1411;
+}
+
+/* 5. Highlighted, Unmistakable Product Filter Bar */
+.catalogue-bar {
+  background: #FFFDF8;
+  border: 1.5px solid #DEC8A6;
+  border-radius: 18px;
+  padding: 14px 18px;
+  margin-bottom: 28px;
+  box-shadow: 0 8px 24px rgba(42, 27, 18, 0.06);
+  gap: 12px 16px;
+}
+.tabs {
+  gap: 8px;
+}
+.tab {
+  min-height: 40px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: #F6ECDC;
+  border: 1.5px solid #D5B88E;
+  color: #2E1C11;
+  font-weight: 700;
+  font-size: 15px;
+  box-shadow: 0 1px 3px rgba(42, 27, 18, 0.05);
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.tab:hover {
+  background: #FFF3D8;
+  border-color: #B8822A;
+  color: #1F120A;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(184, 130, 42, 0.18);
+}
+.tab[aria-pressed="true"] {
+  background: linear-gradient(135deg, #2B1A10 0%, #4A2D1B 100%);
+  border-color: #D4A556;
+  color: #FCE8B6;
+  box-shadow: 0 6px 16px rgba(36, 21, 13, 0.22);
+}
+
+.space-segment {
+  background: #F6ECDC;
+  border: 1.5px solid #D5B88E;
+  padding: 3px;
+}
+.space-segment__btn {
+  min-height: 34px;
+  padding: 4px 14px;
+  color: #462D1D;
+  font-weight: 700;
+}
+.space-segment__btn:hover {
+  color: #1F120A;
+}
+.space-segment__btn[aria-pressed="true"] {
+  background: #2B1A10;
+  color: #FCE8B6;
+  box-shadow: 0 2px 8px rgba(36, 21, 13, 0.22);
+}
+
+.catalogue-search input {
+  height: 40px;
+  border: 1.5px solid #D5B88E;
+  background: #FFFBF3;
+  color: #24150D;
+  font-weight: 500;
+}
+.catalogue-search input:focus {
+  background: #FFFFFF;
+  border-color: #B8822A;
+  box-shadow: 0 0 0 3px rgba(184, 130, 42, 0.16);
+}
+.catalogue-sort-select {
+  height: 40px;
+  border: 1.5px solid #D5B88E;
+  background: #FFFBF3;
+  color: #2E1C11;
+  font-weight: 700;
+}
+.catalogue-sort-select:focus {
+  border-color: #B8822A;
+  box-shadow: 0 0 0 3px rgba(184, 130, 42, 0.16);
+}
+
+/* 6. Room Cards & Full-Head Uncropped Product Cards */
+.room {
+  border: 1.5px solid rgba(196, 149, 72, 0.28);
+}
+.room:hover {
+  border-color: rgba(206, 160, 82, 0.78);
+  box-shadow: 0 18px 36px rgba(36, 21, 13, 0.18);
+}
+.room__name {
+  font-family: 'Noto Sans Devanagari', 'Mukta', system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #FFF7E6;
+}
+.room:hover .room__go {
+  background: linear-gradient(135deg, #F4D594 0%, #C89440 100%);
+  color: #1F120A;
+}
+
+.product {
+  border-color: rgba(214, 194, 166, 0.9);
+  background: #FFFFFF;
+}
+.product:hover {
+  border-color: rgba(184, 130, 42, 0.65);
+  box-shadow: 0 18px 36px rgba(36, 21, 13, 0.1);
+}
+
+/* Guarantee COMPLETE head/top visibility for ALL uploaded products (doors, wardrobes, beds, sofas) */
+.product__photo {
+  aspect-ratio: 4 / 4.2;
+  background: linear-gradient(180deg, #F8F4EC 0%, #EFE8DC 100%);
+  padding: 6px;
+  border-bottom: 1px solid rgba(224, 208, 184, 0.65);
+}
+.product__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center top;
+  border-radius: 10px;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.product:hover .product__photo img {
+  transform: scale(1.03);
+}
+
+/* Also prevent head cropping in PDP related product grids */
+.pdp-mini-card__img {
+  background: linear-gradient(180deg, #F8F4EC 0%, #EFE8DC 100%);
+  padding: 4px;
+}
+.pdp-mini-card__img img {
+  object-fit: contain;
+  object-position: center top;
+  border-radius: 7px;
+}
+
+.product__badge {
+  top: 10px;
+  left: 10px;
+  background: rgba(34, 21, 13, 0.88);
+  color: #F7DFA4;
+  border: 1px solid rgba(218, 177, 102, 0.55);
+  font-weight: 700;
+}
+.product__hi {
+  color: #8C5B1D;
+  font-weight: 700;
+}
+.product__title {
+  color: #24150D;
+  transition: color 0.16s ease;
+}
+.product__title:hover {
+  color: #8C5B1D;
+}
+.product__detail-btn {
+  background: linear-gradient(180deg, #FDF8EE 0%, #F4E7D1 100%);
+  border: 1.5px solid rgba(196, 149, 72, 0.6);
+  color: #2B1A10;
+  font-weight: 700;
+}
+.product__detail-btn:hover {
+  background: linear-gradient(135deg, #2B1A10 0%, #4A2D1B 100%);
+  border-color: #D4A556;
+  color: #FCE8B6;
+}
+.product__wa-btn {
+  background: #F0FDF4;
+  border: 1.5px solid rgba(21, 128, 61, 0.42);
+  color: #166534;
+  font-weight: 700;
+}
+.product__wa-btn:hover {
+  background: linear-gradient(135deg, #15803D 0%, #166534 100%);
+  border-color: transparent;
+  color: #FFFFFF;
+}
+
+/* 7. Custom Craftsmanship Band, Referral Strip & Visit Section */
+.custom {
+  background:
+    radial-gradient(ellipse 65% 70% at 15% 20%, rgba(200, 148, 64, 0.15) 0%, transparent 60%),
+    radial-gradient(ellipse 55% 65% at 88% 82%, rgba(160, 110, 42, 0.1) 0%, transparent 60%),
+    #1E130D;
+}
+.custom h2 {
+  font-family: 'Noto Sans Devanagari', 'Mukta', system-ui, sans-serif;
+  font-weight: 800;
+  color: #FCF4E6;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+}
+
+.refer-ribbon-wrap {
+  padding-top: 28px;
+}
+.refer-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 22px 28px;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #FFFBF3 0%, #F7ECDA 100%);
+  border: 1.5px solid rgba(196, 149, 72, 0.48);
+}
+.refer-ribbon__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.refer-ribbon__kicker {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #8F5B18;
+  letter-spacing: 0.03em;
+}
+.refer-ribbon__copy p {
+  margin: 0;
+  font-size: 17px;
+  color: #24150D;
+  line-height: 1.5;
+}
+.refer-ribbon__copy strong {
+  color: #6E3E14;
+}
+
+.home-stars {
+  color: #C49548;
+}
+.visit-phone-number {
+  color: #24150D;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+}
+.visit-phone-number:hover {
+  color: #8F5B18;
+}
+.visit__link {
+  color: #7C5119;
+}
+.visit__link:hover {
+  color: #24150D;
+}
+
+.visit__address-hint {
+  display: block;
+  font-size: 14px;
+  color: #7A6857;
+  margin-top: 4px;
+}
+
+/* Responsive Adjustments */
+@media (max-width: 1180px) {
+  .brand__name { font-size: 19px; }
+  .nav { gap: 4px; padding: 4px 6px; }
+  .nav a { font-size: 15px; padding: 7px 10px; }
+}
+
+@media (max-width: 980px) {
+  .header__inner { height: auto; }
+  .brand { padding: 4px 10px 4px 4px; }
+  .nav { padding: 8px 14px; border-radius: 14px; background: #261810; }
+  .nav a { border-radius: 8px; padding: 12px 10px; }
+  .trust-strip__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 680px) {
+  .brand__name { font-size: 17.5px; }
+  .hero-band .hero {
+    padding-top: 22px;
+    padding-bottom: 30px;
+    gap: 24px;
+  }
+  .hero .hero-title {
+    font-size: clamp(29px, 8.2vw, 38px);
+    line-height: 1.22;
+  }
+  .hero-lead {
+    font-size: 16.5px;
+  }
+  .hero-eyebrow {
+    font-size: 13.5px;
+  }
+  .catalogue-bar {
+    padding: 12px;
+    border-radius: 14px;
+  }
+  .tab {
+    min-height: 36px;
+    padding: 6px 13px;
+    font-size: 14px;
+  }
+  .product__photo {
+    aspect-ratio: 4 / 4.3;
+    padding: 4px;
+  }
+  .trust-strip {
+    padding: 18px 0;
+  }
+  .trust-strip__grid {
+    gap: 10px;
+  }
+  .trust-item {
+    gap: 10px;
+    padding: 14px 12px 16px;
+    border-radius: 14px;
+  }
+  .trust-item__icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+  .trust-item__num {
+    font-size: 20px;
+  }
+  .trust-item__body strong {
+    font-size: 14.5px;
+  }
+  .trust-item__body span {
+    font-size: 12.5px;
+  }
+  .section__title-styled {
+    font-size: clamp(24px, 6.8vw, 30px);
+  }
+  .refer-ribbon {
+    padding: 18px 16px;
+  }
+  .refer-ribbon .btn {
+    width: 100%;
+  }
+}
+
+
+
 
