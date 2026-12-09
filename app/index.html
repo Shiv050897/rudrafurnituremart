@@ -11,14 +11,19 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=46">
+<link rel="stylesheet" href="app.css?v=51">
 </head>
 <body>
 <header class="bar">
   <div class="bar-left">
     <button type="button" class="menu-btn" id="menu-open" aria-label="मेनू खोलें / Open menu" aria-controls="side" aria-expanded="false">☰<small>मेनू</small></button>
-    <a class="brand" href="#home" data-go="home"><img class="mark-img" src="icon-192.png?v=2" alt="R Management"><span><b>रुद्र मैनेजमेंट</b><small>Rudra Management</small></span></a>
-    <a class="bar-web-btn" href="../" target="_blank" rel="noopener" aria-label="वेबसाइट खोलें / Open Website" title="वेबसाइट खोलें / Open Website">🌐 <span>वेबसाइट</span><small>Website</small></a>
+    <div class="bar-center-pair">
+      <a class="brand" href="#home" data-go="home"><img class="mark-img" src="icon-192.png?v=2" alt="R Management"><span><b>रुद्र मैनेजमेंट</b><small>Rudra Management</small></span></a>
+      <a class="bar-web-btn" href="../" target="_blank" rel="noopener" aria-label="वेबसाइट खोलें / Open Website" title="वेबसाइट खोलें / Open Website">
+        <svg class="bar-web-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5a14 14 0 0 1 0 19"/><path d="M12 2.5a14 14 0 0 0 0 19"/></svg>
+        <span class="bar-web-lbl">वेबसाइट</span>
+      </a>
+    </div>
   </div>
   <nav class="bar-links"><button type="button" class="bell" id="bell" data-go="remind" aria-label="रिमाइंडर / Reminders" hidden>🔔<b id="bell-n" hidden></b></button><span id="net" class="net" hidden>📵 इंटरनेट नहीं <small>Offline</small></span><button type="button" id="install" class="install" hidden>📲 ऐप डालें <small>Install</small></button></nav>
 </header>
@@ -120,8 +125,8 @@
     <div class="home-head"><h1 id="hello">आज का काम <small class="en">Today</small></h1><span class="today" id="today-date"></span></div>
     <div class="qa-main" id="qa-main">
       <button type="button" data-qa="bill" data-go="order" class="main">➕<b>नया बिल</b><small>New bill</small></button>
-      <button type="button" data-qa="in" data-go="cash" data-dir="in" class="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
-      <button type="button" data-qa="out" data-go="cash" data-dir="out" class="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
+      <button type="button" data-qa="recv" data-go="recv" class="in">📲<b>पैसे लें</b><small>Receive</small></button>
+      <button type="button" data-qa="tasks" data-go="tasks" class="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
       <button type="button" data-qa="plan" data-go="plan" class="plan">📝<b>मेरी योजना</b><small>My day</small><i class="qa-badge" id="qa-plan" hidden></i></button>
     </div>
     <h2 class="home-h">📌 ध्यान दें <small class="en">Needs attention</small></h2>
@@ -129,7 +134,8 @@
     <div id="qa-groups">
     <h2 class="home-h">💰 पैसे और बिल <small class="en">Money &amp; bills</small></h2>
     <div class="qa">
-      <button type="button" data-qa="recv" data-go="recv">📲<b>पैसे लें</b><small>Receive</small></button>
+      <button type="button" data-qa="in" data-go="cash" data-dir="in">⬇️<b>पैसा आया</b><small>Money in</small></button>
+      <button type="button" data-qa="out" data-go="cash" data-dir="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
       <button type="button" data-qa="verify" data-go="orders" data-seg="pay">💳<b>पैसे जाँचें</b><small>Verify</small><i class="qa-badge" id="qa-pay" hidden></i></button>
       <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
     </div>
@@ -143,7 +149,6 @@
     <div class="qa">
       <button type="button" data-qa="att" data-go="att">✅<b>हाज़िरी</b><small>Attendance</small></button>
       <button type="button" data-qa="wage" data-go="wage">👷<b>मज़दूरी</b><small>Wages</small></button>
-      <button type="button" data-qa="tasks" data-go="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
       <button type="button" data-qa="daywork" data-go="daywork">🏁<b>पूरा काम</b><small>Work done</small></button>
     </div>
     <h2 class="home-h">📅 याद और रिपोर्ट <small class="en">Reminders &amp; reports</small></h2>
@@ -275,6 +280,22 @@
     </div>
     <div class="row-btns ord-quick-links" id="ord-quick-links" hidden></div>
 
+    <!-- Read-only Order Summary View (shown first when opening any existing order) -->
+    <div id="ord-summary-view" class="ord-summary-view" hidden></div>
+
+    <!-- Bill / Verify / Share Quick Steps (shown after saving or tapping Bill/PDF) -->
+    <div id="ord-done" hidden></div>
+
+    <!-- Separate Collapsible Edit Drawer (collapsed by default on existing orders; seamless open on new orders) -->
+    <details class="ord-edit-fold is-new-mode" id="ord-edit-fold" open>
+      <summary class="ord-edit-fold-head" id="ord-edit-fold-head">
+        <span>
+          <b>✏️ ऑर्डर एडिट करें <small class="en">Edit order</small></b>
+          <small>ग्राहक, सामान, दाम, डेडलाइन, किस्तें या स्थिति बदलें · Tap to expand</small>
+        </span>
+        <i aria-hidden="true">▾</i>
+      </summary>
+      <div class="ord-edit-fold-body">
     <form class="form ob ob-fast" id="ord-form" novalidate>
       <input type="hidden" name="id">
 
@@ -361,19 +382,19 @@
       <div class="card ob-card" id="ob-stage">
         <div class="ob-card-head">
           <h2><span class="ob-n">4</span> 📦 स्थिति व विवरण <small class="en">Stage &amp; details</small></h2>
-          <span class="ob-card-sum" id="peek-stage">🏠 सामान दे दिया</span>
+          <span class="ob-card-sum" id="peek-stage">📥 ऑर्डर हुआ</span>
         </div>
         <div id="ord-status-row">
-          <input type="hidden" name="status" value="delivered">
+          <input type="hidden" name="status" value="received">
           <div class="stage-chips" id="ord-stage" role="radiogroup" aria-label="ऑर्डर कहाँ है">
-            <button type="button" role="radio" data-st="delivered">🏠 दे दिया</button>
+            <button type="button" role="radio" data-st="received" class="is-on" aria-checked="true">📥 ऑर्डर हुआ</button>
             <button type="button" role="radio" data-st="confirmed">🤝 पक्का</button>
-            <button type="button" role="radio" data-st="manufacturing">🔨 बन रहा</button>
-            <button type="button" role="radio" data-st="ready_for_delivery">📦 तैयार</button>
-            <button type="button" role="radio" data-st="received">📥 आया</button>
             <button type="button" role="radio" data-st="design_approved">📐 डिज़ाइन</button>
+            <button type="button" role="radio" data-st="manufacturing">🔨 बन रहा</button>
             <button type="button" role="radio" data-st="finishing">🎨 पॉलिश</button>
+            <button type="button" role="radio" data-st="ready_for_delivery">📦 तैयार</button>
             <button type="button" role="radio" data-st="out_for_delivery">🚚 रास्ते में</button>
+            <button type="button" role="radio" data-st="delivered">🏠 दे दिया</button>
           </div>
         </div>
         <details class="ob-extra" id="ob-more-details">
@@ -409,8 +430,9 @@
         </div>
       </div>
       <p class="msg" id="ord-msg" role="status"></p>
-      <div id="ord-done" hidden></div>
     </form>
+      </div>
+    </details>
   </section>
 
   <!-- Customer contacts (admin + MD): add to the promotional database -->
@@ -908,15 +930,22 @@
       <div class="att-dash" id="att-dash">
         <div class="att-dash-top">
           <p class="att-dayline" id="att-day"></p>
-          <span class="att-done-flag" id="att-done-flag"></span>
+          <div class="att-dash-r">
+            <div class="mini-seg" id="att-type-seg" role="group" aria-label="कारीगर प्रकार" hidden>
+              <button type="button" data-at="all" class="is-on">सभी</button>
+              <button type="button" data-at="daily">रोज़ाना</button>
+              <button type="button" data-at="contract">ठेका</button>
+            </div>
+            <span class="att-done-flag" id="att-done-flag"></span>
+          </div>
         </div>
         <div id="att-summary" class="att-stats"></div>
       </div>
       <div id="att-list" class="list"></div>
+      <div id="att-inactive-box"></div>
     </div>
     <div id="att-month-view" hidden>
       <label class="date">📅 महीना <small>Month</small> <input type="month" id="att-month"></label>
-      <p class="hint" id="att-rule" hidden></p>
       <div id="att-month-list" class="list"></div>
     </div>
   </section>
@@ -1026,8 +1055,9 @@
           <div class="cbo-stage-row">
             <span>स्थिति <small>Status</small></span>
             <div class="cbo-pt-btns" id="cbo-stage-btns" role="group">
-              <button type="button" data-ost="delivered" class="is-on">🏠 सामान दे दिया<small>Direct sale</small></button>
-              <button type="button" data-ost="confirmed">🤝 नया ऑर्डर पक्का<small>To be made / delivered</small></button>
+              <button type="button" data-ost="received" class="is-on">📥 ऑर्डर हुआ<small>Ordered (default)</small></button>
+              <button type="button" data-ost="confirmed">🤝 पक्का हुआ<small>Confirmed</small></button>
+              <button type="button" data-ost="delivered">🏠 दे दिया<small>Delivered</small></button>
             </div>
           </div>
           <label class="cbo-fld" style="margin-top:8px">📅 डेडलाइन तारीख़ <small>Order deadline (optional · ज़रूरी नहीं)</small><input type="date" id="cbo-deadline"></label>
@@ -1056,18 +1086,67 @@
 
   <!-- Wages -->
   <section class="panel" id="tab-wage" hidden>
-    <div class="head">
+    <div class="head wage-top-bar">
       <h1>मज़दूरी <small class="en">Wages</small></h1>
-      <button type="button" class="btn btn-main small" id="bulk-pay-toggle">⚡ एक साथ सबकी मज़दूरी भरें <small>Bulk add for a date</small></button>
+      <div class="wage-top-actions">
+        <button type="button" class="btn btn-main small" id="bulk-pay-toggle">⚡ एक साथ भरें <small>Bulk pay</small></button>
+        <button type="button" class="btn btn-soft small wage-flt-btn" id="wage-filter-toggle" aria-expanded="false" aria-controls="wage-filter-drawer">🔍 <span id="wage-filter-val">फ़िल्टर</span> <i aria-hidden="true">▾</i></button>
+      </div>
     </div>
 
-    <!-- Collapsible Total Wage Summary (Earned / Paid / Remaining in one button) -->
-    <details class="card wage-fold" id="wage-summary-fold">
+    <!-- Compact Right-Triggered Filter Drawer -->
+    <div class="card wage-filter-drawer" id="wage-filter-drawer" hidden>
+      <div class="wf-head">
+        <b>🔍 फ़िल्टर <small>Filter</small></b>
+        <button type="button" class="btn btn-soft small" id="wage-filter-close">✖ बंद</button>
+      </div>
+      <div class="toggle seg" id="wage-mode-seg" role="group" aria-label="तारीख़ फ़िल्टर / Date filter">
+        <button type="button" data-wm="month" class="is-on">📅 महीना<small>Month</small></button>
+        <button type="button" data-wm="day">📆 एक दिन<small>Single date</small></button>
+        <button type="button" data-wm="range">🗓️ अवधि<small>Date range</small></button>
+      </div>
+      <div class="wage-filter-controls">
+        <div class="wage-filter-row" id="wf-month-row">
+          <label class="date">📅 महीना <input type="month" id="wage-month"></label>
+        </div>
+        <div class="wage-filter-row" id="wf-day-row" hidden>
+          <label class="date">📆 तारीख़ <input type="date" id="wage-day"></label>
+          <div class="quick wage-quick">
+            <button type="button" data-wpreset="today">आज</button>
+            <button type="button" data-wpreset="yesterday">कल</button>
+          </div>
+        </div>
+        <div class="wage-filter-row" id="wf-range-row" hidden>
+          <div class="row">
+            <label>से <small>From</small><input type="date" id="wage-from"></label>
+            <label>तक <small>To</small><input type="date" id="wage-to"></label>
+          </div>
+          <div class="quick wage-quick">
+            <button type="button" data-wpreset="7d">7 दिन</button>
+            <button type="button" data-wpreset="week">इस हफ़्ते</button>
+            <button type="button" data-wpreset="month">यह महीना</button>
+          </div>
+        </div>
+        <div class="wf-row-2">
+          <label class="wage-worker-pick">👷 कारीगर
+            <select id="wage-worker-filter" class="recv-select"><option value="">सभी कारीगर · All</option></select>
+          </label>
+          <div class="wf-type-wrap">
+            <span>प्रकार</span>
+            <div class="mini-seg" id="wage-type-seg" role="group" aria-label="कारीगर प्रकार">
+              <button type="button" data-wt="all" class="is-on">सभी</button>
+              <button type="button" data-wt="daily">रोज़ाना</button>
+              <button type="button" data-wt="contract">ठेका</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Total Wage Summary -->
+    <details class="card wage-fold" id="wage-summary-fold" open>
       <summary class="wage-fold-btn">
-        <span class="wage-fold-txt">
-          <b>💰 कुल मज़दूरी का हिसाब</b>
-          <small>Total earned, wage paid &amp; remaining — tap to open</small>
-        </span>
+        <span class="wage-fold-txt"><b>💰 कुल मज़दूरी</b></span>
         <span class="wage-fold-badge" id="wage-period-label"></span>
       </summary>
       <div class="wage-fold-body">
@@ -1075,66 +1154,19 @@
       </div>
     </details>
 
-    <!-- Collapsible Date-wise & Worker Filter Form -->
-    <details class="card wage-fold" id="wage-filter">
-      <summary class="wage-fold-btn">
-        <span class="wage-fold-txt">
-          <b>🔍 तारीख़ और कारीगर फ़िल्टर</b>
-          <small>Date &amp; worker filter — tap to change</small>
-        </span>
-        <span class="wage-fold-badge" id="wage-filter-val"></span>
-      </summary>
-      <div class="wage-fold-body wage-filter">
-        <div class="toggle seg" id="wage-mode-seg" role="group" aria-label="तारीख़ फ़िल्टर / Date filter">
-          <button type="button" data-wm="month" class="is-on">📅 महीना<small>Month</small></button>
-          <button type="button" data-wm="day">📆 एक तारीख़<small>Single date</small></button>
-          <button type="button" data-wm="range">🗓️ तारीख़ से तारीख़<small>Date range</small></button>
-        </div>
-        <div class="wage-filter-controls">
-          <div class="wage-filter-row" id="wf-month-row">
-            <label class="date">📅 महीना <small>Month</small> <input type="month" id="wage-month"></label>
-          </div>
-          <div class="wage-filter-row" id="wf-day-row" hidden>
-            <label class="date">📆 तारीख़ चुनें <small>Pick date</small> <input type="date" id="wage-day"></label>
-            <div class="quick wage-quick">
-              <button type="button" data-wpreset="today">आज · Today</button>
-              <button type="button" data-wpreset="yesterday">कल · Yesterday</button>
-            </div>
-          </div>
-          <div class="wage-filter-row" id="wf-range-row" hidden>
-            <div class="row">
-              <label>से <small>From</small><input type="date" id="wage-from"></label>
-              <label>तक <small>To</small><input type="date" id="wage-to"></label>
-            </div>
-            <div class="quick wage-quick">
-              <button type="button" data-wpreset="7d">पिछले 7 दिन · Last 7 days</button>
-              <button type="button" data-wpreset="week">इस हफ़्ते · This week</button>
-              <button type="button" data-wpreset="month">यह महीना · This month</button>
-            </div>
-          </div>
-          <label class="wage-worker-pick">👷 कारीगर फ़िल्टर <small>Filter by worker</small>
-            <select id="wage-worker-filter" class="recv-select"><option value="">सभी कारीगर · All workers</option></select>
-          </label>
-        </div>
-      </div>
-    </details>
-
-    <!-- Bulk Add Wages for a Particular Date (all employees at once) -->
+    <!-- Bulk Add Wages for a Particular Date -->
     <form class="card form bulk-pay-card" id="bulk-pay-card" hidden novalidate>
       <div class="item-top">
-        <div>
-          <h2 style="margin:0">⚡ एक साथ सबकी मज़दूरी जोड़ें <small class="en">Add wages for all employees on one date</small></h2>
-        </div>
-        <button type="button" class="btn btn-soft btn-small" id="bulk-pay-close">✖ बंद <small>Close</small></button>
+        <div><h2 style="margin:0">⚡ एक साथ सबकी मज़दूरी <small class="en">Bulk wage entry</small></h2></div>
+        <button type="button" class="btn btn-soft btn-small" id="bulk-pay-close">✖ बंद</button>
       </div>
-      <p class="hint" style="margin:0">एक बार तारीख़ चुनें और सभी कारीगरों की रक़म एक साथ भरें — हर कारीगर के लिए अलग से तारीख़ नहीं चुननी पड़ेगी। <span class="en">Pick the date once and fill amounts for all workers together. Leave blank or 0 to skip a worker.</span></p>
       <div class="row">
-        <label>📅 भुगतान की तारीख़ <small>Payment date (for all)</small><input type="date" id="bulk-date" required></label>
-        <label>📝 साझा नोट (ज़रूरी नहीं) <small>Common note, optional</small><input type="text" id="bulk-note" maxlength="200" placeholder="जैसे: हफ़्ते की मज़दूरी"></label>
+        <label>📅 तारीख़ <small>Date</small><input type="date" id="bulk-date" required></label>
+        <label>📝 नोट <small>Optional</small><input type="text" id="bulk-note" maxlength="200" placeholder="जैसे: हफ़्ते की मज़दूरी"></label>
       </div>
       <div class="bulk-toggles">
         <div>
-          <div class="bulk-label">किस तरह का भुगतान <small>Type</small></div>
+          <div class="bulk-label">प्रकार <small>Type</small></div>
           <div class="toggle" id="bulk-kind" role="group" aria-label="भुगतान प्रकार">
             <button type="button" data-kind="wage" class="is-on">💰 मज़दूरी<small>Wage</small></button>
             <button type="button" data-kind="advance">⏩ एडवांस<small>Advance</small></button>
@@ -1142,7 +1174,7 @@
           </div>
         </div>
         <div>
-          <div class="bulk-label">कैसे दिया <small>Mode</small></div>
+          <div class="bulk-label">माध्यम <small>Mode</small></div>
           <div class="toggle" id="bulk-mode" role="group" aria-label="भुगतान माध्यम">
             <button type="button" data-mode="cash" class="is-on">💵 नकद<small>Cash</small></button>
             <button type="button" data-mode="upi">📱 UPI<small>UPI</small></button>
@@ -1150,29 +1182,28 @@
         </div>
       </div>
       <div class="quick bulk-fill-actions">
-        <button type="button" id="bulk-fill-day">📅 इस तारीख़ की कमाई भरें <small>Fill day's earned</small></button>
-        <button type="button" id="bulk-fill-due">📌 बाक़ी रक़म भरें <small>Fill remaining due</small></button>
-        <button type="button" id="bulk-clear" class="clear">✖ सब साफ़ <small>Clear all</small></button>
+        <button type="button" id="bulk-fill-day">📅 आज की कमाई भरें</button>
+        <button type="button" id="bulk-fill-due">📌 बाक़ी रक़म भरें</button>
+        <button type="button" id="bulk-clear" class="clear">✖ साफ़</button>
       </div>
       <div id="bulk-rows" class="bulk-rows"></div>
       <div class="bulk-footer">
-        <div class="bulk-live" id="bulk-live">0 कारीगर चुने · कुल <b>₹0</b></div>
-        <button type="submit" class="btn btn-main btn-big" id="bulk-save">✔ सबकी मज़दूरी सेव करें <small>Save all entered wages</small></button>
+        <div class="bulk-live" id="bulk-live">0 कारीगर · <b>₹0</b></div>
+        <button type="submit" class="btn btn-main btn-big" id="bulk-save">✔ सेव करें <small>Save all</small></button>
       </div>
       <p class="msg" id="bulk-msg" role="status"></p>
     </form>
 
-    <p class="hint">✅ पूरा दिन = पूरी मज़दूरी · 🌗 आधा दिन = आधी · 🏖️ छुट्टी = पूरी · ⏱ ओवरटाइम = दिन की मज़दूरी ÷ 8 हर घंटा <span class="en">Full day = full wage, half day = half, paid leave = full, overtime = daily wage ÷ 8 per hour.</span></p>
-
-    <h2>👷 कारीगर के अनुसार हिसाब <small class="en">Worker-wise wages (tap name to expand)</small></h2>
+    <h2>👷 कारीगरवार हिसाब <small class="en">Workers</small></h2>
     <div id="wage-list" class="list"></div>
+    <div id="wage-inactive-box"></div>
 
     <div id="wage-date-section" hidden>
-      <h2>📅 तारीख़ के अनुसार रोज़ का हिसाब <small class="en">Date-wise breakdown (tap a date to filter)</small></h2>
+      <h2>📅 तारीख़वार हिसाब <small class="en">Date-wise</small></h2>
       <div id="wage-date-box"></div>
     </div>
 
-    <h2 id="pay-list-heading">💵 दिए गए पैसे <small class="en">Payments in selected period</small></h2>
+    <h2 id="pay-list-heading">💵 दिए गए पैसे <small class="en">Payments</small></h2>
     <div id="pay-list" class="list"></div>
   </section>
 
@@ -1187,20 +1218,37 @@
     <div class="head"><h1>कारीगर <small class="en">Workers</small></h1></div>
     <form id="worker-form" class="card form" novalidate>
       <input type="hidden" name="id">
+      <input type="hidden" name="pay_type" value="daily">
+      <div class="wf-paytype-bar">
+        <span class="wf-paytype-lbl">भुगतान प्रकार <small>Pay format</small></span>
+        <div class="toggle" id="worker-pay-seg" role="group" aria-label="भुगतान प्रकार">
+          <button type="button" data-wpt="daily" class="is-on">📅 रोज़ाना<small>Daily wage</small></button>
+          <button type="button" data-wpt="contract">📋 ठेका / काम अनुसार<small>Contractual · Per job</small></button>
+        </div>
+      </div>
       <div class="row">
         <label>👤 नाम <small>Name</small><input name="name" required maxlength="80" placeholder="जैसे: राजू"></label>
         <label>🔨 काम <small>Work</small><select name="work_type"><option>कारीगर</option><option>सहायक कारीगर</option><option>पॉलिश</option><option>पेंटर</option><option>गद्दी / फोम</option><option>मज़दूर</option><option>डिलीवरी</option><option>सेल्समैन</option><option>ऑफ़िस / हिसाब</option><option>अन्य</option></select></label>
       </div>
       <div class="row">
-        <label>💰 रोज़ की मज़दूरी ₹ <small>Daily wage</small><input name="daily_wage" type="number" inputmode="numeric" min="0" step="1" required placeholder="जैसे 600"></label>
-        <label>📞 मोबाइल <small>Mobile, optional</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंक"></label>
+        <label><span id="wf-rate-label">💰 रोज़ की मज़दूरी ₹ <small>Daily wage</small></span><input name="daily_wage" type="number" inputmode="numeric" min="0" step="1" required placeholder="जैसे 600"></label>
+        <label>📞 मोबाइल <small>Optional</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंक"></label>
       </div>
-      <label class="check"><input type="checkbox" name="is_active" checked> ✅ अभी काम कर रहा है <small>Still working</small></label>
-      <div class="row-btns"><button class="btn btn-main" type="submit" id="worker-save">➕ कारीगर जोड़ें <small>Add worker</small></button><label>📲 ऐप लॉगिन ईमेल (ज़रूरी नहीं) <small>App login email — lets this worker see his own work &amp; earnings</small><input name="login_email" type="email" inputmode="email" autocomplete="off" placeholder="टीम लॉगिन वाला ईमेल"></label>
-      <button class="btn btn-soft" type="button" id="worker-cancel" hidden>✖ रद्द <small>Cancel</small></button></div>
+      <label class="check"><input type="checkbox" name="is_active" checked> ✅ काम चालू है <small>Active</small></label>
+      <details class="ord-utr-box" id="worker-login-fold">
+        <summary>📲 ऐप लॉगिन ईमेल <small>Optional</small></summary>
+        <div class="ord-utr-body">
+          <input name="login_email" type="email" inputmode="email" autocomplete="off" placeholder="टीम लॉगिन वाला ईमेल">
+        </div>
+      </details>
+      <div class="row-btns">
+        <button class="btn btn-main" type="submit" id="worker-save">➕ कारीगर जोड़ें <small>Add worker</small></button>
+        <button class="btn btn-soft" type="button" id="worker-cancel" hidden>✖ रद्द <small>Cancel</small></button>
+      </div>
       <p class="msg" id="worker-msg" role="status"></p>
     </form>
     <div id="worker-list" class="list"></div>
+    <div id="worker-inactive-box"></div>
   </section>
 </main>
 
@@ -1216,15 +1264,45 @@
     </div>
     <div class="row">
       <label>💰 रक़म ₹ <small>Amount</small><input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="1" required></label>
-      <label class="pay-only">कैसे <small>How</small><select name="mode"><option value="cash">💵 नकद / Cash</option><option value="upi">📱 UPI</option></select></label>
+      <label class="pay-only">माध्यम <small>Mode</small><select name="mode"><option value="cash">💵 नकद / Cash</option><option value="upi">📱 UPI</option></select></label>
     </div>
     <div class="row">
       <label class="pay-only">📅 तारीख़ <small>Date</small><input name="paid_on" type="date" required></label>
-      <label>📝 नोट <small>Note / reason, optional</small><input name="note" maxlength="200"></label>
+      <label>📝 नोट <small>Optional</small><input name="note" maxlength="200"></label>
     </div>
-    <p class="hint" id="pay-hint">यह रक़म “रोज़ का हिसाब” में भी अपने आप जुड़ जाएगी। <span class="en">Also added to the cash book.</span></p>
+    <p class="hint" id="pay-hint" hidden></p>
     <div class="row-btns"><button class="btn btn-main btn-big" type="submit">✔ सेव करें <small>Save</small></button><button class="btn btn-soft" type="button" id="pay-cancel">✖ बंद <small>Close</small></button></div>
     <p class="msg" id="pay-msg" role="status"></p>
+  </form>
+</div>
+
+<div class="sheet" id="job-sheet" hidden>
+  <form class="sheet-card form" id="job-form" novalidate>
+    <h2 id="job-title">🔨 पूरा काम दर्ज करें <small class="en">Log completed job</small></h2>
+    <input type="hidden" name="worker_id">
+    <div class="quick job-chips" id="job-chips" aria-label="जल्दी काम चुनें">
+      <button type="button" data-jpreset="डबल बेड">🛏️ डबल बेड</button>
+      <button type="button" data-jpreset="सोफ़ा सेट">🛋️ सोफ़ा</button>
+      <button type="button" data-jpreset="अलमारी">🚪 अलमारी</button>
+      <button type="button" data-jpreset="डाइनिंग टेबल">🍽️ डाइनिंग</button>
+      <button type="button" data-jpreset="पॉलिश">🎨 पॉलिश</button>
+      <button type="button" data-jpreset="गद्दी / फोम">🪑 गद्दी</button>
+      <button type="button" data-jpreset="दरवाज़ा">🚪 दरवाज़ा</button>
+    </div>
+    <div class="row">
+      <label>🔨 काम / आइटम * <small>Job description</small><input name="work" maxlength="220" required autocomplete="off" placeholder="जैसे: डबल बेड बनाना"></label>
+      <label>📅 तारीख़ <small>Date</small><input name="work_date" type="date" required></label>
+    </div>
+    <div class="row">
+      <label>🔢 कितने काम पूरे <small>Jobs completed</small><input name="count" type="number" inputmode="decimal" min="0.25" step="any" value="1" required></label>
+      <label>💰 रेट प्रति काम ₹ <small>Rate per job</small><input name="rate" type="number" inputmode="numeric" min="1" step="1" required placeholder="₹"></label>
+    </div>
+    <div class="job-calc-bar" id="job-calc-bar">कुल कमाई: <b>₹0</b></div>
+    <div class="row-btns">
+      <button class="btn btn-main btn-big" type="submit" id="job-save">✔ काम सेव करें <small>Save completed job</small></button>
+      <button class="btn btn-soft" type="button" id="job-cancel">✖ बंद <small>Close</small></button>
+    </div>
+    <p class="msg" id="job-msg" role="status"></p>
   </form>
 </div>
 
@@ -1319,6 +1397,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=58"></script>
+<script type="module" src="app.js?v=61"></script>
 </body>
 </html>

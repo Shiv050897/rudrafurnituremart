@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=3';
+import { renderProductDetailPage } from './pdp.js?v=5';
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co','sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
-let SHOP_REVIEWS=[];let shopReviewsLoaded=false;
+let SHOP_REVIEWS=[];let shopReviewsLoaded=false;let PRODUCT_REVIEWS={};let PRODUCT_MERCH={};
 // Rudra Furniture Mart — Phase 1 product catalogue
 // Replace temporary photo URLs with your own uploaded files when ready.
 // Prices are not shown on the website; every product offers Call (दाम पूछें) and WhatsApp.
@@ -65,6 +65,7 @@ const DEMO_PRODUCT_IMAGES = {
 let TABS=['All',...ROOMS.map(room=>room.key)];
 let activeRoom='All',activeSpace='all',searchTerm='',sortMode='featured';
 let PRODUCT_ORDER=[];
+let PRODUCT_THUMBNAILS={};
 
 // ---- Hindi labels ----
 const SHOP_PHONE='+919451713626',SHOP_WA='919451713626';
@@ -244,7 +245,12 @@ function rebuildRoomsState(rawRooms){
 }
 function applyNavMenu(list){
  if(!Array.isArray(list)||!list.length)return;
- const visible=list.filter(x=>x&&x.visible!==false&&x.label&&x.href);
+ const normalized=list.filter(x=>x&&x.label&&x.href&&String(x.href).trim().toLowerCase()!=='#customer-reviews');
+ const hasOrderBill=normalized.some(x=>/order-bill\.html/i.test(String(x.href||'')));
+ const hasRefer=normalized.some(x=>/\/refer\.html/i.test(String(x.href||'')));
+ const visible=normalized.filter(x=>x.visible!==false);
+ if(!hasOrderBill)visible.push({label:'मेरा ऑर्डर / बिल',href:'/order-bill.html#phone-search',visible:true,new_tab:false});
+ if(!hasRefer)visible.push({label:'🤝 रेफ़र करें',href:'/refer.html',visible:true,new_tab:false});
  if(!visible.length)return;
  const nav=document.getElementById('primary-navigation');
  if(nav){
@@ -263,7 +269,12 @@ function applyNavMenu(list){
  }
  const footerNav=document.querySelector('.footer__nav');
  if(footerNav){
-  const keep=[...footerNav.querySelectorAll('a')].filter(a=>a.hasAttribute('data-quick-pay')||/^\/(order-bill|refer|feedback)/.test(a.getAttribute('href')||''));
+  const visibleHrefs=new Set(visible.map(x=>String(x.href||'').trim().toLowerCase()));
+  const keep=[...footerNav.querySelectorAll('a')].filter(a=>{
+   const h=String(a.getAttribute('href')||'').trim();
+   if(visibleHrefs.has(h.toLowerCase()))return false;
+   return a.hasAttribute('data-quick-pay')||/^\/(order-bill|refer|feedback)/.test(h);
+  });
   const links=visible.map(item=>{
    const a=el('a',{href:item.href,text:item.label});
    if(item.new_tab){a.target='_blank';a.rel='noopener';}
@@ -370,9 +381,35 @@ function applyProductOrder(){
  const rank=new Map(PRODUCT_ORDER.map((id,i)=>[id,i]));
  PRODUCTS.sort((a,b)=>(rank.has(a.id)?rank.get(a.id):999999)-(rank.has(b.id)?rank.get(b.id):999999));
 }
+function getProductReviewData(product){
+ if(!product||!PRODUCT_REVIEWS||typeof PRODUCT_REVIEWS!=='object')return null;
+ return (product.id&&PRODUCT_REVIEWS[product.id])
+  ||(product.slug&&PRODUCT_REVIEWS[product.slug])
+  ||Object.values(PRODUCT_REVIEWS).find(entry=>entry&&product.slug&&entry.slug===product.slug)
+  ||null;
+}
+function getProductThumbData(product){
+ if(!product||!PRODUCT_THUMBNAILS||typeof PRODUCT_THUMBNAILS!=='object')return null;
+ return (product.id&&PRODUCT_THUMBNAILS[product.id])
+  ||(product.slug&&PRODUCT_THUMBNAILS[product.slug])
+  ||Object.values(PRODUCT_THUMBNAILS).find(entry=>entry&&product.slug&&entry.slug===product.slug)
+  ||null;
+}
+function getProductMerchData(product){
+ if(!product||!PRODUCT_MERCH||typeof PRODUCT_MERCH!=='object')return {offer_text:'',stock_status:'in_stock'};
+ const raw=(product.id&&PRODUCT_MERCH[product.id])
+  ||(product.slug&&PRODUCT_MERCH[product.slug])
+  ||Object.values(PRODUCT_MERCH).find(entry=>entry&&product.slug&&entry.slug===product.slug)
+  ||null;
+ const st=raw?.stock_status;
+ return {
+  offer_text:String(raw?.offer_text||'').trim(),
+  stock_status:(st==='out_of_stock'||st==='last_one')?st:'in_stock'
+ };
+}
 async function loadWebsiteMedia(){
  try{
-  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['website_banners','website_rooms','website_nav_menu','website_product_order','website_sections']);
+  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['website_banners','website_rooms','website_nav_menu','website_product_order','website_sections','website_product_reviews','website_product_thumbnails','website_product_merch']);
   if(error||!data?.length)return;
   const map=Object.fromEntries(data.map(x=>[x.key,parseSiteSetting(x.value)]));
   if(Array.isArray(map.website_banners)&&map.website_banners.length){
@@ -383,6 +420,19 @@ async function loadWebsiteMedia(){
   }
   if(Array.isArray(map.website_nav_menu)&&map.website_nav_menu.length){
    applyNavMenu(map.website_nav_menu);
+  }
+  if(map.website_product_thumbnails&&typeof map.website_product_thumbnails==='object'&&!Array.isArray(map.website_product_thumbnails)){
+   PRODUCT_THUMBNAILS=map.website_product_thumbnails;
+   renderProducts();
+  }
+  if(map.website_product_merch&&typeof map.website_product_merch==='object'&&!Array.isArray(map.website_product_merch)){
+   PRODUCT_MERCH=map.website_product_merch;
+   renderProducts();
+  }
+  if(map.website_product_reviews&&typeof map.website_product_reviews==='object'&&!Array.isArray(map.website_product_reviews)){
+   PRODUCT_REVIEWS=map.website_product_reviews;
+   renderProducts();
+   renderHomepageReviewsDisplay();
   }
   if(Array.isArray(map.website_product_order)&&map.website_product_order.length){
    PRODUCT_ORDER=map.website_product_order;
@@ -420,19 +470,62 @@ function formatPrice(price){
 function displayProductPrice(){return 'दाम के लिए कॉल या WhatsApp करें';}
 function callButton(extraClass){return el('a',{class:'btn btn--call'+(extraClass?' '+extraClass:''),href:'tel:'+SHOP_PHONE,text:'दाम पूछें','aria-label':'दाम पूछने के लिए कॉल करें (Call for price)'});}
 function waButton(product,extraClass){return el('a',{class:'btn btn--wa'+(extraClass?' '+extraClass:''),href:waLink(productWaText(product)),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' के बारे में WhatsApp पर पूछें'});}
-function productEnquiry(product){
- const select=document.querySelector('#quote-form select[name="interest"]');
- const details=document.querySelector('#quote-form textarea[name="details"]');
- if(select){const t=hindiType(product);const v=/सोफ़ा/.test(t)?'Sofa':/पलंग|बेड/.test(t)?'Bed':/अलमारी/.test(t)?'Wardrobe':/डाइनिंग/.test(t)?'Dining set':/दरवाज़ा/.test(t)?'Door':product.room==='Office'?'Office furniture':'Something else';select.value=v;}
- if(details)details.value='सामान (Product): '+product.name+'\nकृपया दाम और उपलब्धता बताएँ। (Please share price and availability.)';
- document.getElementById('contact').scrollIntoView({behavior:'smooth'});
- const nameField=document.querySelector('#quote-form input[name="name"]');
- if(nameField)nameField.focus({preventScroll:true});
+function openCallbackModal({product=null,chosenSize='',customDim='',mode='callback'}={}){
+ const modal=document.getElementById('callback-modal');
+ const form=document.getElementById('quote-form');
+ const thanks=document.getElementById('thanks');
+ const errEl=document.getElementById('quote-form-error');
+ const kicker=document.getElementById('callback-modal-kicker');
+ const title=document.getElementById('callback-modal-title');
+ const sub=document.getElementById('callback-modal-sub');
+ const banner=document.getElementById('callback-product-banner');
+ const submitBtn=document.getElementById('quote-submit-btn');
+ if(!modal||!form)return;
+ form.hidden=false;
+ if(thanks)thanks.hidden=true;
+ if(errEl){errEl.hidden=true;errEl.textContent='';}
+ const select=form.querySelector('select[name="interest"]');
+ const details=form.querySelector('textarea[name="details"]');
+ if(mode==='book_now'){
+  if(kicker)kicker.innerHTML='⚡ अंतिम 1 पीस बुकिंग · <span lang="en">Instant Booking</span>';
+  if(title)title.textContent='अभी बुक करें — सिर्फ़ 1 पीस बचा है!';
+  if(sub)sub.textContent='अपना नाम और मोबाइल नंबर दें — हमारी टीम तुरंत कॉल करके यह आखिरी पीस आपके नाम से बुक कर देगी।';
+  if(submitBtn)submitBtn.textContent='⚡ अभी बुक करें · Book Now';
+ }else if(mode==='notify'){
+  if(kicker)kicker.innerHTML='🔔 स्टॉक सूचना · <span lang="en">Back in Stock Alert</span>';
+  if(title)title.textContent='स्टॉक आने पर सूचना पाएँ';
+  if(sub)sub.textContent='नाम और नंबर लिखें — नया स्टॉक आते ही या ऑर्डर पर बनवाने के लिए हम तुरंत कॉल करेंगे।';
+  if(submitBtn)submitBtn.textContent='🔔 आने पर कॉल करें';
+ }else{
+  if(kicker)kicker.innerHTML='📞 मुफ़्त कॉल बैक · <span lang="en">Request a callback</span>';
+  if(title)title.textContent='कॉल बैक मँगवाएँ';
+  if(sub)sub.textContent='नाम और मोबाइल नंबर लिखें — हम आपको तुरंत कॉल कर लेंगे।';
+  if(submitBtn)submitBtn.textContent='मुझे कॉल करें';
+ }
+ if(product){
+  if(select){const t=hindiType(product);const v=/सोफ़ा/.test(t)?'Sofa':/पलंग|बेड/.test(t)?'Bed':/अलमारी/.test(t)?'Wardrobe':/डाइनिंग/.test(t)?'Dining set':/दरवाज़ा/.test(t)?'Door':product.room==='Office'?'Office furniture':'Something else';select.value=v;}
+  const prefix=mode==='book_now'?'⚡ अभी बुक करें (सिर्फ़ 1 पीस बचा): ':mode==='notify'?'🔔 स्टॉक आने पर बताएँ (Out of Stock): ':'सामान (Product): ';
+  if(details){
+   details.value=prefix+product.name+(chosenSize?'\nसाइज़ (Size): '+chosenSize:'')+(customDim?'\nनाप (Custom): '+customDim:'')+(mode==='callback'?'\nकृपया दाम और उपलब्धता बताएँ।':'');
+  }
+  if(banner){
+   banner.hidden=false;
+   banner.textContent=(mode==='book_now'?'⚡ बुकिंग के लिए चुना गया: ':mode==='notify'?'🔔 स्टॉक अलर्ट के लिए: ':'🛋️ चुना गया सामान: ')+product.name;
+   banner.className='callback-product-banner'+(mode==='book_now'?' is-urgent':mode==='notify'?' is-oos':'');
+  }
+ }else{
+  if(banner){banner.hidden=true;banner.textContent='';}
+ }
+ openLayer('callback-modal');
+ setTimeout(()=>form.querySelector('input[name="name"]')?.focus(),60);
+}
+function productEnquiry(product,chosenSize='',customDim='',opts={}){
+ openCallbackModal({product,chosenSize,customDim,mode:opts?.mode||'callback'});
 }
 function visibleProducts(){
  let list=PRODUCTS.filter(product=>{
   const roomMatch=activeRoom==='All'||product.room===activeRoom;
-  const text=(product.name+' '+product.room+' '+(ROOM_HI[product.room]||'')+' '+hindiType(product)+' '+product.detail+' '+product.material+' '+(product.category||'')).toLowerCase();
+  const text=(product.name+' '+product.room+' '+(ROOM_HI[product.room]||'')+' '+hindiType(product)+' '+product.detail+' '+product.material+' '+(product.category||'')+' '+getProductMerchData(product).offer_text).toLowerCase();
   const spaceMatch=activeSpace==='all'||activeSpace===product.space_type||product.space_type==='both';
   return roomMatch&&spaceMatch&&text.includes(searchTerm);
  });
@@ -454,17 +547,62 @@ function renderProducts(){
  if(!list.length){root.replaceChildren(el('div',{class:'product-empty'},['कोई डिज़ाइन नहीं मिला। दूसरा शब्द खोजें या ',el('a',{href:'tel:'+SHOP_PHONE,text:'94517 13626 पर कॉल करें'}),'।']));return;}
  root.replaceChildren(...list.map(product=>{
   const href=productPageHref(product);
-  const image=photo(product.image,product.name,'product__photo');
-  if(product.badge)image.append(el('span',{class:'product__badge',text:BADGE_HI[product.badge]||product.badge}));
+  const thumbData=getProductThumbData(product);
+  const merch=getProductMerchData(product);
+  const isOos=merch.stock_status==='out_of_stock';
+  const isLastOne=merch.stock_status==='last_one';
+  const thumbUrl=(thumbData&&typeof thumbData.url==='string'&&thumbData.url.trim())?thumbData.url.trim():product.image;
+  const fitCls=thumbData?.fit==='cover-top'?' is-fit-cover-top':thumbData?.fit==='cover-center'?' is-fit-cover-center':'';
+  const image=photo(thumbUrl,product.name,'product__photo'+fitCls+(isOos?' is-oos':''));
+  if(isOos){
+   image.append(el('span',{class:'product__oos-tag',text:'🚫 स्टॉक समाप्त · Out of Stock'}));
+  }else if(isLastOne){
+   image.append(el('span',{class:'product__last-tag',text:'⚡ सिर्फ़ 1 बचा · 1 Left'}));
+  }else if(product.badge){
+   image.append(el('span',{class:'product__badge',text:BADGE_HI[product.badge]||product.badge}));
+  }
   const photoLink=el('a',{class:'product__photo-link',href,target:'_blank',rel:'noopener','aria-label':product.name+' की फ़ोटो और जानकारी नए टैब में देखें'},[image]);
   const title=el('h3',{class:'product__title',lang:'en'},[el('a',{class:'product__title-link',href,target:'_blank',rel:'noopener',text:product.name})]);
-  return el('article',{class:'product'},[photoLink,el('div',{class:'product__body'},[
-   el('span',{class:'product__hi',text:hindiType(product)+(product.space_type==='outdoor'?' · बाहर':'')}),
-   title,
-   el('div',{class:'product__actions'},[
+  const offerNode=merch.offer_text
+   ? el('div',{class:'product__offer'},[
+      el('span',{class:'product__offer-ic','aria-hidden':'true',text:'🏷️'}),
+      el('span',{text:merch.offer_text})
+     ])
+   : null;
+  const revData=getProductReviewData(product);
+  const revCount=Math.max(0,Number(revData?.count)||0,Array.isArray(revData?.items)?revData.items.length:0);
+  const revRating=Math.min(5,Math.max(1,Number(revData?.rating)||4.9));
+  const ratingNode=revCount>0
+   ? el('a',{class:'product__rating',href,target:'_blank',rel:'noopener','aria-label':revRating.toFixed(1)+' स्टार · '+revCount+' ग्राहकों की समीक्षाएँ'},[
+      el('span',{class:'product__rating-star','aria-hidden':'true',text:'★'}),
+      el('strong',{class:'product__rating-score',text:revRating.toFixed(1)}),
+      el('span',{class:'product__rating-sep','aria-hidden':'true',text:'·'}),
+      el('span',{class:'product__rating-count',text:revCount+' समीक्षाएँ'})
+     ])
+   : null;
+  let actionsChildren;
+  if(isOos){
+   actionsChildren=[
+    el('button',{type:'button',class:'product__oos-btn',onclick:()=>openCallbackModal({product,mode:'notify'}),text:'🔔 आने पर बताएँ'}),
+    el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'})
+   ];
+  }else if(isLastOne){
+   actionsChildren=[
+    el('button',{type:'button',class:'product__book-btn',onclick:()=>openCallbackModal({product,mode:'book_now'}),text:'⚡ अभी बुक करें'}),
+    el('a',{class:'product__wa-btn',href:waLink(productWaText(product)+'\n⚡ आखिरी 1 पीस बुक करना है।'),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' बुक करने के लिए WhatsApp करें'})
+   ];
+  }else{
+   actionsChildren=[
     el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'}),
     el('a',{class:'product__wa-btn',href:waLink(productWaText(product)),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' के बारे में WhatsApp पर पूछें'})
-   ])
+   ];
+  }
+  return el('article',{class:'product'+(isOos?' product--oos':isLastOne?' product--last-one':'')},[photoLink,el('div',{class:'product__body'},[
+   offerNode,
+   el('span',{class:'product__hi',text:hindiType(product)+(product.space_type==='outdoor'?' · बाहर':'')}),
+   title,
+   ratingNode,
+   el('div',{class:'product__actions'},actionsChildren)
   ])]);
  }));
 }
@@ -490,28 +628,49 @@ async function loadStoreProducts(){
   const enqName=params.get('enquire');
   if(enqName){
    const matched=PRODUCTS.find(item=>item.name===enqName)||{name:enqName,room:'All'};
-   productEnquiry(matched);
-   const details=document.querySelector('#quote-form textarea[name="details"]');
-   const sz=params.get('size'),cu=params.get('custom');
-   if(details&&(sz||cu))details.value+=(sz?'\nसाइज़ (Size): '+sz:'')+(cu?'\nनाप (Custom): '+cu:'');
+   openCallbackModal({product:matched,chosenSize:params.get('size')||'',customDim:params.get('custom')||'',mode:'callback'});
   }
   if(params.get('open_cart')==='1'){renderCart();openLayer('cart-modal');}
  }catch(error){console.warn('Could not load live catalogue; showing starter catalogue.',error);}
 }
 function initForm(){
- const form=document.getElementById('quote-form'),thanks=document.getElementById('thanks'),submit=form.querySelector('button[type="submit"]');
+ const form=document.getElementById('quote-form'),thanks=document.getElementById('thanks'),submit=form?.querySelector('button[type="submit"]'),errEl=document.getElementById('quote-form-error');
+ if(!form)return;
+ document.addEventListener('click',event=>{
+  const trigger=event.target.closest('[data-open-callback], a[href="#contact"]');
+  if(!trigger)return;
+  event.preventDefault();
+  openCallbackModal();
+ });
+ document.addEventListener('keydown',event=>{
+  if((event.key==='Enter'||event.key===' ')&&event.target?.matches?.('[data-open-callback][role="button"]')){
+   event.preventDefault();
+   openCallbackModal();
+  }
+ });
+ if(location.hash==='#contact'){openCallbackModal();}
+ window.addEventListener('hashchange',()=>{if(location.hash==='#contact')openCallbackModal();});
  form.addEventListener('submit',async event=>{
   event.preventDefault();
+  if(errEl){errEl.hidden=true;errEl.textContent='';}
   const values=new FormData(form),name=String(values.get('name')||'').trim(),phone=String(values.get('phone')||'').trim();
   const phoneDigits=phone.replace(/\D/g,'');
-  if(phoneDigits.length<10||phoneDigits.length>15){alert('कृपया सही मोबाइल नंबर लिखें (10 अंक)।\nPlease enter a valid phone number.');form.querySelector('input[name="phone"]').focus();return;}
+  if(phoneDigits.length<10||phoneDigits.length>15){
+   if(errEl){errEl.textContent='कृपया सही मोबाइल नंबर लिखें (10 अंक)। Please enter a valid 10-digit mobile number.';errEl.hidden=false;}
+   form.querySelector('input[name="phone"]')?.focus();
+   return;
+  }
   const submitHtml=submit.innerHTML;submit.disabled=true;submit.textContent='भेजा जा रहा है… (Sending)';
   const {error}=await supabase.from('custom_inquiries').insert({name,phone,furniture_type:String(values.get('interest')||'Other'),requirements:String(values.get('details')||'').trim()||null,status:'new'});
   submit.disabled=false;submit.innerHTML=submitHtml;
-  if(error){alert('माफ़ कीजिए, अभी जानकारी नहीं भेज पाए। कृपया दोबारा कोशिश करें या 94517 13626 पर कॉल करें।');console.error(error);return;}
-  form.hidden=true;thanks.hidden=false;form.reset();thanks.scrollIntoView({behavior:'smooth',block:'center'});
+  if(error){
+   if(errEl){errEl.textContent='माफ़ कीजिए, अभी जानकारी नहीं भेज पाए। कृपया दोबारा कोशिश करें या 94517 13626 पर कॉल करें।';errEl.hidden=false;}
+   console.error(error);
+   return;
+  }
+  form.hidden=true;if(thanks)thanks.hidden=false;form.reset();
  });
- document.getElementById('send-another').addEventListener('click',()=>{thanks.hidden=true;form.hidden=false;});
+ document.getElementById('send-another')?.addEventListener('click',()=>{if(thanks)thanks.hidden=true;form.hidden=false;form.querySelector('input[name="name"]')?.focus();});
 }
 const CART_KEY='rudra_furniture_cart_v1';
 let cart=[];
@@ -940,6 +1099,8 @@ function openProductDetail(product){
   product,
   allProducts:PRODUCTS,
   reviews:SHOP_REVIEWS,
+  productReviewData:getProductReviewData(product),
+  productMerchData:getProductMerchData(product),
   deps:{
    el,
    hindiType,
@@ -972,6 +1133,8 @@ function openProductDetail(product){
      product,
      allProducts:PRODUCTS,
      reviews:SHOP_REVIEWS,
+     productReviewData:getProductReviewData(product),
+     productMerchData:getProductMerchData(product),
      deps:{
       el,hindiType,ROOM_HI,BADGE_HI,SHOP_PHONE,waLink,productWaText,
       sharePublicProduct,openProductDetail,openPhotoZoom,addToCart,
@@ -1002,21 +1165,50 @@ document.getElementById('bill-lookup-form')?.addEventListener('submit',async e=>
  area.append(el('button',{type:'button',class:'btn btn--green',text:'Download / Print approved bill',onclick:()=>renderApprovedBill(data)}));
 });
 
+function renderHomepageReviewsDisplay(){
+ const average=document.getElementById('home-review-average');
+ if(!average)return;
+ const rows=SHOP_REVIEWS||[];
+ const prodEntries=Object.values(PRODUCT_REVIEWS||{}).filter(e=>e&&Number(e.count)>0);
+ const prodCount=prodEntries.reduce((s,e)=>s+Math.max(0,Number(e.count)||0),0);
+ const prodWeightedSum=prodEntries.reduce((s,e)=>s+(Math.min(5,Math.max(1,Number(e.rating)||4.9))*Math.max(0,Number(e.count)||0)),0);
+ const prodCards=prodEntries.flatMap(e=>Array.isArray(e.items)?e.items:[]);
+ const totalCount=rows.length+prodCount;
+ const shopSum=rows.reduce((n,r)=>n+Number(r.overall_rating||5),0);
+ const avg=totalCount?(shopSum+prodWeightedSum)/totalCount:0;
+ average.textContent=totalCount?avg.toFixed(1)+'/5':'—';
+ document.getElementById('home-review-stars').textContent=totalCount?'★'.repeat(Math.round(avg))+'☆'.repeat(5-Math.round(avg)):'☆☆☆☆☆';
+ document.getElementById('home-review-count').textContent=totalCount?totalCount+' ग्राहकों की राय':'अभी कोई रेटिंग नहीं';
+ const params=[['सामान की क्वालिटी','product_quality'],['डिज़ाइन व वैरायटी','design_variety'],['दाम के हिसाब से','value_for_money'],['स्टाफ़ का व्यवहार','communication'],['डिलीवरी','delivery_experience']];
+ const grid=document.getElementById('home-review-parameters');grid.replaceChildren();
+ params.forEach(([label,key])=>{
+  const score=rows.length?rows.reduce((n,r)=>n+r[key],0)/rows.length:(totalCount?avg:0);
+  const card=document.createElement('div');card.className='review-parameter';
+  const title=document.createElement('strong');title.textContent=label;
+  const value=document.createElement('b');value.textContent=totalCount?score.toFixed(1)+'/5':'—';
+  card.append(title,value);grid.append(card);
+ });
+ const cards=document.getElementById('home-review-cards');cards.replaceChildren();
+ const combinedCards=[...rows,...prodCards];
+ if(!combinedCards.length){const p=document.createElement('p');p.className='muted';p.textContent='ग्राहकों की राय जाँच के बाद यहाँ दिखेगी। आप भी अपनी राय दे सकते हैं।';cards.append(p);return;}
+ combinedCards.slice(0,3).forEach(r=>{
+  const card=document.createElement('article');card.className='home-review-card';
+  const top=document.createElement('div');top.className='home-review-card__top';
+  const name=document.createElement('strong');name.textContent=r.customer_name||'ग्राहक';
+  const stars=document.createElement('span');stars.className='home-stars';
+  const st=Math.min(5,Math.max(1,Math.round(Number(r.overall_rating)||5)));
+  stars.textContent='★'.repeat(st)+'☆'.repeat(5-st);
+  top.append(name,stars);
+  const comment=document.createElement('p');comment.textContent=r.comment;
+  const date=document.createElement('small');date.textContent=r.created_at?new Date(r.created_at).toLocaleDateString('en-IN'):'';
+  card.append(top,comment,date);cards.append(card);
+ });
+}
 async function loadHomepageReviews(){
  const average=document.getElementById('home-review-average');
  const {data,error}=await supabase.from('customer_reviews').select('customer_name,overall_rating,product_quality,design_variety,value_for_money,communication,delivery_experience,comment,created_at').eq('is_approved',true).eq('consent_to_publish',true).order('created_at',{ascending:false}).limit(60);
  shopReviewsLoaded=true;
- if(error){if(average)document.getElementById('home-review-cards').textContent='ग्राहकों की राय अभी नहीं दिख रही।';return;}
- const rows=data||[];SHOP_REVIEWS=rows;
- if(!average)return;
- const avg=rows.length?rows.reduce((n,r)=>n+r.overall_rating,0)/rows.length:0;
- average.textContent=rows.length?avg.toFixed(1)+'/5':'—';
- document.getElementById('home-review-stars').textContent=rows.length?'★'.repeat(Math.round(avg))+'☆'.repeat(5-Math.round(avg)):'☆☆☆☆☆';
- document.getElementById('home-review-count').textContent=rows.length?rows.length+' ग्राहकों की राय':'अभी कोई रेटिंग नहीं';
- const params=[['सामान की क्वालिटी','product_quality'],['डिज़ाइन व वैरायटी','design_variety'],['दाम के हिसाब से','value_for_money'],['स्टाफ़ का व्यवहार','communication'],['डिलीवरी','delivery_experience']];
- const grid=document.getElementById('home-review-parameters');grid.replaceChildren();
- params.forEach(([label,key])=>{const score=rows.length?rows.reduce((n,r)=>n+r[key],0)/rows.length:0;const card=document.createElement('div');card.className='review-parameter';const title=document.createElement('strong');title.textContent=label;const value=document.createElement('b');value.textContent=rows.length?score.toFixed(1)+'/5':'—';card.append(title,value);grid.append(card);});
- const cards=document.getElementById('home-review-cards');cards.replaceChildren();
- if(!rows.length){const p=document.createElement('p');p.className='muted';p.textContent='ग्राहकों की राय जाँच के बाद यहाँ दिखेगी। आप भी अपनी राय दे सकते हैं।';cards.append(p);return;}
- rows.slice(0,3).forEach(r=>{const card=document.createElement('article');card.className='home-review-card';const top=document.createElement('div');top.className='home-review-card__top';const name=document.createElement('strong');name.textContent=r.customer_name;const stars=document.createElement('span');stars.className='home-stars';stars.textContent='★'.repeat(r.overall_rating)+'☆'.repeat(5-r.overall_rating);top.append(name,stars);const comment=document.createElement('p');comment.textContent=r.comment;const date=document.createElement('small');date.textContent=new Date(r.created_at).toLocaleDateString('en-IN');card.append(top,comment,date);cards.append(card);});
+ if(error){if(average&&!Object.keys(PRODUCT_REVIEWS||{}).length)document.getElementById('home-review-cards').textContent='ग्राहकों की राय अभी नहीं दिख रही।';return;}
+ SHOP_REVIEWS=data||[];
+ renderHomepageReviewsDisplay();
 }

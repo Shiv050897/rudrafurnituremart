@@ -1,6 +1,6 @@
 // Standalone Product Detail Page bootstrap (/product.html?product=...)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=3';
+import { renderProductDetailPage } from './pdp.js?v=5';
 
 const supabase = createClient(
   'https://txueuktoagvcidwdxjxe.supabase.co',
@@ -105,12 +105,120 @@ function openQuickPay(productName) {
   location.href = '/?pay_for=' + encodeURIComponent(productName || '') + '#pay';
 }
 
-function productEnquiry(product, chosenSize = '', customDim = '') {
-  const q = new URLSearchParams();
-  q.set('enquire', product.name || '');
-  if (chosenSize) q.set('size', chosenSize);
-  if (customDim) q.set('custom', customDim);
-  location.href = '/?' + q.toString() + '#contact';
+function openCallbackModal({ product = null, chosenSize = '', customDim = '', mode = 'callback' } = {}) {
+  const modal = document.getElementById('callback-modal');
+  const form = document.getElementById('quote-form');
+  const thanks = document.getElementById('thanks');
+  const errEl = document.getElementById('quote-form-error');
+  const kicker = document.getElementById('callback-modal-kicker');
+  const title = document.getElementById('callback-modal-title');
+  const sub = document.getElementById('callback-modal-sub');
+  const banner = document.getElementById('callback-product-banner');
+  const submitBtn = document.getElementById('quote-submit-btn');
+  if (!modal || !form) return;
+  form.hidden = false;
+  if (thanks) thanks.hidden = true;
+  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+  const select = form.querySelector('select[name="interest"]');
+  const details = form.querySelector('textarea[name="details"]');
+  if (mode === 'book_now') {
+    if (kicker) kicker.innerHTML = '⚡ अंतिम 1 पीस बुकिंग · <span lang="en">Instant Booking</span>';
+    if (title) title.textContent = 'अभी बुक करें — सिर्फ़ 1 पीस बचा है!';
+    if (sub) sub.textContent = 'अपना नाम और मोबाइल नंबर दें — हमारी टीम तुरंत कॉल करके यह आखिरी पीस आपके नाम से बुक कर देगी।';
+    if (submitBtn) submitBtn.textContent = '⚡ अभी बुक करें · Book Now';
+  } else if (mode === 'notify') {
+    if (kicker) kicker.innerHTML = '🔔 स्टॉक सूचना · <span lang="en">Back in Stock Alert</span>';
+    if (title) title.textContent = 'स्टॉक आने पर सूचना पाएँ';
+    if (sub) sub.textContent = 'नाम और नंबर लिखें — नया स्टॉक आते ही या ऑर्डर पर बनवाने के लिए हम तुरंत कॉल करेंगे।';
+    if (submitBtn) submitBtn.textContent = '🔔 आने पर कॉल करें';
+  } else {
+    if (kicker) kicker.innerHTML = '📞 मुफ़्त कॉल बैक · <span lang="en">Request a callback</span>';
+    if (title) title.textContent = 'कॉल बैक मँगवाएँ';
+    if (sub) sub.textContent = 'नाम और मोबाइल नंबर लिखें — हम आपको तुरंत कॉल कर लेंगे।';
+    if (submitBtn) submitBtn.textContent = 'मुझे कॉल करें';
+  }
+  if (product) {
+    if (select) {
+      const t = hindiType(product);
+      const v = /सोफ़ा/.test(t) ? 'Sofa' : /पलंग|बेड/.test(t) ? 'Bed' : /अलमारी/.test(t) ? 'Wardrobe' : /डाइनिंग/.test(t) ? 'Dining set' : /दरवाज़ा/.test(t) ? 'Door' : product.room === 'Office' ? 'Office furniture' : 'Something else';
+      select.value = v;
+    }
+    const prefix = mode === 'book_now' ? '⚡ अभी बुक करें (सिर्फ़ 1 पीस बचा): ' : mode === 'notify' ? '🔔 स्टॉक आने पर बताएँ (Out of Stock): ' : 'सामान (Product): ';
+    if (details) {
+      details.value = prefix + product.name + (chosenSize ? '\nसाइज़ (Size): ' + chosenSize : '') + (customDim ? '\nनाप (Custom): ' + customDim : '') + (mode === 'callback' ? '\nकृपया दाम और उपलब्धता बताएँ।' : '');
+    }
+    if (banner) {
+      banner.hidden = false;
+      banner.textContent = (mode === 'book_now' ? '⚡ बुकिंग के लिए चुना गया: ' : mode === 'notify' ? '🔔 स्टॉक अलर्ट के लिए: ' : '🛋️ चुना गया सामान: ') + product.name;
+      banner.className = 'callback-product-banner' + (mode === 'book_now' ? ' is-urgent' : mode === 'notify' ? ' is-oos' : '');
+    }
+  } else if (banner) {
+    banner.hidden = true;
+    banner.textContent = '';
+  }
+  modal.hidden = false;
+  document.body.classList.add('modal-open');
+  setTimeout(() => form.querySelector('input[name="name"]')?.focus(), 60);
+}
+
+function closeCallbackModal() {
+  const modal = document.getElementById('callback-modal');
+  if (modal) modal.hidden = true;
+  document.body.classList.remove('modal-open');
+}
+
+function initCallbackModal() {
+  const modal = document.getElementById('callback-modal');
+  const form = document.getElementById('quote-form');
+  const thanks = document.getElementById('thanks');
+  const errEl = document.getElementById('quote-form-error');
+  const submit = form?.querySelector('button[type="submit"]');
+  if (!modal || !form) return;
+  document.getElementById('callback-modal-close')?.addEventListener('click', closeCallbackModal);
+  document.getElementById('callback-thanks-close')?.addEventListener('click', closeCallbackModal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeCallbackModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeCallbackModal(); });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+    const values = new FormData(form);
+    const name = String(values.get('name') || '').trim();
+    const phone = String(values.get('phone') || '').trim();
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+      if (errEl) { errEl.textContent = 'कृपया सही मोबाइल नंबर लिखें (10 अंक)। Please enter a valid 10-digit mobile number.'; errEl.hidden = false; }
+      form.querySelector('input[name="phone"]')?.focus();
+      return;
+    }
+    const submitHtml = submit.innerHTML;
+    submit.disabled = true;
+    submit.textContent = 'भेजा जा रहा है… (Sending)';
+    const { error } = await supabase.from('custom_inquiries').insert({
+      name,
+      phone,
+      furniture_type: String(values.get('interest') || 'Other'),
+      requirements: String(values.get('details') || '').trim() || null,
+      status: 'new'
+    });
+    submit.disabled = false;
+    submit.innerHTML = submitHtml;
+    if (error) {
+      if (errEl) { errEl.textContent = 'माफ़ कीजिए, अभी जानकारी नहीं भेज पाए। कृपया दोबारा कोशिश करें या 94517 13626 पर कॉल करें।'; errEl.hidden = false; }
+      return;
+    }
+    form.hidden = true;
+    if (thanks) thanks.hidden = false;
+    form.reset();
+  });
+  document.getElementById('send-another')?.addEventListener('click', () => {
+    if (thanks) thanks.hidden = true;
+    form.hidden = false;
+    form.querySelector('input[name="name"]')?.focus();
+  });
+}
+
+function productEnquiry(product, chosenSize = '', customDim = '', opts = {}) {
+  openCallbackModal({ product, chosenSize, customDim, mode: opts?.mode || 'callback' });
 }
 
 function openPhotoZoom(photos, startIndex, productName, onIndexChange) {
@@ -312,9 +420,13 @@ async function initProductPage() {
 
   let allProducts = [...STARTER_PRODUCTS];
   let reviews = [];
+  let productReviewsMap = {};
+  let productThumbnailsMap = {};
+  let productMerchMap = {};
+  initCallbackModal();
 
   try {
-    const [prodRes, revRes] = await Promise.all([
+    const [prodRes, revRes, setRes] = await Promise.all([
       supabase
         .from('products')
         .select('id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,categories(name),product_images(url,alt,sort_order)')
@@ -327,12 +439,37 @@ async function initProductPage() {
         .eq('is_approved', true)
         .eq('consent_to_publish', true)
         .order('created_at', { ascending: false })
-        .limit(60)
+        .limit(60),
+      supabase
+        .from('site_settings')
+        .select('key,value')
+        .in('key', ['website_product_reviews', 'website_product_thumbnails', 'website_product_merch'])
     ]);
 
-    if (!prodRes.error && prodRes.data?.length) {
+    if (!setRes.error && Array.isArray(setRes.data)) {
+      const sMap = Object.fromEntries(setRes.data.map((r) => [r.key, r.value]));
+      if (sMap.website_product_reviews != null) {
+        let raw = sMap.website_product_reviews;
+        if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch { raw = {}; } }
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) productReviewsMap = raw;
+      }
+      if (sMap.website_product_thumbnails != null) {
+        let rawTh = sMap.website_product_thumbnails;
+        if (typeof rawTh === 'string') { try { rawTh = JSON.parse(rawTh); } catch { rawTh = {}; } }
+        if (rawTh && typeof rawTh === 'object' && !Array.isArray(rawTh)) productThumbnailsMap = rawTh;
+      }
+      if (sMap.website_product_merch != null) {
+        let rawM = sMap.website_product_merch;
+        if (typeof rawM === 'string') { try { rawM = JSON.parse(rawM); } catch { rawM = {}; } }
+        if (rawM && typeof rawM === 'object' && !Array.isArray(rawM)) productMerchMap = rawM;
+      }
+    }
+
+    if (!prodRes.error && Array.isArray(prodRes.data)) {
       allProducts = prodRes.data.map((p) => {
         const imgs = (p.product_images || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+        const thEntry = productThumbnailsMap[p.id] || (p.slug && productThumbnailsMap[p.slug]) || null;
+        const chosenThumbUrl = (thEntry && typeof thEntry.url === 'string' && thEntry.url.trim()) ? thEntry.url.trim() : '';
         return {
           id: p.id,
           name: p.name,
@@ -351,7 +488,7 @@ async function initProductPage() {
           price: p.price_type === 'quote' ? null : p.price,
           sales_mode: p.sales_mode || 'enquiry',
           size_options: Array.isArray(p.size_options) ? p.size_options : [],
-          image: imgs[0]?.url || DEMO_PRODUCT_IMAGES[p.slug] || null,
+          image: chosenThumbUrl || imgs[0]?.url || DEMO_PRODUCT_IMAGES[p.slug] || null,
           images: imgs,
           badge: p.is_bestseller ? 'Bestseller' : p.is_featured ? 'Featured' : ''
         };
@@ -365,20 +502,33 @@ async function initProductPage() {
   }
 
   const lowerKey = queryKey.toLowerCase();
-  const product = allProducts.find((p) =>
-    (p.slug && p.slug.toLowerCase() === lowerKey) ||
-    (p.id && String(p.id).toLowerCase() === lowerKey) ||
-    (p.name && p.name.toLowerCase() === lowerKey)
-  ) || allProducts[0];
+  const matched = lowerKey
+    ? allProducts.find((p) =>
+        (p.slug && p.slug.toLowerCase() === lowerKey) ||
+        (p.id && String(p.id).toLowerCase() === lowerKey) ||
+        (p.name && p.name.toLowerCase() === lowerKey)
+      )
+    : allProducts[0];
+  const product = matched || null;
 
   if (!product) {
     root.replaceChildren(el('div', { class: 'pdp-not-found' }, [
-      el('h1', { text: 'उत्पाद नहीं मिला · Product not found' }),
-      el('p', { text: 'यह फ़र्नीचर अभी उपलब्ध नहीं है। हमारे पूरे कलेक्शन को देखने के लिए वापस जाएँ।' }),
+      el('h1', { text: 'यह उत्पाद अभी उपलब्ध नहीं है · Product currently unavailable' }),
+      el('p', { text: 'यह फ़र्नीचर अभी वेबसाइट पर सक्रिय नहीं है। हमारे पूरे उपलब्ध कलेक्शन को देखने के लिए नीचे क्लिक करें।' }),
       el('a', { class: 'pdp-cta-primary', href: '/#products', text: '← सभी फ़र्नीचर देखें · Browse all furniture' })
     ]));
     return;
   }
+
+  const productReviewData = (product.id && productReviewsMap[product.id])
+    || (product.slug && productReviewsMap[product.slug])
+    || Object.values(productReviewsMap).find((entry) => entry && product.slug && entry.slug === product.slug)
+    || null;
+
+  const productMerchData = (product.id && productMerchMap[product.id])
+    || (product.slug && productMerchMap[product.slug])
+    || Object.values(productMerchMap).find((entry) => entry && product.slug && entry.slug === product.slug)
+    || null;
 
   document.title = `${product.name} | रुद्र फ़र्नीचर मार्ट · Rudra Furniture Mart`;
 
@@ -388,6 +538,8 @@ async function initProductPage() {
     product,
     allProducts,
     reviews,
+    productReviewData,
+    productMerchData,
     pageMode: true,
     deps: {
       el,

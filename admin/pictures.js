@@ -30,6 +30,7 @@ let activeTab = 'banners';
 let banners = DEFAULT_BANNERS.map((x) => ({ ...x }));
 let rooms = DEFAULT_ROOMS.map((x) => ({ ...x }));
 let products = [];
+let productThumbnailsMap = {};
 let prodQuery = '';
 let prodCat = '';
 let prodPhotoFilter = 'all';
@@ -529,14 +530,40 @@ async function setMainProductPhoto(product, imageId) {
   const picked = sorted.find((x) => x.id === imageId);
   if (!picked) return;
   const ordered = [picked, ...sorted.filter((x) => x.id !== imageId)];
-  setMsg(`Updating main photo for ${product.name}…`, true);
+  setMsg(`Updating thumbnail for ${product.name}…`, true);
   for (let i = 0; i < ordered.length; i++) {
     const { error } = await sb.from('product_images').update({ sort_order: i }).eq('id', ordered[i].id);
     if (error) { setMsg('Could not reorder photo: ' + error.message, false); return; }
   }
-  setMsg(`✔ Main photo updated for ${product.name}.`, true);
+  const prevFit = productThumbnailsMap[product.id]?.fit || 'contain';
+  productThumbnailsMap[product.id] = { url: picked.url, mode: 'gallery', image_id: picked.id, fit: prevFit, slug: product.slug || '' };
+  await sb.from('site_settings').upsert({ key: 'website_product_thumbnails', value: productThumbnailsMap }, { onConflict: 'key' });
+  setMsg(`✔ Thumbnail updated for ${product.name}.`, true);
   await loadProducts();
   notifyProductsChanged();
+}
+
+async function uploadProductThumbnail(product, file) {
+  if (!file) return;
+  setMsg(`Uploading thumbnail for ${product.name}…`, true);
+  try {
+    const sorted = [...(product.product_images || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    const url = await uploadImage(file, product.id, `${product.name}-thumb`);
+    for (let i = 0; i < sorted.length; i++) {
+      const { error } = await sb.from('product_images').update({ sort_order: i + 1 }).eq('id', sorted[i].id);
+      if (error) throw error;
+    }
+    const { data: ins, error: insErr } = await sb.from('product_images').insert({ product_id: product.id, url, alt: product.name, sort_order: 0 }).select('id').single();
+    if (insErr) throw insErr;
+    const prevFit = productThumbnailsMap[product.id]?.fit || 'contain';
+    productThumbnailsMap[product.id] = { url, mode: 'gallery', image_id: ins?.id || null, fit: prevFit, slug: product.slug || '' };
+    await sb.from('site_settings').upsert({ key: 'website_product_thumbnails', value: productThumbnailsMap }, { onConflict: 'key' });
+    setMsg(`✔ New thumbnail set for ${product.name}.`, true);
+    await loadProducts();
+    notifyProductsChanged();
+  } catch (err) {
+    setMsg('Could not upload thumbnail: ' + (err.message || err), false);
+  }
 }
 
 async function replaceProductPhoto(product, imageRow, file) {
@@ -613,33 +640,45 @@ function renderProductsGallery() {
     <div class="pic-prod-list">
       ${filtered.length ? filtered.map((p) => {
         const imgs = [...(p.product_images || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+        const thEntry = productThumbnailsMap[p.id] || (p.slug && productThumbnailsMap[p.slug]) || null;
+        const customThumbUrl = thEntry?.mode === 'custom' && thEntry?.url ? thEntry.url : '';
         return `
           <article class="pic-prod-card" data-pid="${esc(p.id)}">
             <div class="pic-prod-head">
               <div>
                 <h3>${esc(p.name)}</h3>
-                <p class="pic-prod-meta">${esc(p.categories?.name || 'Uncategorised')} · ${p.is_active ? 'Visible' : 'Hidden'} · ${imgs.length} photo${imgs.length === 1 ? '' : 's'}</p>
+                <p class="pic-prod-meta">${esc(p.categories?.name || 'Uncategorised')} · ${p.is_active ? 'Visible' : 'Hidden'} · ${imgs.length} photo${imgs.length === 1 ? '' : 's'}${customThumbUrl ? ' · ★ Custom Thumbnail' : ''}</p>
               </div>
-              <label class="primary-btn pic-upload-btn pic-sm-upload">
-                ➕ ${T('Add Photos', 'फ़ोटो जोड़ें')}
-                <input type="file" accept="image/*" multiple data-padd="${esc(p.id)}" hidden>
-              </label>
+              <div class="pic-toolbar-btns">
+                <button type="button" class="secondary-btn pic-sm-upload" data-pthumb-modal="${esc(p.id)}">🖼️ ${T('Choose Thumbnail', 'थंबनेल चुनें')}</button>
+                <label class="secondary-btn pic-upload-btn pic-sm-upload">
+                  ★ ${T('Upload Thumbnail', 'थंबनेल अपलोड')}
+                  <input type="file" accept="image/*" data-pthumb-up="${esc(p.id)}" hidden>
+                </label>
+                <label class="primary-btn pic-upload-btn pic-sm-upload">
+                  ➕ ${T('Add Photos', 'फ़ोटो जोड़ें')}
+                  <input type="file" accept="image/*" multiple data-padd="${esc(p.id)}" hidden>
+                </label>
+              </div>
             </div>
             ${imgs.length ? `
               <div class="pic-thumb-grid">
-                ${imgs.map((img, idx) => `
-                  <div class="pic-thumb-card">
+                ${imgs.map((img, idx) => {
+                  const isThumb = !customThumbUrl && ((thEntry?.image_id && thEntry.image_id === img.id) || (!thEntry?.image_id && idx === 0));
+                  return `
+                  <div class="pic-thumb-card${isThumb ? ' is-active-thumb' : ''}">
                     <div class="pic-thumb-frame">
                       <img src="${esc(img.url)}" alt="${esc(p.name)} photo ${idx + 1}" loading="lazy">
-                      ${idx === 0 ? `<span class="pic-main-tag">${T('Main', 'मुख्य')}</span>` : ''}
+                      ${isThumb ? `<span class="pic-main-tag">★ ${T('Thumbnail', 'थंबनेल')}</span>` : ''}
                     </div>
                     <div class="pic-thumb-acts">
-                      ${idx > 0 ? `<button type="button" data-pmain="${esc(p.id)}:${esc(img.id)}" title="Set as main cover photo">★ ${T('Main', 'मुख्य')}</button>` : ''}
+                      ${!isThumb ? `<button type="button" data-pmain="${esc(p.id)}:${esc(img.id)}" title="Set as product thumbnail">★ ${T('Thumbnail', 'थंबनेल')}</button>` : ''}
                       <label class="pic-thumb-rep" title="Replace this photo">📷 ${T('Replace', 'बदलें')}<input type="file" accept="image/*" data-prep="${esc(p.id)}:${esc(img.id)}" hidden></label>
                       <button type="button" class="del-btn" data-pdel="${esc(p.id)}:${esc(img.id)}" title="Delete photo">🗑</button>
                     </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             ` : `
               <div class="pic-empty-slot">
@@ -670,6 +709,19 @@ function renderProductsGallery() {
 
   const findProd = (id) => products.find((x) => x.id === id);
 
+  pane.querySelectorAll('[data-pthumb-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('rfm-choose-product-thumbnail', { detail: { id: btn.dataset.pthumbModal } }));
+    });
+  });
+  pane.querySelectorAll('[data-pthumb-up]').forEach((inp) => {
+    inp.addEventListener('change', async () => {
+      const p = findProd(inp.dataset.pthumbUp);
+      const file = inp.files?.[0];
+      inp.value = '';
+      if (p && file) await uploadProductThumbnail(p, file);
+    });
+  });
   pane.querySelectorAll('[data-padd]').forEach((inp) => {
     inp.addEventListener('change', async () => {
       const p = findProd(inp.dataset.padd);
@@ -757,9 +809,14 @@ async function loadMediaSettings() {
 }
 
 async function loadProducts() {
-  const { data, error } = await sb.from('products').select('id,name,slug,is_active,categories(name),product_images(id,url,alt,sort_order)').order('created_at', { ascending: false });
-  if (error) { setMsg('Could not load products: ' + error.message, false); return; }
-  products = data || [];
+  const [prodRes, thRes] = await Promise.all([
+    sb.from('products').select('id,name,slug,is_active,categories(name),product_images(id,url,alt,sort_order)').order('created_at', { ascending: false }),
+    sb.from('site_settings').select('value').eq('key', 'website_product_thumbnails').maybeSingle(),
+  ]);
+  if (prodRes.error) { setMsg('Could not load products: ' + prodRes.error.message, false); return; }
+  products = prodRes.data || [];
+  const rawTh = parseSetting(thRes.data?.value);
+  productThumbnailsMap = (rawTh && typeof rawTh === 'object' && !Array.isArray(rawTh)) ? rawTh : {};
   renderProductsGallery();
 }
 
@@ -770,6 +827,10 @@ async function loadAll() {
   setMsg('');
   await Promise.allSettled([loadMediaSettings(), loadProducts()]);
 }
+
+window.addEventListener('rfm-thumbnails-changed', () => {
+  if (document.body.dataset.page === 'pictures') loadProducts();
+});
 
 // Allow jumping directly from "All products" row to a specific product's photos
 window.addEventListener('rfm-open-product-photos', (e) => {

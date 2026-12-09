@@ -7,7 +7,8 @@ export function createAnalyticsModule(ctx) {
     getWorkers, editOrder, showTab,
     todayISO, monthISO, monthStart, monthEnd, hiDate,
     DAY_HI, MODE, MODE_ICON, KIND, STEP, ORDER_STEPS, PAYST,
-    wageForAtt, openWagesFor,
+    wageForAtt, workerWageForAtt, isContractWorker, baseWorkType, parseContractJob, isStatusLog,
+    openWagesFor,
   } = ctx;
 
   const shiftDaysISO = (days) => {
@@ -111,7 +112,7 @@ export function createAnalyticsModule(ctx) {
 
     body.innerHTML = '<div class="empty">📊 मज़दूरी एनालिटिक्स लोड हो रहा है…<br><small>Loading wage analytics…</small></div>';
 
-    const [attRes, payRes] = await Promise.all([
+    const [attRes, payRes, logRes] = await Promise.all([
       supabase.from('shop_attendance')
         .select('worker_id,work_date,status,overtime_hours')
         .gte('work_date', from)
@@ -124,9 +125,14 @@ export function createAnalyticsModule(ctx) {
         .lte('paid_on', to)
         .order('paid_on', { ascending: false })
         .limit(5000),
+      supabase.from('daily_work_log')
+        .select('worker_id,work_date,work,qty')
+        .gte('work_date', from)
+        .lte('work_date', to)
+        .limit(5000),
     ]);
 
-    const err = attRes.error || payRes.error;
+    const err = attRes.error || payRes.error || logRes.error;
     if (err) {
       body.innerHTML = `<div class="empty">${esc(friendly(err))}</div>`;
       return;
@@ -135,10 +141,13 @@ export function createAnalyticsModule(ctx) {
     const workers = getWorkers() || [];
     const wMap = new Map();
     workers.forEach((w) => {
+      const contract = isContractWorker ? isContractWorker(w) : false;
       wMap.set(w.id, {
         id: w.id,
         name: w.name,
         work_type: w.work_type || '',
+        role: baseWorkType ? baseWorkType(w) : (w.work_type || ''),
+        is_contract: contract,
         daily_wage: Number(w.daily_wage) || 0,
         is_active: !!w.is_active,
         days: 0,
@@ -147,6 +156,7 @@ export function createAnalyticsModule(ctx) {
         leave: 0,
         absent: 0,
         ot: 0,
+        jobs: 0,
         earned: 0,
         wagePaid: 0,
         advance: 0,
@@ -161,6 +171,10 @@ export function createAnalyticsModule(ctx) {
     const payRows = wageState.workerId
       ? (payRes.data || []).filter((p) => p.worker_id === wageState.workerId)
       : (payRes.data || []);
+    const logRows = (logRes.data || []).filter((l) => {
+      if (isStatusLog && isStatusLog(l)) return false;
+      return !wageState.workerId || l.worker_id === wageState.workerId;
+    });
 
     attRows.forEach((a) => {
       const w = wMap.get(a.worker_id);
@@ -169,8 +183,17 @@ export function createAnalyticsModule(ctx) {
       else if (a.status === 'half') { w.half++; w.days += 0.5; }
       else if (a.status === 'paid_leave') { w.leave++; w.days += 1; }
       else if (a.status === 'absent') { w.absent++; }
-      if (a.status === 'present' || a.status === 'half') w.ot += Number(a.overtime_hours) || 0;
-      w.earned += wageForAtt(a, w.daily_wage);
+      if (!w.is_contract && (a.status === 'present' || a.status === 'half')) w.ot += Number(a.overtime_hours) || 0;
+      w.earned += workerWageForAtt ? workerWageForAtt(a, w) : wageForAtt(a, w.daily_wage);
+    });
+
+    logRows.forEach((l) => {
+      const w = wMap.get(l.worker_id);
+      if (!w || !parseContractJob) return;
+      const p = parseContractJob(l);
+      if (!p.isPriced) return;
+      w.jobs += p.count;
+      w.earned += p.total;
     });
 
     let cashPaid = 0, upiPaid = 0, otherPaid = 0;
@@ -205,8 +228,7 @@ export function createAnalyticsModule(ctx) {
         const bonus = Math.round(w.bonus);
         const due = earned - paid;
         return { ...w, earned, paid, bonus, due };
-      })
-      .sort((a, b) => b.paid - a.paid || b.earned - a.earned);
+      });
 
     const totEarned = list.reduce((s, w) => s + w.earned, 0);
     const totPaid = Math.round(totalWageKind + totalAdvance);
@@ -214,6 +236,7 @@ export function createAnalyticsModule(ctx) {
     const totDue = list.reduce((s, w) => s + Math.max(0, w.due), 0);
     const totOverpaid = list.reduce((s, w) => s + Math.max(0, -w.due), 0);
     const totDays = list.reduce((s, w) => s + w.days, 0);
+    const totJobs = list.reduce((s, w) => s + w.jobs, 0);
     const totOt = list.reduce((s, w) => s + w.ot, 0);
     const payPct = totEarned > 0 ? Math.min(100, Math.round((totPaid / totEarned) * 100)) : (totPaid > 0 ? 100 : 0);
     const nameOf = (id) => workers.find((w) => w.id === id)?.name || 'कारीगर';
@@ -250,12 +273,15 @@ export function createAnalyticsModule(ctx) {
               const dueCls = w.due > 0 ? 'out' : 'in';
               const dueLbl = w.due > 0 ? `बाक़ी ${rupee(w.due)}` : w.due === 0 ? 'हिसाब पूरा ✓' : `ज़्यादा ${rupee(-w.due)}`;
               const barPct = w.earned > 0 ? Math.min(100, Math.round((w.paid / w.earned) * 100)) : (w.paid > 0 ? 100 : 0);
+              const subLine = w.is_contract
+                ? `ठेका · ${esc(w.role)} · ${rupee(w.daily_wage)}/काम · 🔨 ${w.jobs} काम · ✅ ${w.days} दिन`
+                : `${esc(w.role)} · ${rupee(w.daily_wage)}/दिन · ✅ ${w.days} दिन${w.ot ? ` · ⏱ +${Number(w.ot)}घं OT` : ''}`;
               return `<div class="an-worker-card">
                 <div class="an-row" style="padding:0;border:0;background:transparent">
                   <span class="row-sno">${idx + 1}</span>
                   <div class="an-row-main">
                     <b>${esc(w.name)}</b>
-                    <small>${esc(w.work_type)} · ${rupee(w.daily_wage)}/दिन · ✅ ${w.days} दिन${w.ot ? ` · ⏱ +${Number(w.ot)}घं OT` : ''}</small>
+                    <small>${subLine}</small>
                   </div>
                   <div class="an-row-r ${dueCls}">
                     <b>${dueLbl}</b>
@@ -283,7 +309,7 @@ export function createAnalyticsModule(ctx) {
         <div class="an-kpi">
           <small>💰 कुल कमाई · Earned</small>
           <b>${rupee(totEarned)}</b>
-          <em>${totDays} कार्य दिन · ${Number(totOt)}घं OT</em>
+          <em>${totDays} दिन${totJobs ? ` · 🔨 ${totJobs} काम` : ''}${totOt ? ` · ${Number(totOt)}घं OT` : ''}</em>
         </div>
         <div class="an-kpi is-ok">
           <small>💵 कुल दिया · Total Paid</small>

@@ -710,6 +710,7 @@ input,select,textarea{font-size:18px!important}
 .qa-main{gap:8px}
 .qa-main button{min-height:86px;font-size:23px}
 .qa-main button b{font-size:15.5px}.qa-main button small{font-size:11.5px}
+.qa-main .tasks{background:#EFF6FF;border-color:#BFDBFE}
 .qa-main .plan{background:#FFF7E6;border-color:#F3D9A4}
 .qa{grid-template-columns:repeat(4,1fr)}
 .qa button{min-height:72px!important;font-size:21px!important}
@@ -1311,20 +1312,25 @@ input,select,textarea{font-size:18px!important}
 .login-logo-wrap{padding:0!important;background:none!important;border:0!important;box-shadow:none!important;width:96px;height:96px;margin:0 auto 12px}
 .login-logo-wrap img{width:100%;height:100%;border-radius:22px;display:block;object-fit:cover;box-shadow:0 8px 22px rgba(42,24,12,.28);border:2px solid var(--gold)}
 
-/* Top header Website button right next to Rudra Management */
-.bar-left{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:nowrap}
-.bar-web-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:11px;background:linear-gradient(135deg,rgba(235,203,140,.22),rgba(199,154,82,.34));border:1.5px solid rgba(235,203,140,.75);color:#FFF7E4;text-decoration:none;font-size:13.5px;font-weight:800;line-height:1.1;white-space:nowrap;flex:0 0 auto;transition:background .15s ease,transform .12s ease,box-shadow .15s ease;box-shadow:0 2px 6px rgba(0,0,0,.18)}
-.bar-web-btn small{display:block;font-size:10px;font-weight:600;color:var(--gold-l);line-height:1}
-.bar-web-btn:hover{background:linear-gradient(135deg,rgba(235,203,140,.34),rgba(199,154,82,.5));box-shadow:0 3px 10px rgba(0,0,0,.24)}
-.bar-web-btn:active{transform:scale(.96)}
+/* Top header: Rudra Management & circular Website button positioned equally distant */
+.bar-left{flex:1;display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:nowrap}
+.bar-center-pair{flex:1;display:flex;align-items:center;justify-content:space-evenly;gap:14px;min-width:0}
+.bar-center-pair .brand{flex:0 1 auto;min-width:0}
+.bar-web-btn{width:54px;height:54px;padding:0;border-radius:50%;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:radial-gradient(circle at 32% 28%,rgba(235,203,140,.34),rgba(176,128,58,.32) 68%,rgba(59,38,24,.62));border:1.5px solid rgba(235,203,140,.88);color:#FFF7E4;text-decoration:none;white-space:nowrap;flex:0 0 auto;transition:background .16s ease,transform .12s ease,box-shadow .16s ease,border-color .16s ease;box-shadow:0 3px 10px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,247,228,.24)}
+.bar-web-ico{width:18px;height:18px;color:var(--gold-l);flex:0 0 auto}
+.bar-web-lbl{display:block;font-size:9.5px;font-weight:800;line-height:1;letter-spacing:.01em;color:#FFF7E4}
+.bar-web-btn:hover{background:radial-gradient(circle at 32% 28%,rgba(248,225,167,.48),rgba(199,154,82,.46) 68%,rgba(74,47,29,.72));border-color:#F8E1A7;box-shadow:0 4px 14px rgba(0,0,0,.32),0 0 0 2px rgba(235,203,140,.22)}
+.bar-web-btn:active{transform:scale(.94)}
 @media(max-width:460px){
   .bar{padding:7px 9px;gap:6px}
   .bar-left{gap:6px}
+  .bar-center-pair{gap:8px}
   .brand b{font-size:15px}
   .brand small{font-size:10px}
   .mark-img{width:32px;height:32px;border-radius:8px}
-  .bar-web-btn{padding:5px 8px;font-size:12px;gap:4px}
-  .bar-web-btn small{display:none}
+  .bar-web-btn{width:46px;height:46px;gap:1px}
+  .bar-web-ico{width:16px;height:16px}
+  .bar-web-lbl{font-size:8.5px}
 }
 
 /* Daily Cashbook top-right Wages button */
@@ -1393,4 +1399,149 @@ input,select,textarea{font-size:18px!important}
 .ord-dl-input{flex:1 1 160px;min-height:42px;padding:6px 10px;border:1.5px solid #D9C6A6;border-radius:10px;background:#fff;color:var(--ink);font-weight:700;font-size:15px}
 .ord-dl-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .ord-dl-actions .btn.small{min-height:38px;padding:5px 12px;font-size:13px}
+
+/* Workshop Operations: Compact Right-Side Filter, Contractual Jobs & Discontinue/Resume */
+.wage-top-bar{align-items:center!important;gap:8px}
+.wage-top-actions{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.wage-flt-btn{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:5px;min-height:42px;padding:6px 11px!important;border:1.5px solid #D9C39E!important;background:#FFFDF7!important;color:var(--walnut)!important;font-size:13px!important;font-weight:800;white-space:nowrap;max-width:210px}
+.wage-flt-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wage-flt-btn i{font-style:normal;font-size:12px;color:var(--gold);transition:transform .15s ease}
+.wage-flt-btn[aria-expanded="true"]{background:#FAF1DE!important;border-color:var(--gold)!important}
+.wage-flt-btn[aria-expanded="true"] i{transform:rotate(180deg)}
+
+.wage-filter-drawer{padding:12px!important;margin:0 0 12px!important;border:1.5px solid #DFC59A!important;background:#FFFDF8!important}
+.wf-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.wf-head b{font-size:15px;color:var(--walnut)}
+.wf-head small{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:4px}
+.wf-row-2{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:8px}
+@media(max-width:520px){.wf-row-2{grid-template-columns:1fr}}
+.wf-type-wrap{display:flex;flex-direction:column;gap:4px}
+.wf-type-wrap>span{font-size:12px;font-weight:700;color:var(--muted)}
+
+.mini-seg{display:inline-flex;background:#F3EAD8;border:1px solid #DFCCA8;border-radius:10px;padding:2px;gap:2px}
+.mini-seg button{border:0;background:transparent;color:var(--ink2);font-size:12.5px;font-weight:800;padding:6px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;line-height:1.1;min-height:34px}
+.mini-seg button.is-on{background:var(--walnut);color:#FFF9EC;box-shadow:0 1px 4px rgba(42,24,12,.18)}
+
+.att-dash-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+
+.wf-paytype-bar{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
+.wf-paytype-lbl{font-size:13.5px;font-weight:800;color:var(--walnut)}
+.wf-paytype-lbl small{font-weight:600;color:var(--muted);margin-left:4px}
+
+.contract-tag{color:#0F766E;font-weight:800;letter-spacing:.1px}
+.paused-tag{color:#B45309;font-weight:800}
+.af-job-amt{color:#0F766E;font-weight:800}
+
+.btn-pause{color:#9A3412!important;border-color:#F5C2A3!important;background:#FFF7ED!important}
+.btn-job-add{color:#0F766E!important;border-color:#99F6E4!important;background:#F0FDFA!important;font-weight:800!important}
+.worker-ops{flex-wrap:wrap;justify-content:flex-end;gap:5px}
+
+.inactive-fold{margin:12px 0!important;padding:0!important;overflow:hidden;border:1.5px dashed #D6C2A3!important;background:#FBF7EF!important}
+.inactive-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;cursor:pointer;list-style:none;font-size:14.5px;color:var(--walnut)}
+.inactive-fold>summary::-webkit-details-marker{display:none}
+.inactive-fold>summary small{font-size:12px;color:var(--muted);font-weight:600;margin-left:auto;margin-right:6px}
+.inactive-fold>summary::after{content:'▾';font-size:15px;color:var(--gold);transition:transform .15s ease}
+.inactive-fold[open]>summary::after{transform:rotate(180deg)}
+.inactive-fold[open]>summary{border-bottom:1px solid var(--line);background:#F5ECDC}
+.inactive-list{padding:10px;gap:8px}
+.item.is-inactive{background:#FAF6EE;opacity:.92;border-style:dashed}
+
+/* Inline completed-job logger inside Attendance for contractual karigars */
+.att-job-box{margin-top:10px;padding:10px 11px;border-radius:13px;background:#F0FDFA;border:1.5px solid #99F6E4;display:flex;flex-direction:column;gap:8px}
+.aj-rate-hint{font-size:12.5px;font-weight:800;color:#0F766E}
+.att-job-list{display:flex;flex-direction:column;gap:5px}
+.att-job-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:9px;background:#FFFFFF;border:1px solid #CCFBF1;font-size:13.5px;line-height:1.3}
+.att-job-tot{color:#0F766E;font-variant-numeric:tabular-nums}
+.att-job-form{display:flex;flex-direction:column;gap:7px}
+.att-job-form input[type="text"]{width:100%;min-height:42px;padding:7px 10px;border:1.5px solid #99F6E4;border-radius:10px;background:#fff;font-size:14.5px;color:var(--ink)}
+.att-job-nums{display:grid;grid-template-columns:1fr auto 1.2fr auto;gap:6px;align-items:end}
+.att-job-nums label{display:flex;flex-direction:column;gap:2px;font-size:11.5px;font-weight:700;color:#115E59;margin:0}
+.att-job-nums input{min-height:42px;padding:6px 8px;border:1.5px solid #99F6E4;border-radius:10px;background:#fff;font-size:15px;font-weight:800;color:var(--ink);width:100%;font-variant-numeric:tabular-nums}
+.aj-x{font-size:16px;font-weight:900;color:#0F766E;padding-bottom:10px}
+.att-job-nums .btn{min-height:42px;padding:6px 12px;white-space:nowrap}
+
+.att-foot-ops{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)}
+.att-foot-ops .btn{flex:1 1 120px}
+
+.wd-job-line{font-size:12.5px;color:#0F766E;font-weight:700;margin-top:2px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.wd-job-line .del{padding:1px 6px;font-size:12px}
+
+.job-calc-bar{padding:10px 12px;border-radius:11px;background:#F0FDFA;border:1.5px solid #99F6E4;color:#115E59;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums}
+.job-calc-bar b{font-size:19px;color:#0F766E}
+
+/* ================= Order Summary View & Separate Collapsed Edit Drawer ================= */
+.ord-card-tap{cursor:pointer;border-radius:11px;padding:4px 6px;margin:-4px -6px 4px;transition:background .14s ease}
+.ord-card-tap:hover,.ord-card-tap:focus-visible{background:#FAF4E8;outline:none}
+.ord-card-tap:active{background:#F3E8D2}
+.ord-tap-r{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.ord-tap-chev{font-size:22px;font-weight:700;color:var(--gold);line-height:1}
+.ord-sum-btn{border-color:var(--gold)!important;background:#FFFDF7!important;color:var(--walnut)!important;font-weight:800!important}
+
+.ord-summary-view{margin:0 0 12px}
+.ord-sum-card{padding:16px!important;display:flex;flex-direction:column;gap:14px;border:1.5px solid #DFC59A!important;background:#FFFFFF!important}
+.ord-sum-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.ord-sum-kicker{font-size:12px;font-weight:800;color:#8E5C15;letter-spacing:.02em}
+.ord-sum-name{margin:2px 0 3px;font-size:21px;font-weight:800;color:var(--ink);line-height:1.2}
+.ord-sum-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.ord-sum-st{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right}
+.ord-sum-stage{font-size:14px;font-weight:800;color:var(--walnut);line-height:1.2}
+.ord-sum-stage small{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:3px}
+.ord-sum-payst{font-size:12.5px;font-weight:800;color:#9A5A0A}
+.ord-sum-payst.is-paid{color:var(--in)}
+.ord-sum-dl{font-size:13px;font-weight:800;padding:7px 11px;border-radius:10px;background:#FAF6EE;border:1px solid var(--line);color:var(--walnut)}
+.ord-sum-dl.is-overdue{background:#FEF2F2;border-color:#FCA5A5;color:#B91C1C}
+.ord-sum-dl.is-soon{background:#FFFBEB;border-color:#FCD34D;color:#B45309}
+.ord-sum-dl.is-ok{background:#ECFDF5;border-color:#A7F3D0;color:#047857}
+
+.ord-sum-fin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px;border-radius:12px;background:#FAF6EE;border:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}
+.ord-sum-fin span{display:block;font-size:11.5px;font-weight:700;color:var(--muted)}
+.ord-sum-fin b{display:block;font-size:17px;font-weight:800;color:var(--ink);margin-top:2px}
+.ord-sum-fin .is-in b{color:var(--in)}
+.ord-sum-fin .is-out b{color:var(--out)}
+.ord-sum-extras{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;font-weight:700;color:var(--ink2);margin-top:-6px;font-variant-numeric:tabular-nums}
+
+.ord-sum-sec{padding-top:12px;border-top:1px solid var(--line)}
+.ord-sum-sec h3{margin:0 0 8px;font-size:14.5px;font-weight:800;color:var(--walnut)}
+.ord-sum-sec h3 small{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:4px}
+.ord-sum-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.ord-sum-sec-head h3{margin:0}
+.ord-sum-info{display:flex;flex-direction:column;gap:5px}
+.ord-sum-info>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px}
+.ord-sum-info>div span{color:var(--muted);font-weight:700;flex:0 0 auto}
+.ord-sum-info>div b{color:var(--ink);font-weight:700;text-align:right;word-break:break-word}
+.ord-sum-info>div b.muted{color:var(--muted);font-weight:600}
+
+.ord-sum-items{display:flex;flex-direction:column;gap:6px}
+.ord-sum-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:#FFFDF8;border:1px solid var(--line)}
+.ord-sum-item b{display:block;font-size:14.5px;font-weight:800;color:var(--ink);line-height:1.25}
+.ord-sum-item small{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-top:2px}
+.ord-sum-item strong{flex:0 0 auto;font-size:15px;font-weight:800;color:var(--walnut);font-variant-numeric:tabular-nums}
+.ord-sum-note{margin:0 0 5px;font-size:13.5px;line-height:1.45;color:var(--ink2)}
+.ord-sum-note:last-child{margin-bottom:0}
+.ord-sum-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.ord-sum-actions .btn{min-height:46px;width:100%}
+
+/* Separate Collapsible Edit Drawer */
+.ord-edit-fold{margin:10px 0 14px;border:1.5px solid #D9C39E;border-radius:16px;background:#FFFDF8;overflow:hidden}
+.ord-edit-fold-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;min-height:56px;cursor:pointer;list-style:none;user-select:none;background:#FAF3E4;transition:background .15s ease}
+.ord-edit-fold-head::-webkit-details-marker{display:none}
+.ord-edit-fold-head:hover{background:#F4E8CF}
+.ord-edit-fold-head span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ord-edit-fold-head b{font-size:16px;font-weight:800;color:var(--walnut);line-height:1.2}
+.ord-edit-fold-head>span>small{font-size:12px;font-weight:600;color:var(--muted);line-height:1.25}
+.ord-edit-fold-head i{font-style:normal;font-size:18px;font-weight:800;color:var(--walnut);transition:transform .16s ease;flex:0 0 auto}
+.ord-edit-fold[open] .ord-edit-fold-head{border-bottom:1px solid var(--line)}
+.ord-edit-fold[open] .ord-edit-fold-head i{transform:rotate(180deg)}
+.ord-edit-fold-body{padding:12px}
+
+/* Seamless look when creating a NEW order (no collapsed chrome) */
+.ord-edit-fold.is-new-mode{margin:0;border:0;border-radius:0;background:transparent;overflow:visible}
+.ord-edit-fold.is-new-mode>.ord-edit-fold-head{display:none}
+.ord-edit-fold.is-new-mode>.ord-edit-fold-body{padding:0}
+
+/* Direct WhatsApp Bill button on Order List & Order Summary */
+.ord-wa-bill-btn{background:#15803D!important;color:#fff!important;border:1.5px solid #166534!important;box-shadow:0 2px 6px rgba(21,128,61,.18)}
+.ord-wa-bill-btn small{color:#DCFCE7!important}
+.ord-wa-bill-btn:hover,.ord-wa-bill-btn:active{background:#166534!important}
+
 

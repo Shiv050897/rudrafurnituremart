@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=hindi12">
+  <link rel="stylesheet" href="styles.css?v=hindi17">
 </head>
 <body class="pdp-standalone-body">
 
@@ -45,6 +45,8 @@
       <nav class="pdp-header-links" aria-label="मुख्य लिंक">
         <a class="pdp-header-link" href="/#products">सभी फ़र्नीचर</a>
         <a class="pdp-header-link" href="/#custom">ऑर्डर पर बनवाएँ</a>
+        <a class="pdp-header-link" href="/order-bill.html#phone-search">मेरा ऑर्डर / बिल</a>
+        <a class="pdp-header-link" href="/refer.html">🤝 रेफ़र करें</a>
         <a class="pdp-header-link" href="/#visit">पता व संपर्क</a>
         <a class="pdp-header-cta" href="tel:+919451713626">📞 94517 13626</a>
       </nav>
@@ -58,6 +60,48 @@
       <p>फ़र्नीचर की जानकारी लोड हो रही है… · Loading product details…</p>
     </div>
   </main>
+
+  <!-- Callback Popup Modal (opens right on product page) -->
+  <div class="commerce-overlay" id="callback-modal" hidden>
+    <div class="commerce-panel callback-modal-panel" role="dialog" aria-modal="true" aria-labelledby="callback-modal-title">
+      <button class="commerce-close" type="button" id="callback-modal-close" aria-label="बंद करें">×</button>
+      <span class="eyebrow" id="callback-modal-kicker">📞 मुफ़्त कॉल बैक · <span lang="en">Request a callback</span></span>
+      <h2 id="callback-modal-title">कॉल बैक मँगवाएँ</h2>
+      <p class="muted callback-modal-sub" id="callback-modal-sub">नाम और मोबाइल नंबर लिखें — हम आपको तुरंत कॉल कर लेंगे।</p>
+      <div id="callback-product-banner" class="callback-product-banner" hidden></div>
+      <form id="quote-form" class="form">
+        <div class="form__row">
+          <label>आपका नाम<input required name="name" type="text" autocomplete="name" placeholder="रमेश यादव"></label>
+          <label>मोबाइल नंबर<input required name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10 अंकों का नंबर"></label>
+        </div>
+        <label>क्या चाहिए?
+          <select name="interest">
+            <option value="Bed">पलंग / बेड</option>
+            <option value="Sofa">सोफ़ा</option>
+            <option value="Wardrobe">अलमारी</option>
+            <option value="Dining set">डाइनिंग सेट</option>
+            <option value="Door">लकड़ी का दरवाज़ा</option>
+            <option value="Office furniture">ऑफिस फ़र्नीचर</option>
+            <option value="Custom order">ऑर्डर पर बनवाना है</option>
+            <option value="Something else">कुछ और</option>
+          </select>
+        </label>
+        <label>अन्य जानकारी (ज़रूरी नहीं)<textarea name="details" rows="2" placeholder="साइज़, लकड़ी या बजट…"></textarea></label>
+        <p id="quote-form-error" class="callback-form-err" role="alert" hidden></p>
+        <button type="submit" class="btn btn--royal btn--lg" id="quote-submit-btn">मुझे कॉल करें</button>
+      </form>
+      <div id="thanks" class="thanks" hidden>
+        <div class="thanks__mark" aria-hidden="true">✓</div>
+        <h3>धन्यवाद!</h3>
+        <p>हमें आपकी जानकारी मिल गई है। हम जल्दी ही कॉल करेंगे।</p>
+        <div class="thanks__actions">
+          <a href="tel:+919451713626" class="btn btn--royal">अभी कॉल करें</a>
+          <button type="button" id="send-another" class="btn btn--outline">एक और पूछताछ</button>
+          <button type="button" id="callback-thanks-close" class="btn btn--outline">बंद करें</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Toast feedback -->
   <div id="pdp-toast" class="pdp-toast" role="status" aria-live="polite" hidden></div>
@@ -90,6 +134,6 @@
     </div>
   </footer>
 
-  <script type="module" src="product-page.js?v=1"></script>
+  <script type="module" src="product-page.js?v=4"></script>
 </body>
 </html>

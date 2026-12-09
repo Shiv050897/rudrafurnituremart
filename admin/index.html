@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0F1A2E"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Rudra Admin">
-<link rel="stylesheet" href="admin.css?v=pro11">
+<link rel="stylesheet" href="admin.css?v=pro14">
 <style>.en{font-weight:500;opacity:.7;font-size:.8em;margin-left:4px}h1 .en,h2 .en{display:block;margin-left:0;font-size:.55em}</style></head>
 <body>
 <button type="button" class="side-toggle" id="side-toggle" aria-controls="side-nav" aria-expanded="false">☰ <span>मेनू <small>Menu</small></span></button>
@@ -92,13 +92,57 @@
             <label>बदलाव के विकल्प <small class="en">Customisation options</small><input name="customization" placeholder="Size, polish, fabric options"></label>
             <label>कितने दिन में तैयार <small class="en">Delivery estimate</small><input name="delivery_estimate" placeholder="e.g. 3–4 weeks"></label>
             <div id="editor-existing-photos" class="ed-photos" hidden></div>
-            <label>📷 सामान की फ़ोटो <small class="en">Product photos</small><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" multiple><small>Upload up to 10 JPG, PNG or WebP images per save, each up to 5 MB. You can add more images later by editing the product. The first image is the main product photo.</small></label>
-            <div class="checks"><label><input name="is_featured" type="checkbox">ख़ास सामान <small class="en">Featured product</small></label><label><input name="is_bestseller" type="checkbox">सबसे ज़्यादा बिकने वाला <small class="en">Bestseller</small></label><label><input name="is_active" type="checkbox" checked>वेबसाइट पर दिखाएँ <small class="en">Visible on website</small></label></div>
+            <div class="ed-thumb-box" id="editor-thumb-box">
+              <div class="ed-thumb-head">
+                <div>
+                  <strong>🖼️ प्रोडक्ट थंबनेल चुनें <small class="en">Product Thumbnail (Cover Photo)</small></strong>
+                  <small>वेबसाइट के प्रोडक्ट कार्ड पर सबसे पहले यही फ़ोटो दिखेगी। चाहें तो अलग थंबनेल अपलोड करें या नीचे की फ़ोटो में से चुनें।</small>
+                </div>
+                <label class="secondary-btn pic-upload-btn pic-sm-upload">
+                  📷 थंबनेल चुनें <small class="en">Upload</small>
+                  <input name="thumbnail" id="editor-thumb-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+                </label>
+              </div>
+              <div id="editor-thumb-preview" class="ed-thumb-preview" hidden></div>
+            </div>
+            <label>📷 सामान की फ़ोटो <small class="en">Product photos (gallery)</small><input name="photo" id="editor-photos-input" type="file" accept="image/jpeg,image/png,image/webp" multiple><small>Upload up to 10 JPG, PNG or WebP images per save, each up to 5 MB. After selecting photos below, tap any photo to pick it as the Thumbnail.</small></label>
+            <div id="editor-new-photos-preview" class="ed-photos" hidden></div>
+            <div class="ed-merch-box">
+              <div class="ed-merch-head">
+                <strong>🎁 ऑफ़र घोषणा व स्टॉक स्थिति <small class="en">Offer Announcement &amp; Stock Status</small></strong>
+                <small>ग्राहकों को आकर्षित करने के लिए ऑफ़र लिखें या “सिर्फ़ 1 बचा — अभी बुक करें” / “स्टॉक समाप्त” सेट करें।</small>
+              </div>
+              <label>स्टॉक स्थिति <small class="en">Stock &amp; booking status</small>
+                <select name="stock_status">
+                  <option value="in_stock">✅ स्टॉक में उपलब्ध · In Stock</option>
+                  <option value="last_one">⚡ सिर्फ़ 1 बचा — अभी बुक करें! · Only 1 Left — Book Now!</option>
+                  <option value="out_of_stock">🚫 स्टॉक समाप्त · Out of Stock</option>
+                </select>
+              </label>
+              <label>ऑफ़र घोषणा (वेबसाइट पर दिखेगा) <small class="en">Offer announcement to attract customers (optional)</small>
+                <input name="offer_text" id="editor-offer-input" maxlength="120" placeholder="जैसे: 🔥 फेस्टिव ऑफर · ₹2,500 की छूट! या 🎁 फ़्री डिलीवरी">
+              </label>
+              <div class="ed-offer-chips" id="editor-offer-chips" role="group" aria-label="Quick offer presets">
+                <button type="button" data-offer-preset="🔥 ख़ास ऑफर · ₹2,000 की सीधी छूट!">🔥 ₹2,000 छूट</button>
+                <button type="button" data-offer-preset="🎁 फ़्री होम डिलीवरी + पिलो सेट!">🎁 फ़्री डिलीवरी</button>
+                <button type="button" data-offer-preset="✨ लिमिटेड टाइम ऑफर · आज ही बुक करें!">✨ लिमिटेड ऑफर</button>
+                <button type="button" data-offer-preset="💥 सीज़न सेल · 15% तक विशेष छूट!">💥 15% सेल</button>
+                <button type="button" data-offer-preset="" class="is-clear">✖ ऑफ़र हटाएँ</button>
+              </div>
+            </div>
+            <div class="checks"><label><input name="is_featured" type="checkbox">ख़ास सामान <small class="en">Featured product</small></label><label><input name="is_bestseller" type="checkbox">सबसे ज़्यादा बिकने वाला <small class="en">Bestseller</small></label><label><input name="is_active" type="checkbox" checked>वेबसाइट पर दिखाएँ <small class="en">Visible on website (uncheck to hide)</small></label></div>
             <button class="primary-btn" id="save-product" type="submit">✔ सामान सेव करें <small class="en">Save product</small></button><p id="form-message" class="message" role="status"></p>
           </form>
         </section>
         <section id="sec-products" class="panel listings"><div class="panel-head"><div><div class="kicker">YOUR INVENTORY</div><h2>सारा सामान <small class="en">All products</small></h2></div><div class="inquiry-controls"><a href="#sec-layout" class="secondary-btn">📐 क्रम व मेनू <small class="en">Menus &amp; order</small></a><button id="refresh" class="secondary-btn">🔄 ताज़ा करें <small class="en">Refresh</small></button></div></div>
           <div class="search-row"><input id="filter-products" type="search" placeholder="Search products…"><span id="list-count" class="subtle"></span></div>
+          <div class="prod-vis-filter" id="prod-vis-filter" role="group" aria-label="Filter products by visibility, offers and stock">
+            <button type="button" data-vis="all" class="is-on">सभी · All</button>
+            <button type="button" data-vis="visible">👁️ दिख रहे · Visible</button>
+            <button type="button" data-vis="hidden">🙈 छिपे हुए · Hidden</button>
+            <button type="button" data-vis="offer">🏷️ ऑफ़र · Offers</button>
+            <button type="button" data-vis="stock">⚡ स्टॉक · 1 Left / OOS</button>
+          </div>
           <div id="product-list" class="product-list"><p class="subtle">Loading products…</p></div>
         </section>
       </div>
@@ -106,7 +150,51 @@
       <section id="sec-settings" class="panel inquiry-panel settings-panel"><div class="panel-head"><div><div class="kicker">STORE CONFIGURATION</div><h2>भुगतान और संपर्क सेटिंग <small class="en">Payment &amp; contact settings</small></h2></div></div><form id="store-settings-form" class="settings-form"><label>UPI ID <small class="en">UPI ID (VPA)</small><input name="upi_id" placeholder="yourname@bank" maxlength="100" required></label><label>UPI पर दिखने वाला नाम <small class="en">UPI display name</small><input name="upi_name" placeholder="Rudra Furniture Mart" maxlength="100" required></label><label>दुकान का फ़ोन <small class="en">Customer support phone</small><input name="phone" placeholder="9451713626" maxlength="20"></label><label>UPI QR फ़ोटो <small class="en">UPI QR image</small><input name="upi_qr" type="file" accept="image/png,image/jpeg,image/webp"></label><label>GST नंबर (न हो तो खाली छोड़ें) <small class="en">Business GSTIN (leave blank if not registered)</small><input name="business_gstin" maxlength="15" placeholder="15-character GSTIN"></label><label>दुकान का क़ानूनी नाम <small class="en">Legal business name</small><input name="business_legal_name" maxlength="160" value="Rudra Furniture Mart"></label><label>दुकान का पता <small class="en">Business address</small><input name="business_address" maxlength="250" value="Vishwakarmanagar, Bataubeer, Shahpur Badlapur, Jaunpur, Uttar Pradesh - 222125, India"></label><button class="primary-btn" type="submit">✔ सेटिंग सेव करें <small class="en">Save store settings</small></button><p id="settings-message" class="message" role="status"></p></form></section>
       <section id="sec-enquiries" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER LEADS</div><h2>📝 नई पूछताछ <small class="en">Recent enquiries</small></h2></div><button id="refresh-inquiries" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh enquiries</small></button></div><div id="inquiry-list" class="product-list"><p class="subtle">Loading enquiries…</p></div></section>
       <section id="sec-bills" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">BILLING CONTROL</div><h2>🧾 बिल की माँग <small class="en">Customer bill requests</small></h2></div><button id="refresh-bills" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh bill requests</small></button></div><div id="bill-request-list" class="product-list"><p class="subtle">Loading bill requests…</p></div></section>
-      <section id="sec-reviews" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER VOICE</div><h2>⭐ ग्राहकों की राय <small class="en">Feedback & ratings</small></h2></div><div class="inquiry-controls"><button id="share-review-form" class="secondary-btn" type="button">राय वाला फ़ॉर्म शेयर करें <small class="en">Copy / share rating form</small></button><button id="add-review" class="primary-btn" type="button">राय जोड़ें <small class="en">Add customer rating</small></button><button id="refresh-reviews" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh feedback</small></button></div></div><div id="review-list" class="product-list"><p class="subtle">Loading customer feedback…</p></div></section>
+      <section id="sec-reviews" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">CUSTOMER VOICE</div><h2>⭐ ग्राहकों की राय <small class="en">Feedback & ratings</small></h2></div><div class="inquiry-controls"><button id="share-review-form" class="secondary-btn" type="button">राय वाला फ़ॉर्म शेयर करें <small class="en">Copy / share rating form</small></button><button id="add-review" class="primary-btn" type="button">राय जोड़ें <small class="en">Add customer rating</small></button><button id="refresh-reviews" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh feedback</small></button></div></div>
+        <div id="quick-review-booster" class="qrb-card">
+          <div class="qrb-head">
+            <div>
+              <div class="kicker">QUICK PRODUCT REVIEWS</div>
+              <h3>⚡ प्रोडक्ट रिव्यू तुरंत बढ़ाएँ <small class="en">Quickly increase product reviews on website</small></h3>
+            </div>
+            <span id="qrb-total-badge" class="qrb-total-badge">0 कुल प्रोडक्ट रिव्यू</span>
+          </div>
+          <div class="qrb-controls">
+            <label class="qrb-field qrb-field--grow">प्रोडक्ट चुनें <small class="en">Select product</small>
+              <select id="qrb-product"><option value="__ALL__">🌟 सभी प्रोडक्ट एक साथ (All active products)</option></select>
+            </label>
+            <label class="qrb-field qrb-field--num">कुल रिव्यू संख्या <small class="en">Review count</small>
+              <input id="qrb-count" type="number" min="0" max="9999" step="1" value="0">
+            </label>
+            <label class="qrb-field qrb-field--num">स्टार रेटिंग <small class="en">Rating (4.0–5.0)</small>
+              <input id="qrb-rating" type="number" min="1" max="5" step="0.1" value="4.9">
+            </label>
+          </div>
+          <div class="qrb-quick-row">
+            <span class="qrb-quick-label">1-क्लिक बढ़ाएँ <small class="en">Quick add:</small></span>
+            <button type="button" class="qrb-bump-btn" data-qrb-bump="1">⭐ +1</button>
+            <button type="button" class="qrb-bump-btn" data-qrb-bump="5">⭐ +5</button>
+            <button type="button" class="qrb-bump-btn" data-qrb-bump="10">⭐ +10</button>
+            <button type="button" class="qrb-bump-btn" data-qrb-bump="25">⭐ +25</button>
+            <button type="button" class="qrb-bump-btn" data-qrb-bump="50">⭐ +50</button>
+            <span class="qrb-quick-sep" aria-hidden="true"></span>
+            <button type="button" id="qrb-save-exact" class="primary-btn qrb-act-btn">✔ सेव करें <small class="en">Save</small></button>
+            <button type="button" id="qrb-reset-btn" class="secondary-btn qrb-act-btn">↺ 0 करें <small class="en">Reset</small></button>
+          </div>
+          <details class="qrb-custom-fold">
+            <summary>➕ इस प्रोडक्ट के लिए कस्टम ग्राहक रिव्यू लिखें <small class="en">Add a named customer review for selected product</small></summary>
+            <form id="qrb-custom-form" class="qrb-custom-form">
+              <label>ग्राहक का नाम <small class="en">Customer name</small><input name="customer_name" required maxlength="80" placeholder="जैसे: राजेश यादव, जौनपुर"></label>
+              <label>रेटिंग <small class="en">Stars</small><select name="overall_rating"><option value="5" selected>★★★★★ (5 / 5)</option><option value="4">★★★★☆ (4 / 5)</option><option value="3">★★★☆☆ (3 / 5)</option></select></label>
+              <label class="qrb-custom-wide">ग्राहक की राय <small class="en">Review comment</small><input name="comment" required maxlength="320" placeholder="मज़बूत शीशम लकड़ी और बढ़िया फ़िनिश। समय पर डिलीवरी मिली।"></label>
+              <button type="submit" class="primary-btn qrb-act-btn">➕ प्रोडक्ट रिव्यू जोड़ें <small class="en">Add review</small></button>
+            </form>
+          </details>
+          <p id="qrb-status" class="qrb-status" role="status"></p>
+          <div id="qrb-summary-list" class="qrb-summary-list"></div>
+        </div>
+        <div class="qrb-shop-divider"><span>शोरूम की सामान्य समीक्षाएँ · Shop-wide customer reviews</span></div>
+        <div id="review-list" class="product-list"><p class="subtle">Loading customer feedback…</p></div></section>
       <section id="sec-feedback" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">TEAM OPERATIONS</div><h2>👷 कारीगरों की मासिक राय <small class="en">Monthly worker feedback</small></h2><p class="subtle">हर महीने नया लिंक बनाएँ और कारीगरों की राय देखें। <small class="en">Create a fresh survey link each month and review team responses.</small></p></div></div><form id="worker-month-form" class="settings-form"><label>महीना <small class="en">Month / survey title</small><input name="month_label" required placeholder="November 2026"></label><button class="primary-btn" type="submit">➕ इस महीने का लिंक बनाएँ <small class="en">Create monthly feedback link</small></button><p id="worker-month-message" class="message"></p></form><div id="worker-month-list" class="product-list">Loading monthly surveys…</div><div id="worker-response-list" class="product-list"></div></section>
       <section id="sec-payments" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">PAYMENT VERIFICATION</div><h2>💳 जाँच के लिए आए UPI भुगतान <small class="en">UPI payments awaiting verification</small></h2></div><button id="refresh-customer-payments" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh payments</small></button></div><div id="customer-payment-list" class="product-list">Loading payment submissions…</div></section><section id="sec-orders" class="panel inquiry-panel"><div class="panel-head"><div><div class="kicker">SALES &amp; FULFILMENT</div><h2>🛒 ग्राहकों के ऑर्डर <small class="en">Customer orders</small></h2></div><button id="refresh-orders" class="secondary-btn" type="button">🔄 ताज़ा करें <small class="en">Refresh orders</small></button></div><div id="order-list" class="product-list"><p class="subtle">Loading orders…</p></div></section>
         <section id="sec-team" class="panel inquiry-panel" hidden><div class="panel-head"><div><div class="kicker">TEAM ACCESS · ADMIN ONLY</div><h2>👥 टीम लॉगिन <small class="en">Team logins — create, password, remove</small></h2></div></div>
@@ -130,7 +218,7 @@
   </main>
   <footer>© <span id="year"></span> Rudra Furniture Mart</footer>
 </div>
-<script type="module" src="admin.js?v=owner6"></script>
+<script type="module" src="admin.js?v=owner10"></script>
 <script>
 (function(){var nav=document.getElementById('side-nav'),scrim=document.getElementById('side-scrim'),tg=document.getElementById('side-toggle');
 function open(){nav.classList.add('open');scrim.hidden=false;tg.setAttribute('aria-expanded','true')}
@@ -164,7 +252,7 @@ new MutationObserver(check).observe(dash, { attributes: true, attributeFilter: [
 <script type="module" src="attendance.js?v=1"></script>
 <script type="module" src="customers.js?v=2"></script>
 <script type="module" src="coupons.js?v=2"></script>
-<script type="module" src="pictures.js?v=3"></script>
-<script type="module" src="website-builder.js?v=1"></script>
+<script type="module" src="pictures.js?v=4"></script>
+<script type="module" src="website-builder.js?v=4"></script>
 <script type="module" src="projects.js?v=1"></script>
 </body></html>

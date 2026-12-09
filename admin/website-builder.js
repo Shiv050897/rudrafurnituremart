@@ -36,8 +36,9 @@ const DEFAULT_NAV_MENU = [
   { id: 'nav-collections', label: 'कमरे के अनुसार', href: '#collections', visible: true, new_tab: false },
   { id: 'nav-products', label: 'फ़र्नीचर', href: '#products', visible: true, new_tab: false },
   { id: 'nav-custom', label: 'ऑर्डर पर बनवाएँ', href: '#custom', visible: true, new_tab: false },
-  { id: 'nav-reviews', label: 'ग्राहक राय', href: '#customer-reviews', visible: true, new_tab: false },
   { id: 'nav-visit', label: 'संपर्क व पता', href: '#visit', visible: true, new_tab: false },
+  { id: 'nav-order-bill', label: 'मेरा ऑर्डर / बिल', href: '/order-bill.html#phone-search', visible: true, new_tab: false },
+  { id: 'nav-refer', label: '🤝 रेफ़र करें', href: '/refer.html', visible: true, new_tab: false },
 ];
 
 const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
@@ -50,6 +51,7 @@ let rooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
 let navMenu = DEFAULT_NAV_MENU.map((n) => ({ ...n }));
 let products = [];
 let productOrder = [];
+let productThumbnailsMap = {};
 let categories = [];
 let prodSearch = '';
 let prodCatFilter = '';
@@ -157,7 +159,7 @@ function normalizeSections(raw) {
 
 function normalizeNav(raw) {
   if (!Array.isArray(raw) || !raw.length) return DEFAULT_NAV_MENU.map((x) => ({ ...x }));
-  return raw
+  const items = raw
     .filter((x) => x && (x.label || x.href))
     .map((x, i) => ({
       id: String(x.id || ('nav-' + (i + 1))),
@@ -166,6 +168,13 @@ function normalizeNav(raw) {
       visible: x.visible !== false,
       new_tab: !!x.new_tab,
     }));
+  if (!items.some((x) => /order-bill\.html/i.test(x.href))) {
+    items.push({ id: 'nav-order-bill', label: 'मेरा ऑर्डर / बिल', href: '/order-bill.html#phone-search', visible: true, new_tab: false });
+  }
+  if (!items.some((x) => /\/refer\.html/i.test(x.href))) {
+    items.push({ id: 'nav-refer', label: '🤝 रेफ़र करें', href: '/refer.html', visible: true, new_tab: false });
+  }
+  return items;
 }
 
 async function uploadMediaFile(file, folder, nameHint) {
@@ -999,7 +1008,8 @@ function renderProductsPane() {
     <div class="wb-list">
       ${shown.length ? shown.map(({ p, fullIdx }) => {
         const imgs = [...(p.product_images || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
-        const img = imgs[0]?.url;
+        const thEntry = productThumbnailsMap[p.id] || (p.slug && productThumbnailsMap[p.slug]) || null;
+        const img = (thEntry?.url && thEntry.url.trim()) ? thEntry.url.trim() : imgs[0]?.url;
         return `
           <article class="wb-row-card wb-prod-row ${p.is_active ? '' : 'is-muted'}">
             <div class="wb-order-col wb-order-col--prod">
@@ -1008,14 +1018,16 @@ function renderProductsPane() {
               <button type="button" class="wb-arrow-btn" data-pmove="${fullIdx}:-1" ${fullIdx === 0 ? 'disabled' : ''} title="Move up">↑</button>
               <button type="button" class="wb-arrow-btn" data-pmove="${fullIdx}:1" ${fullIdx === products.length - 1 ? 'disabled' : ''} title="Move down">↓</button>
             </div>
-            <div class="wb-thumb-box wb-thumb-box--sm">
+            <div class="wb-thumb-box wb-thumb-box--sm is-thumb-click" data-pthumb="${esc(p.id)}" title="Click to choose thumbnail">
               ${img ? `<img src="${esc(img)}" alt="${esc(p.name)}">` : `<div class="wb-thumb-ph">R</div>`}
+              <span class="wb-thumb-badge">🖼️</span>
             </div>
             <div class="wb-row-fields">
               <strong class="wb-sec-name">${esc(p.name)}</strong>
               <p class="subtle wb-sec-desc">${esc(p.categories?.name || 'Uncategorised')} · ${p.is_active ? 'Visible' : 'Hidden'}${p.is_featured ? ' · ★ Featured' : ''}${p.is_bestseller ? ' · 🔥 Bestseller' : ''}</p>
             </div>
             <div class="wb-row-actions">
+              <button type="button" class="secondary-btn pic-sm-btn" data-pthumb="${esc(p.id)}">🖼️ ${T('Thumbnail', 'थंबनेल')}</button>
               <button type="button" class="secondary-btn pic-sm-btn" data-pedit="${esc(p.id)}">✏️ ${T('Edit', 'बदलें')}</button>
               <button type="button" class="secondary-btn pic-sm-btn del-btn" data-pdel="${esc(p.id)}">🗑 ${T('Delete', 'हटाएँ')}</button>
             </div>
@@ -1073,6 +1085,12 @@ function renderProductsPane() {
     inp.addEventListener('change', commit);
   });
 
+  pane.querySelectorAll('[data-pthumb]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('rfm-choose-product-thumbnail', { detail: { id: btn.dataset.pthumb } }));
+    });
+  });
+
   pane.querySelectorAll('[data-pedit]').forEach((btn) => {
     btn.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('rfm-edit-product', { detail: { id: btn.dataset.pedit } }));
@@ -1104,7 +1122,7 @@ async function loadAll() {
   if (dash?.hidden) return;
   setMsg('');
   const [settingsRes, prodRes, catRes] = await Promise.allSettled([
-    sb.from('site_settings').select('key,value').in('key', ['website_rooms', 'website_sections', 'website_nav_menu', 'website_product_order']),
+    sb.from('site_settings').select('key,value').in('key', ['website_rooms', 'website_sections', 'website_nav_menu', 'website_product_order', 'website_product_thumbnails']),
     sb.from('products').select('id,name,slug,is_active,is_featured,is_bestseller,categories(name),product_images(id,url,sort_order)').order('is_featured', { ascending: false }).order('created_at', { ascending: false }),
     sb.from('categories').select('id,name,slug,sort_order,is_active').order('sort_order'),
   ]);
@@ -1115,6 +1133,7 @@ async function loadAll() {
     sections = normalizeSections(map.website_sections);
     navMenu = normalizeNav(map.website_nav_menu);
     productOrder = Array.isArray(map.website_product_order) ? map.website_product_order : [];
+    productThumbnailsMap = (map.website_product_thumbnails && typeof map.website_product_thumbnails === 'object' && !Array.isArray(map.website_product_thumbnails)) ? map.website_product_thumbnails : {};
   }
   if (catRes.status === 'fulfilled' && !catRes.value.error) {
     categories = catRes.value.data || [];
@@ -1128,6 +1147,10 @@ async function loadAll() {
   renderNavPane();
   renderProductsPane();
 }
+
+window.addEventListener('rfm-thumbnails-changed', () => {
+  if (document.body.dataset.page === 'layout') loadAll();
+});
 
 window.addEventListener('rfm-open-layout-tab', (e) => {
   const tab = e.detail?.tab || 'menus';

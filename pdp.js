@@ -86,7 +86,7 @@ function makeAccordion(title, openDefault, bodyNodes, el) {
   return details;
 }
 
-export function renderProductDetailPage({ root, panel, product, allProducts = [], reviews = [], pageMode = false, deps }) {
+export function renderProductDetailPage({ root, panel, product, allProducts = [], reviews = [], productReviewData = null, productMerchData = null, pageMode = false, deps }) {
   const {
     el,
     hindiType,
@@ -115,10 +115,18 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
 
   const isFixedPrice = Boolean(product.id && product.price != null && Number(product.price) > 0 && product.price_type === 'fixed');
   const roomLabel = ROOM_HI[product.room] || product.room || 'फ़र्नीचर';
-  const reviewCount = reviews.length;
+  const prodItems = Array.isArray(productReviewData?.items)
+    ? productReviewData.items.map((item) => ({ ...item, _forProduct: true }))
+    : [];
+  const prodCount = Math.max(0, Number(productReviewData?.count) || 0, prodItems.length);
+  const prodRating = Math.min(5, Math.max(1, Number(productReviewData?.rating) || 4.9));
+  const shopCount = reviews.length;
+  const shopSum = reviews.reduce((sum, r) => sum + Number(r.overall_rating || 5), 0);
+  const reviewCount = prodCount + shopCount;
   const avgRating = reviewCount
-    ? (reviews.reduce((sum, r) => sum + Number(r.overall_rating || 5), 0) / reviewCount)
+    ? ((prodRating * prodCount) + shopSum) / reviewCount
     : 5.0;
+  const combinedReviews = [...prodItems, ...reviews];
 
   // --- Breadcrumb & Utility Bar ---
   const topbar = el('div', { class: 'pdp-topbar' + (pageMode ? ' pdp-topbar--page' : '') }, [
@@ -283,19 +291,28 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
   // 2. Review Callout Box (matches screenshot 2 "Be the first to review this item")
   const reviewsAnchorId = 'pdp-reviews-section';
   const reviewCtaCard = el('section', { class: 'pdp-review-cta' }, [
-    el('h3', { class: 'pdp-review-cta__title', text: 'इस डिज़ाइन पर अपनी राय दें · Review this item' }),
+    el('h3', {
+      class: 'pdp-review-cta__title',
+      text: prodCount > 0
+        ? `इस डिज़ाइन को ${prodCount} ग्राहकों ने सराहा · ★ ${prodRating.toFixed(1)} रेटिंग`
+        : 'इस डिज़ाइन पर अपनी राय दें · Review this item'
+    }),
     el('div', { class: 'pdp-review-cta__row' }, [
       svgEl(ICONS.starBig),
       el('div', { class: 'pdp-review-cta__copy' }, [
         el('p', {
-          text: 'यह एक ख़ास हैंडमेड फ़र्नीचर डिज़ाइन है। अपने अनुभव साझा करें या नीचे हमारे शोरूम के अन्य ग्राहकों की राय पढ़ें।'
+          text: prodCount > 0
+            ? `इस फ़र्नीचर और हमारे शोरूम पर कुल ${reviewCount} ग्राहकों की समीक्षाएँ उपलब्ध हैं। नीचे ग्राहकों के अनुभव पढ़ें या अपनी राय जोड़ें।`
+            : 'यह एक ख़ास हैंडमेड फ़र्नीचर डिज़ाइन है। अपने अनुभव साझा करें या नीचे हमारे शोरूम के अन्य ग्राहकों की राय पढ़ें।'
         }),
         el('div', { class: 'pdp-review-cta__links' }, [
           el('a', { class: 'pdp-uline-link', href: '/feedback.html', text: 'अपनी राय लिखें · Write a review' }),
           el('button', {
             type: 'button',
             class: 'pdp-uline-link',
-            text: 'अन्य ग्राहकों की राय पढ़ें · Read reviews for other items',
+            text: reviewCount > 0
+              ? `सभी ${reviewCount} समीक्षाएँ पढ़ें · Read customer reviews`
+              : 'अन्य ग्राहकों की राय पढ़ें · Read reviews for other items',
             onclick: () => {
               const target = root.querySelector('#' + reviewsAnchorId);
               if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -391,7 +408,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
 
   const renderReviewCards = () => {
     reviewsGrid.replaceChildren();
-    if (!reviews.length) {
+    if (!combinedReviews.length) {
       reviewsGrid.append(el('div', { class: 'pdp-review-empty' }, [
         el('p', { text: 'अभी कोई ग्राहक समीक्षा प्रकाशित नहीं हुई है। पहली राय आप दे सकते हैं।' }),
         el('a', { class: 'pdp-uline-link', href: '/feedback.html', text: 'अपनी राय दें →' })
@@ -399,11 +416,14 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       showAllBtn.hidden = true;
       return;
     }
-    showAllBtn.hidden = reviews.length <= 2;
-    const subset = showAllReviews ? reviews.slice(0, 12) : reviews.slice(0, 2);
+    showAllBtn.hidden = combinedReviews.length <= 2;
+    const subset = showAllReviews ? combinedReviews.slice(0, 12) : combinedReviews.slice(0, 2);
     subset.forEach((r) => {
       reviewsGrid.append(el('article', { class: 'pdp-review-card' }, [
-        el('div', { class: 'pdp-review-card__stars', 'aria-label': r.overall_rating + ' out of 5 stars', text: renderStarsText(r.overall_rating) }),
+        el('div', { class: 'pdp-review-card__top' }, [
+          el('div', { class: 'pdp-review-card__stars', 'aria-label': r.overall_rating + ' out of 5 stars', text: renderStarsText(r.overall_rating) }),
+          r._forProduct ? el('span', { class: 'pdp-review-card__tag', text: 'इस प्रोडक्ट के लिए' }) : null
+        ]),
         el('p', { class: 'pdp-review-card__body', text: r.comment || 'बेहतरीन लकड़ी और समय पर डिलीवरी।' }),
         el('div', { class: 'pdp-review-card__foot' }, [
           el('strong', { text: r.customer_name || 'ग्राहक' }),
@@ -415,11 +435,20 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
   };
   renderReviewCards();
 
+  const revSummaryBar = reviewCount > 0
+    ? el('div', { class: 'pdp-rev-summary' }, [
+        el('strong', { class: 'pdp-rev-summary__score', text: avgRating.toFixed(1) }),
+        el('span', { class: 'pdp-rev-summary__stars', 'aria-hidden': 'true', text: renderStarsText(avgRating) }),
+        el('span', { class: 'pdp-rev-summary__meta', text: `${reviewCount} सत्यापित समीक्षाएँ · Verified ratings` })
+      ])
+    : null;
+
   reviewsSection.append(
     el('div', { class: 'pdp-sec-head' }, [
-      el('h3', { class: 'pdp-sec-title', text: `ग्राहकों की राय · All reviews from this shop (${reviewCount})` }),
+      el('h3', { class: 'pdp-sec-title', text: `ग्राहकों की राय · Customer reviews (${reviewCount})` }),
       showAllBtn
     ]),
+    revSummaryBar,
     reviewsGrid,
     el('p', { class: 'pdp-reviews-note', text: 'सत्यापित ग्राहकों की वास्तविक राय · Verified reviews from Rudra Furniture Mart customers' })
   );
@@ -487,6 +516,31 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
   const titleAccent = el('div', { class: 'pdp-title-accent', 'aria-hidden': 'true' });
   const kickerNode = el('p', { class: 'pdp-kicker', text: badgeText });
 
+  const merch = productMerchData || {};
+  const offerText = String(merch.offer_text || '').trim();
+  const stockStatus = (merch.stock_status === 'out_of_stock' || merch.stock_status === 'last_one') ? merch.stock_status : 'in_stock';
+  const isOutOfStock = stockStatus === 'out_of_stock';
+  const isLastOne = stockStatus === 'last_one';
+
+  const offerBannerNode = offerText
+    ? el('div', { class: 'pdp-offer-banner' }, [
+        el('span', { class: 'pdp-offer-banner__kicker', text: '🎁 विशेष ऑफ़र · Special Offer' }),
+        el('strong', { class: 'pdp-offer-banner__text', text: offerText })
+      ])
+    : null;
+
+  const stockCalloutNode = isOutOfStock
+    ? el('div', { class: 'pdp-stock-callout pdp-stock-callout--oos', role: 'status' }, [
+        el('strong', { text: '🚫 स्टॉक समाप्त · Currently Out of Stock' }),
+        el('span', { text: 'यह डिज़ाइन अभी स्टॉक में नहीं है। नया स्टॉक आते ही जानने या ऑर्डर पर बनवाने के लिए नीचे बटन दबाएँ।' })
+      ])
+    : isLastOne
+      ? el('div', { class: 'pdp-stock-callout pdp-stock-callout--last', role: 'status' }, [
+          el('strong', { text: '⚡ सिर्फ़ 1 पीस बचा है — अभी बुक करें! · Only 1 Left — Book Now!' }),
+          el('span', { text: 'जल्दी करें — आखिरी पीस उपलब्ध है। तुरंत बुकिंग या कॉल बैक के लिए नीचे टैप करें।' })
+        ])
+      : null;
+
   const priceBlock = el('div', { class: 'pdp-price-block' }, [
     el('div', {
       class: 'pdp-price' + (isFixedPrice ? '' : ' pdp-price--quote'),
@@ -512,7 +566,8 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       }
     }, [
       el('span', { class: 'pdp-stars-inline', text: renderStarsText(avgRating) }),
-      reviewCount ? el('span', { class: 'pdp-maker-count', text: `(${reviewCount})` }) : null
+      reviewCount ? el('span', { class: 'pdp-maker-score', text: avgRating.toFixed(1) }) : null,
+      reviewCount ? el('span', { class: 'pdp-maker-count', text: `(${reviewCount} समीक्षाएँ)` }) : null
     ])
   ]);
 
@@ -550,9 +605,33 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     );
   };
 
-  // Primary Full-Width Dark Pill CTA (exact Etsy silhouette)
+  // Primary Full-Width CTA (adapts to Out of Stock, Only 1 Left Book Now, or Normal)
   let primaryCta;
-  if (isFixedPrice) {
+  if (isOutOfStock) {
+    primaryCta = el('button', {
+      type: 'button',
+      class: 'pdp-cta-primary pdp-cta-primary--oos',
+      text: '🔔 स्टॉक आने पर बताएँ · Notify Me (Call Back)',
+      onclick: () => {
+        const chosen = sizeSelect.value;
+        const custom = customInput.value.trim();
+        if (!pageMode) closeLayer('product-modal');
+        productEnquiry(product, chosen, custom, { mode: 'notify' });
+      }
+    });
+  } else if (isLastOne) {
+    primaryCta = el('button', {
+      type: 'button',
+      class: 'pdp-cta-primary pdp-cta-primary--urgent',
+      text: '⚡ अभी बुक करें (सिर्फ़ 1 बचा) · Book Now — 1 Left!',
+      onclick: () => {
+        const chosen = sizeSelect.value;
+        const custom = customInput.value.trim();
+        if (!pageMode) closeLayer('product-modal');
+        productEnquiry(product, chosen, custom, { mode: 'book_now' });
+      }
+    });
+  } else if (isFixedPrice) {
     primaryCta = el('button', {
       type: 'button',
       class: 'pdp-cta-primary',
@@ -579,25 +658,35 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       href: 'tel:' + SHOP_PHONE,
       text: '📞 कॉल करें'
     }),
-    isFixedPrice
+    (isFixedPrice || isLastOne || isOutOfStock)
       ? (() => {
           const wa = el('a', {
             class: 'pdp-sec-btn',
             href: buildWaHref(),
             target: '_blank',
             rel: 'noopener',
-            text: '💬 WhatsApp'
+            text: isLastOne ? '💬 WhatsApp बुक करें' : '💬 WhatsApp'
           });
           wa.addEventListener('click', () => { wa.href = buildWaHref(); });
           return wa;
         })()
       : null,
-    el('button', {
-      type: 'button',
-      class: 'pdp-sec-btn',
-      text: '💳 जल्दी भुगतान',
-      onclick: () => { if (!pageMode) closeLayer('product-modal'); openQuickPay(product.name); }
-    }),
+    (!isOutOfStock && isLastOne && isFixedPrice)
+      ? el('button', {
+          type: 'button',
+          class: 'pdp-sec-btn',
+          text: '🛒 कार्ट में जोड़ें',
+          onclick: () => { addToCart(product, sizeSelect.value, customInput.value.trim()); }
+        })
+      : null,
+    !isOutOfStock
+      ? el('button', {
+          type: 'button',
+          class: 'pdp-sec-btn',
+          text: '💳 जल्दी भुगतान',
+          onclick: () => { if (!pageMode) closeLayer('product-modal'); openQuickPay(product.name); }
+        })
+      : null,
     el('button', {
       type: 'button',
       class: 'pdp-sec-btn',
@@ -606,11 +695,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
         const chosen = sizeSelect.value;
         const custom = customInput.value.trim();
         if (!pageMode) closeLayer('product-modal');
-        productEnquiry(product, chosen, custom);
-        const details = document.querySelector('#quote-form textarea[name="details"]');
-        if (details && (chosen || custom)) {
-          details.value += (chosen ? '\nसाइज़ (Size): ' + chosen : '') + (custom ? '\nनाप (Custom): ' + custom : '');
-        }
+        productEnquiry(product, chosen, custom, { mode: isLastOne ? 'book_now' : isOutOfStock ? 'notify' : 'callback' });
       }
     })
   ]);
@@ -718,6 +803,8 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     titleNode,
     titleAccent,
     kickerNode,
+    offerBannerNode,
+    stockCalloutNode,
     priceBlock,
     makerRow,
     sizeBox,
