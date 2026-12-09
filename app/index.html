@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=51">
+<link rel="stylesheet" href="app.css?v=54">
 </head>
 <body>
 <header class="bar">
@@ -185,29 +185,6 @@
     <div class="ord-search-bar" id="orders-search-wrap">
       <input type="search" id="orders-search" class="cu-search" placeholder="🔎 ऑर्डर ID (RFM-...), नाम या मोबाइल से खोजें / Search by unique Order ID, name or phone" autocomplete="off">
     </div>
-    <details class="card ord-bulk-dl" id="ord-bulk-dl">
-      <summary class="ord-bulk-dl-head">
-        <span class="ord-bulk-dl-title"><b>📅 सभी ऑर्डर की डेडलाइन सेट करें</b><small>Set / update deadline for all orders</small></span>
-        <span class="ord-bulk-dl-stat" id="ord-bulk-dl-stat"></span>
-      </summary>
-      <div class="ord-bulk-dl-body">
-        <div class="ord-bulk-dl-row">
-          <label class="ob-fld">📅 डेडलाइन तारीख़ <small>Deadline date</small><input type="date" id="ord-bulk-dl-date"></label>
-          <div class="ord-dl-presets" id="ord-bulk-dl-presets" role="group" aria-label="जल्दी दिन चुनें">
-            <button type="button" data-dl-days="7">+7 दिन</button>
-            <button type="button" data-dl-days="15">+15 दिन</button>
-            <button type="button" data-dl-days="30">+30 दिन</button>
-          </div>
-        </div>
-        <div class="ord-bulk-dl-scope" role="radiogroup" aria-label="किन ऑर्डर पर लागू करें">
-          <label><input type="radio" name="ord_bulk_scope" value="missing" checked> <span>सिर्फ़ बिना डेडलाइन वाले चालू ऑर्डर <small>Active orders without deadline</small></span></label>
-          <label><input type="radio" name="ord_bulk_scope" value="all_active"> <span>सभी चालू ऑर्डर की डेडलाइन बदलें <small>Overwrite all active orders</small></span></label>
-        </div>
-        <div class="row-btns">
-          <button type="button" class="btn btn-main small" id="ord-bulk-dl-apply">✔ सभी पर डेडलाइन लागू करें<small>Apply deadline to orders</small></button>
-        </div>
-      </div>
-    </details>
     <p class="hint" id="seg-hint"></p>
     <div id="orders-list" class="list"></div>
   </section>
@@ -942,7 +919,6 @@
         <div id="att-summary" class="att-stats"></div>
       </div>
       <div id="att-list" class="list"></div>
-      <div id="att-inactive-box"></div>
     </div>
     <div id="att-month-view" hidden>
       <label class="date">📅 महीना <small>Month</small> <input type="month" id="att-month"></label>
@@ -1213,42 +1189,48 @@
     <div id="sum-box"></div>
   </section>
 
-  <!-- Workers -->
+  <!-- Workers & Karigar Profile -->
   <section class="panel" id="tab-workers" hidden>
-    <div class="head"><h1>कारीगर <small class="en">Workers</small></h1></div>
-    <form id="worker-form" class="card form" novalidate>
-      <input type="hidden" name="id">
-      <input type="hidden" name="pay_type" value="daily">
-      <div class="wf-paytype-bar">
-        <span class="wf-paytype-lbl">भुगतान प्रकार <small>Pay format</small></span>
-        <div class="toggle" id="worker-pay-seg" role="group" aria-label="भुगतान प्रकार">
-          <button type="button" data-wpt="daily" class="is-on">📅 रोज़ाना<small>Daily wage</small></button>
-          <button type="button" data-wpt="contract">📋 ठेका / काम अनुसार<small>Contractual · Per job</small></button>
+    <div id="workers-main-view">
+      <div class="head"><h1>👥 कारीगर प्रोफ़ाइल <small class="en">Workers &amp; Karigar Profiles</small></h1></div>
+      <form id="worker-form" class="card form" novalidate>
+        <input type="hidden" name="id">
+        <input type="hidden" name="pay_type" value="daily">
+        <div class="wf-paytype-bar">
+          <span class="wf-paytype-lbl">भुगतान प्रकार <small>Pay format</small></span>
+          <div class="toggle" id="worker-pay-seg" role="group" aria-label="भुगतान प्रकार">
+            <button type="button" data-wpt="daily" class="is-on">📅 रोज़ाना<small>Daily wage</small></button>
+            <button type="button" data-wpt="contract">📋 ठेका / काम अनुसार<small>Contractual · Per job</small></button>
+          </div>
         </div>
-      </div>
-      <div class="row">
-        <label>👤 नाम <small>Name</small><input name="name" required maxlength="80" placeholder="जैसे: राजू"></label>
-        <label>🔨 काम <small>Work</small><select name="work_type"><option>कारीगर</option><option>सहायक कारीगर</option><option>पॉलिश</option><option>पेंटर</option><option>गद्दी / फोम</option><option>मज़दूर</option><option>डिलीवरी</option><option>सेल्समैन</option><option>ऑफ़िस / हिसाब</option><option>अन्य</option></select></label>
-      </div>
-      <div class="row">
-        <label><span id="wf-rate-label">💰 रोज़ की मज़दूरी ₹ <small>Daily wage</small></span><input name="daily_wage" type="number" inputmode="numeric" min="0" step="1" required placeholder="जैसे 600"></label>
-        <label>📞 मोबाइल <small>Optional</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंक"></label>
-      </div>
-      <label class="check"><input type="checkbox" name="is_active" checked> ✅ काम चालू है <small>Active</small></label>
-      <details class="ord-utr-box" id="worker-login-fold">
-        <summary>📲 ऐप लॉगिन ईमेल <small>Optional</small></summary>
-        <div class="ord-utr-body">
-          <input name="login_email" type="email" inputmode="email" autocomplete="off" placeholder="टीम लॉगिन वाला ईमेल">
+        <div class="row">
+          <label>👤 नाम <small>Name</small><input name="name" required maxlength="80" placeholder="जैसे: राजू"></label>
+          <label>🔨 काम <small>Work</small><select name="work_type"><option>कारीगर</option><option>सहायक कारीगर</option><option>पॉलिश</option><option>पेंटर</option><option>गद्दी / फोम</option><option>मज़दूर</option><option>डिलीवरी</option><option>सेल्समैन</option><option>ऑफ़िस / हिसाब</option><option>अन्य</option></select></label>
         </div>
-      </details>
-      <div class="row-btns">
-        <button class="btn btn-main" type="submit" id="worker-save">➕ कारीगर जोड़ें <small>Add worker</small></button>
-        <button class="btn btn-soft" type="button" id="worker-cancel" hidden>✖ रद्द <small>Cancel</small></button>
-      </div>
-      <p class="msg" id="worker-msg" role="status"></p>
-    </form>
-    <div id="worker-list" class="list"></div>
-    <div id="worker-inactive-box"></div>
+        <div class="row">
+          <label><span id="wf-rate-label">💰 रोज़ की मज़दूरी ₹ <small>Daily wage</small></span><input name="daily_wage" type="number" inputmode="numeric" min="0" step="1" required placeholder="जैसे 600"></label>
+          <label>📞 मोबाइल <small>Optional</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंक"></label>
+        </div>
+        <div class="row" id="wf-join-row">
+          <label>📅 जुड़ने की तारीख़ <small>Joining date</small><input name="joined_on" type="date"></label>
+          <label class="check" style="align-self:end;padding-bottom:6px"><input type="checkbox" name="is_active" checked> ✅ काम चालू है <small>Active</small></label>
+        </div>
+        <details class="ord-utr-box" id="worker-login-fold">
+          <summary>📲 ऐप लॉगिन ईमेल <small>Optional</small></summary>
+          <div class="ord-utr-body">
+            <input name="login_email" type="email" inputmode="email" autocomplete="off" placeholder="टीम लॉगिन वाला ईमेल">
+          </div>
+        </details>
+        <div class="row-btns">
+          <button class="btn btn-main" type="submit" id="worker-save">➕ कारीगर जोड़ें <small>Add worker</small></button>
+          <button class="btn btn-soft" type="button" id="worker-cancel" hidden>✖ रद्द <small>Cancel</small></button>
+        </div>
+        <p class="msg" id="worker-msg" role="status"></p>
+      </form>
+      <div id="worker-list" class="list"></div>
+      <div id="worker-inactive-box"></div>
+    </div>
+    <div id="worker-profile-view" class="wp-view" hidden></div>
   </section>
 </main>
 
@@ -1396,7 +1378,46 @@
   </div>
 </div>
 
+<!-- WhatsApp Bill PDF Helper Sheet (desktop / browsers without file share) -->
+<div class="sheet" id="wa-pdf-sheet" hidden>
+  <div class="sheet-card wa-pdf-card">
+    <div class="wa-pdf-head">
+      <div>
+        <h2>📄 बिल PDF तैयार है! <small class="en">Bill PDF downloaded</small></h2>
+        <p class="hint" id="wa-pdf-sub" style="margin:4px 0 0"></p>
+      </div>
+      <button type="button" class="btn btn-soft small" id="wa-pdf-close" aria-label="बंद करें">✖</button>
+    </div>
+    <p class="wa-pdf-tip">✅ आपका बिल PDF फ़ाइल डाउनलोड हो गई है। नीचे <b>WhatsApp खोलें</b> दबाएँ — बधाई संदेश तैयार मिलेगा, बस 📎 दबाकर यही PDF फ़ाइल भेज दें।<br><small>The exact bill PDF has been downloaded. Tap Open WhatsApp below — the greeting message is pre-filled, just attach the downloaded PDF.</small></p>
+    <div class="wa-pdf-actions">
+      <a class="btn ord-wa-bill-btn btn-big" id="wa-pdf-open-wa" href="#" target="_blank" rel="noopener">💬 WhatsApp खोलें (Greeting तैयार)<small>Open WhatsApp with greeting message</small></a>
+      <button type="button" class="btn btn-soft" id="wa-pdf-dl-again">⬇️ PDF फिर डाउनलोड करें<small>Download PDF again</small></button>
+    </div>
+  </div>
+</div>
+
+<!-- Karigar Profile Lifecycle Action Sheet (Pause / Restart / Theka-Daily Switch) -->
+<div class="sheet" id="worker-action-sheet" hidden>
+  <form class="sheet-card form" id="worker-action-form" novalidate>
+    <h2 id="wa-act-title">कारीगर अपडेट</h2>
+    <p class="hint" id="wa-act-sub" style="margin:2px 0 8px"></p>
+    <input type="hidden" name="worker_id">
+    <input type="hidden" name="action_type">
+    <div class="row">
+      <label>📅 तारीख़ <small>Effective date</small><input name="event_date" type="date" required></label>
+      <label id="wa-act-rate-wrap" hidden><span id="wa-act-rate-lbl">💰 रेट ₹ <small>Rate</small></span><input name="rate" type="number" inputmode="numeric" min="0" step="1" placeholder="₹"></label>
+    </div>
+    <label>📝 कारण / विवरण <small>Reason / note (optional — permanently saved)</small><input name="reason" maxlength="140" autocomplete="off" placeholder="जैसे: गाँव गए / काम पूरा / वापस जुड़े"></label>
+    <div class="wp-safe-note">🛡️ पूरा पिछला रिकॉर्ड (जुड़ना, हाज़िरी, काम और भुगतान) हमेशा सुरक्षित रहेगा — कुछ भी डिलीट नहीं होगा। <small>All previous records stay permanently preserved.</small></div>
+    <div class="row-btns">
+      <button class="btn btn-main btn-big" type="submit" id="wa-act-save">✔ पक्का करें <small>Confirm</small></button>
+      <button class="btn btn-soft" type="button" id="wa-act-cancel">✖ बंद <small>Cancel</small></button>
+    </div>
+    <p class="msg" id="wa-act-msg" role="status"></p>
+  </form>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=61"></script>
+<script type="module" src="app.js?v=64"></script>
 </body>
 </html>
