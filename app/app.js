@@ -5,6 +5,7 @@
 // Only signed-in admin/staff can read or write them (enforced by database policies).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 import { toCSV, toXLSX, saveFile } from './export.js?v=1';
+import { createProjectModule } from './projects.js?v=1';
 
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 const $ = (s) => document.querySelector(s);
@@ -113,9 +114,20 @@ $('#side-scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 // ---------- tabs ----------
-const loaders = { plan: loadPlan, inv: loadInv, refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
-const UNDER_MORE = ['plan', 'inv', 'refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
-const CARP_TABS = ['work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'inv', 'plan', 'more'];
+let _projectsMod = null;
+function getProjectsMod() {
+  if (!_projectsMod) {
+    _projectsMod = createProjectModule({
+      supabase, $, esc, rupee, toast, friendly, isOwner,
+      getWorkers: () => workers,
+      editOrder, openRecord, showTab, callBtns, MODE,
+    });
+  }
+  return _projectsMod;
+}
+const loaders = { projects: () => getProjectsMod().loadProjects(), plan: loadPlan, inv: loadInv, refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
+const UNDER_MORE = ['projects', 'plan', 'inv', 'refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+const CARP_TABS = ['projects', 'work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'inv', 'plan', 'more'];
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
@@ -290,6 +302,7 @@ async function loadOrders() {
     supabase.from('customer_payment_submissions').select('id,order_id,phone,transaction_reference,amount,status,submitted_at,orders(order_number,customer_name,total)').eq('status', 'pending').order('submitted_at', { ascending: false }),
     supabase.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(60),
     supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
+    getProjectsMod().refreshProjectOrderMap(),
   ]);
   const err = pay.error || enq.error || ord.error;
   if (err) { box.innerHTML = `<div class="empty">${esc(friendly(err))}</div>`; return; }
@@ -437,33 +450,41 @@ function renderOrders(rows, searchTerm = '') {
           return `<li><span>#${k + 1} · 📅 ${dt.date}${dt.hiDay ? ` (${dt.hiDay})` : ''} · ${MODE[p.mode] || p.mode}${p.transaction_reference ? ` · ${esc(p.transaction_reference)}` : ''}</span><b>${rupee(p.amount)}</b></li>`;
         }).join('')}</ul></details>`
       : '';
+    const linkedPrj = getProjectsMod().getProjectForOrder(o.id);
+    const prjBadge = linkedPrj
+      ? `<button type="button" class="ord-prj-chip" data-open-prj-ord="${o.id}">🏗️ ${esc(linkedPrj.project_code)} · ${Number(linkedPrj.completion_pct || 0)}%</button>`
+      : (o.status !== 'cancelled' ? `<button type="button" class="btn btn-soft small" data-open-prj-ord="${o.id}">🏗️ प्रोजेक्ट<small>Project</small></button>` : '');
     return `<div class="item ${idx < 0 ? 'dim' : ''}">
       <div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub"><span class="ord-uid-pill">🆔 #${esc(o.order_number)}</span>${o.city ? ` · ${esc(o.city)}` : ''} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
       ${items ? `<div class="item-sub">🛋️ ${items}</div>` : ''}
-      <div class="status-line"><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span><span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${PAYST[o.payment_status] || ''}</span></div>
+      <div class="status-line"><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span><span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${PAYST[o.payment_status] || ''}</span>${linkedPrj ? prjBadge : ''}</div>
       ${progress}
-      <div class="row-btns">${callBtns(o.phone, `नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${o.order_number}: ${st[2]}`)}</div>
+      <div class="row-btns">${callBtns(o.phone, `नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${o.order_number}: ${st[2]}`)}${!linkedPrj ? prjBadge : ''}</div>
       <div class="item-sub">💰 मिला ${rupee(paidSoFar)}${bal > 0.009 ? ` · बाक़ी <b>${rupee(bal)}</b>` : ' · ✅ पूरा मिला'}</div>
       ${instHtml}
       <div class="row-btns"><button type="button" class="btn btn-soft small" data-edit-ord="${o.id}">✏️ पूरा विवरण / किस्तें<small>Edit &amp; installments</small></button><button type="button" class="btn btn-soft small" data-rem-title="#${esc(o.order_number)} ${esc(o.customer_name)}" data-rem-order="${o.id}">⏰<small>Reminder</small></button>${bal > 0.009 && o.status !== 'cancelled' ? `<a class="btn btn-soft small" href="${reminderLink({ ...o, paid: paidSoFar }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>
       ${canRecord ? `<button type="button" class="btn btn-soft btn-big rec-btn" data-rec="${o.id}" data-bal="${bal}" data-name="${esc(o.customer_name)}" data-no="${esc(o.order_number)}">💵 किस्त / पैसे मिले — दर्ज करें<small>Add installment with date received</small></button>` : ''}
       ${next ? `<button type="button" class="btn btn-main btn-big" data-next="${o.id}" data-st="${next[0]}">➡️ अगला कदम: ${next[1]} ${next[2]}<small>Next: ${next[3]}</small></button>` : ''}
       <details class="more"><summary>⚙️ और बदलाव <small>More changes</small></summary>
-        <div class="steps">${ORDER_STEPS.map((s) => `<button type="button" data-next="${o.id}" data-st="${s[0]}" class="${o.status === s[0] ? 'is-on' : ''}">${s[1]} ${s[2]}<small>${s[3]}</small></button>`).join('')}</div>
-        <p class="hint">⚠️ नीचे से बदलने पर बिल/रसीद नहीं बनती — पैसे मिलें तो “💵 किस्त / पैसे मिले” दबाएँ। <span class="en">Changing this does not make a bill; use Add installment.</span></p>
-        <div class="steps">${Object.entries(PAYST).map(([k, v]) => `<button type="button" data-paid="${o.id}" data-st="${k}" class="${o.payment_status === k ? 'is-on' : ''}">${v}</button>`).join('')}</div>
+        ${o.status === 'cancelled'
+          ? '<p class="hint" style="color:var(--out)">❌ यह ऑर्डर रद्द है। रद्द ऑर्डर को सीधे यहाँ से नहीं बदला जा सकता। <span class="en">Cancelled orders are locked against accidental edits.</span></p>'
+          : `<div class="steps">${ORDER_STEPS.filter((s) => s[0] !== 'cancelled').map((s) => `<button type="button" data-next="${o.id}" data-st="${s[0]}" class="${o.status === s[0] ? 'is-on' : ''}">${s[1]} ${s[2]}<small>${s[3]}</small></button>`).join('')}</div>`}
+        ${isOwner() ? `<p class="hint">⚠️ नीचे से बदलने पर बिल/रसीद नहीं बनती — पैसे मिलें तो “💵 किस्त / पैसे मिले” दबाएँ। <span class="en">Owner override only; use Add installment for receipts.</span></p>
+        <div class="steps">${Object.entries(PAYST).map(([k, v]) => `<button type="button" data-paid="${o.id}" data-st="${k}" class="${o.payment_status === k ? 'is-on' : ''}">${v}</button>`).join('')}</div>` : ''}
         ${isOwner() ? ownerZone(o) : ''}
       </details>
     </div>`;
   }).join('');
+  box.querySelectorAll('[data-open-prj-ord]').forEach((b) => b.addEventListener('click', () => getProjectsMod().openProjectByOrder(b.dataset.openPrjOrd)));
   box.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', async () => {
-    if (b.dataset.st === 'cancelled' && !confirm('ऑर्डर रद्द करें? / Cancel this order?')) return;
+    if (b.dataset.st === 'cancelled') { toast('🛡️ ऑर्डर रद्द करने के लिए केवल एडमिन पैनल का उपयोग करें।'); return; }
     const { error } = await supabase.from('orders').update({ status: b.dataset.st }).eq('id', b.dataset.next);
     if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + STEP[b.dataset.st][2]); loadOrders();
   }));
   box.querySelectorAll('[data-rec]').forEach((b) => b.addEventListener('click', () => openRecord(b.dataset)));
   box.querySelectorAll('[data-edit-ord]').forEach((b) => b.addEventListener('click', () => editOrder(b.dataset.editOrd)));
   bindRemindButtons(box);
+  box.querySelectorAll('[data-cancel-ord]').forEach((b) => b.addEventListener('click', () => openCancelSheet(b.dataset)));
   box.querySelectorAll('[data-reverse]').forEach((b) => b.addEventListener('click', async () => {
     const reason = prompt(`${b.dataset.amt} का भुगतान वापस (रद्द) करें?\nकारण लिखें / Write the reason:`);
     if (reason === null) return;
@@ -474,18 +495,60 @@ function renderOrders(rows, searchTerm = '') {
   }));
   box.querySelectorAll('[data-delorder]').forEach((b) => b.addEventListener('click', () => ownerDelete('orders', b.dataset.delorder, `ऑर्डर #${b.dataset.no}`, loadOrders)));
   box.querySelectorAll('[data-paid]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('⚠️ केवल भुगतान स्थिति बदलें (रसीद/हिसाब नहीं जुड़ेगा)?\nOverride payment status without creating a receipt?')) return;
     const { error } = await supabase.from('orders').update({ payment_status: b.dataset.st }).eq('id', b.dataset.paid);
     if (error) { toast(friendly(error)); return; } toast('सेव ✓'); loadOrders();
   }));
 }
-// Owner-only tools inside an order: reverse a verified payment, move the order to the recycle bin.
+// Owner-only tools inside an order: authorised cancellation modal, reverse payment, recycle bin.
 function ownerZone(o) {
   const paid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified');
+  const paidSum = paid.reduce((s, p) => s + Number(p.amount || 0), 0);
   return `<div class="owner-zone"><h3>👑 एडमिन के लिए <small class="en">Admin only</small></h3>
+    ${o.status !== 'cancelled' ? `<button type="button" class="btn btn-soft btn-danger-soft" data-cancel-ord="${o.id}" data-no="${esc(o.order_number)}" data-name="${esc(o.customer_name)}" data-paid="${paidSum}">🛡️ ऑर्डर रद्द करें (कारण सहित)<small>Authorised Cancel Order (requires reason)</small></button>` : ''}
     ${paid.map((p) => `<button type="button" class="btn btn-soft btn-danger-soft" data-reverse="${p.id}" data-amt="${rupee(p.amount)}">↩️ ${rupee(p.amount)} (${MODE[p.mode] || p.mode}) वापस करें<small>Reverse this payment</small></button>`).join('')}
     <button type="button" class="btn btn-soft btn-danger-soft" data-delorder="${o.id}" data-no="${esc(o.order_number)}">🗑️ ऑर्डर हटाएँ (90 दिन बिन में)<small>Delete order — kept 90 days in the bin</small></button>
   </div>`;
 }
+function openCancelSheet(ds) {
+  const f = $('#cancel-form'); if (!f) return;
+  f.reset(); f.order_id.value = ds.cancelOrd; msg('#cancel-msg', '');
+  const paid = Number(ds.paid || 0);
+  $('#cancel-info').innerHTML = `ऑर्डर <b>#${esc(ds.no)}</b> · ${esc(ds.name)}${paid > 0 ? `<br><span style="color:var(--out)">⚠️ इस ऑर्डर में ${rupee(paid)} वेरिफ़ाइड भुगतान दर्ज है — रद्द करने से पहले रिफ़ंड जाँच लें।</span>` : ''}`;
+  $('#cancel-sheet').hidden = false;
+  setTimeout(() => f.reason.focus(), 80);
+}
+$('#cancel-close')?.addEventListener('click', () => { $('#cancel-sheet').hidden = true; });
+$('#cancel-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const reason = f.reason.value.trim();
+  const notes = f.notes.value.trim();
+  const word = f.confirm_word.value.trim().toUpperCase();
+  if (reason.length < 5) { msg('#cancel-msg', 'कम से कम 5 अक्षरों का कारण लिखें। / Enter a reason (min 5 chars).'); f.reason.focus(); return; }
+  if (word !== 'CANCEL') { msg('#cancel-msg', 'पुष्टि के लिए CANCEL लिखें। / Type CANCEL to confirm.'); f.confirm_word.focus(); return; }
+  const btn = $('#cancel-submit'); btn.disabled = true;
+  const { data, error } = await supabase.rpc('cancel_order', {
+    p_order_id: f.order_id.value,
+    p_reason: reason,
+    p_notes: notes || null,
+    p_source: 'app_ui',
+  });
+  btn.disabled = false;
+  if (error) {
+    const m = String(error.message || '').toLowerCase();
+    if (m.includes('could not find the function') || m.includes('42883') || m.includes('pgrst202')) {
+      msg('#cancel-msg', 'पहले Supabase में Phase 1B cancellation safeguard SQL चलाएँ। / Run Phase 1B safeguard migration first.');
+    } else {
+      msg('#cancel-msg', friendly(error));
+    }
+    return;
+  }
+  if (!data?.ok) { msg('#cancel-msg', data?.message || 'रद्द नहीं हुआ'); return; }
+  $('#cancel-sheet').hidden = true;
+  toast(`🛡️ ऑर्डर #${data.order_number || ''} कारण सहित रद्द हुआ`);
+  loadOrders();
+});
 async function ownerDelete(table, id, label, after) {
   const reason = prompt(`${label} हटाएँ? यह 90 दिन तक रीसायकल बिन में रहेगा।\nकारण (ज़रूरी नहीं) / Reason (optional):`, '');
   if (reason === null) return;
@@ -2572,10 +2635,21 @@ const STAGE_HI = {
   ready_for_delivery: '📦 तैयार',
   out_for_delivery: '🚚 रास्ते में',
   delivered: '🏠 सामान दे दिया',
+  cancelled: '❌ रद्द (Cancelled)',
 };
+let ordOrigStatus = '';
+let ordSubmitting = false;
 function setOrdStage(v) {
-  const f = $('#ord-form'); if (!STAGE_HI[v]) v = 'delivered'; f.status.value = v;
-  $('#ord-stage').querySelectorAll('[data-st]').forEach((b) => { const on = b.dataset.st === v; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
+  const f = $('#ord-form');
+  if (v === 'cancelled') {
+    f.status.value = 'cancelled';
+    $('#ord-stage').querySelectorAll('[data-st]').forEach((b) => { b.classList.remove('is-on'); b.setAttribute('aria-checked', 'false'); b.disabled = true; });
+    ordPeek();
+    return;
+  }
+  if (!STAGE_HI[v]) v = 'confirmed';
+  f.status.value = v;
+  $('#ord-stage').querySelectorAll('[data-st]').forEach((b) => { b.disabled = false; const on = b.dataset.st === v; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
   ordPeek();
 }
 // ----- compact live badges on each card header (no auto-scroll / no keyboard hijack) -----
@@ -2793,6 +2867,7 @@ async function openOrderForm() {
   if (f.internal_notes) f.internal_notes.value = extra.internal_notes || '';
   if (f.delivery) { f.delivery.value = Number(extra.delivery_charge) || ''; f.delivery.disabled = !!o.billed; }
   f.date.value = String(o.created_at).slice(0, 10); f.date.disabled = true;
+  ordOrigStatus = extra.status || '';
   setOrdStage(extra.status || 'confirmed');
 
   // Auto-open optional drawers on edit only when they actually have data
@@ -2815,8 +2890,10 @@ async function openOrderForm() {
   ql.hidden = false;
   ql.innerHTML = `${callBtns(o.phone, `नमस्ते ${o.name} जी, रुद्र फ़र्नीचर मार्ट से। आपके ऑर्डर #${o.order_number} के बारे में।`)}
     ${bal > 0.009 ? `<a class="btn btn-soft small" href="${reminderLink({ order_number: o.order_number, customer_name: o.name, phone: o.phone, total: o.total, paid: ordPaidBefore, created_at: o.created_at }, upi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ</a>` : ''}
-    <button type="button" class="btn btn-soft small" id="ord-open-quick">🧾 बिल / PDF</button>`;
+    <button type="button" class="btn btn-soft small" id="ord-open-quick">🧾 बिल / PDF</button>
+    <button type="button" class="btn btn-soft small" id="ord-open-prj">🏗️ प्रोजेक्ट खोलें</button>`;
   $('#ord-open-quick')?.addEventListener('click', () => renderOrdQuick(o.id, true));
+  $('#ord-open-prj')?.addEventListener('click', () => getProjectsMod().openProjectByOrder(o.id));
 
   renderOrdInstHistory(o.id, subs);
   if ($('#ord-paid-before')) {
@@ -3062,15 +3139,18 @@ $('#ord-form').addEventListener('submit', async (e) => {
   }
   if (!confirm(`${deliv > 0 ? `डिलीवरी +${rupee(deliv)} · ` : ''}${disc > 0 ? `छूट −${rupee(disc)}\n` : ''}कुल ${rupee(total)} · नई किस्तें ${insts.length ? `${insts.length} (${rupee(paid)})` : '₹0'} · बाक़ी ${rupee(Math.max(0, total - ordPaidBefore - paid))}\nसेव करें? / Save?`)) return;
 
+  if (ordSubmitting) return;
+  ordSubmitting = true;
   const btn = $('#ord-save'); btn.disabled = true;
   let res, orderId = f.id.value;
+  try {
   if (!orderId) {
     res = await supabase.rpc('staff_new_order', {
       p_customer: cust,
       p_items: items,
       p_payment: null,
       p_date: f.date.value || todayISO(),
-      p_status: f.status.value,
+      p_status: f.status.value === 'cancelled' ? 'confirmed' : f.status.value,
       p_note: f.note?.value.trim() || null,
       p_offers: offers,
     });
@@ -3088,10 +3168,13 @@ $('#ord-form').addEventListener('submit', async (e) => {
       const extraPatch = {
         city: cust.city || 'Jaunpur',
         pincode: cust.pincode || '222125',
-        status: f.status.value,
         notes: f.note?.value.trim() || null,
         internal_notes: f.internal_notes?.value.trim() || null,
       };
+      // Only update status when order wasn't cancelled and user actually chose a different valid non-cancelled stage
+      if (ordOrigStatus !== 'cancelled' && f.status.value && f.status.value !== 'cancelled' && f.status.value !== ordOrigStatus) {
+        extraPatch.status = f.status.value;
+      }
       if (!ordBilled) { extraPatch.delivery_charge = deliv; extraPatch.total = total; }
       await supabase.from('orders').update(extraPatch).eq('id', orderId);
     }
@@ -3101,18 +3184,26 @@ $('#ord-form').addEventListener('submit', async (e) => {
     for (const inst of insts) {
       const pr = await recordOrderInstallment(orderId, inst);
       if (pr.error || !pr.data?.ok) {
-        btn.disabled = false;
         msg('#ord-msg', pr.error ? friendly(pr.error) : (pr.data?.message || 'किस्त सेव नहीं हुई'));
         return;
       }
     }
   }
+  } finally {
+    ordSubmitting = false;
+    btn.disabled = false;
+  }
 
-  btn.disabled = false;
   if (!res.error && res.data?.ok) btn.hidden = true;
   if (res.error || !res.data?.ok) { msg('#ord-msg', res.error ? friendly(res.error) : res.data.message); return; }
   ordFoldAll(false);
   await renderOrdQuick(orderId, true);
+  // Ensure linked project exists & show shortcut button
+  supabase.rpc('ensure_project_for_order', { p_order_id: orderId }).then(() => {
+    getProjectsMod().refreshProjectOrderMap();
+    $('#ord-done')?.insertAdjacentHTML('beforeend', `<div class="row-btns" style="margin-top:8px"><button type="button" class="btn btn-main" data-go-new-prj="${orderId}">🏗️ प्रोजेक्ट वर्कस्पेस खोलें<small>Open Linked Project</small></button></div>`);
+    $('#ord-done [data-go-new-prj]')?.addEventListener('click', () => getProjectsMod().openProjectByOrder(orderId));
+  });
   supabase.rpc('inv_order_needs', { p_order: orderId }).then(({ data: nd }) => {
     if (!nd?.length) return;
     const short = nd.filter((x) => x.status !== 'ok');

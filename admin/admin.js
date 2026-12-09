@@ -142,25 +142,86 @@ async function loadOrders(){
  if(error){root.textContent='Could not load orders: '+error.message;return;}
  root.replaceChildren();
  if(!data?.length){const p=document.createElement('p');p.className='subtle';p.textContent='No orders received yet.';root.append(p);return;}
- const statuses=['received','confirmed','design_approved','manufacturing','finishing','ready_for_delivery','out_for_delivery','delivered','cancelled'];
+ const statuses=['received','confirmed','design_approved','manufacturing','finishing','ready_for_delivery','out_for_delivery','delivered'];
  data.forEach(order=>{
   const row=document.createElement('article');row.className='inquiry-row order-row';
   const info=document.createElement('div');const title=document.createElement('h3');title.textContent=order.order_number+' · '+order.customer_name;
   const items=document.createElement('p');items.textContent=(order.order_items||[]).map(i=>i.product_name+' × '+i.quantity).join(' · ');
   const address=document.createElement('p');address.textContent=order.address_line+', '+order.city+', '+order.state+' - '+order.pincode;
-  const total=document.createElement('p');total.textContent='Total: '+money(order.total,'fixed')+' · '+String(order.payment_method||'').toUpperCase()+' · Payment: '+order.payment_status;
+  const total=document.createElement('p');total.textContent='Total: '+money(order.total,'fixed')+' · '+String(order.payment_method||'').toUpperCase()+' · Payment: '+hiStatus(order.payment_status||'pending');
   const date=document.createElement('small');date.textContent=new Date(order.created_at).toLocaleString('en-IN');
   info.append(title,items,address,total,date);
   const controls=document.createElement('div');controls.className='inquiry-controls';
-  const status=document.createElement('select');statuses.forEach(v=>status.add(new Option(hiStatus(v),v)));status.value=order.status;
-  status.addEventListener('change',async()=>{const {error}=await supabase.from('orders').update({status:status.value}).eq('id',order.id);if(error){alert('Could not update order: '+error.message);status.value=order.status;}else order.status=status.value;});
+  if(order.status==='cancelled'){
+   const badge=document.createElement('span');badge.className='secondary-btn';badge.style.color='#B91C1C';badge.style.borderColor='#FCA5A5';badge.textContent='❌ रद्द / Cancelled (Locked)';
+   controls.append(badge);
+  }else{
+   const status=document.createElement('select');statuses.forEach(v=>status.add(new Option(hiStatus(v),v)));status.value=statuses.includes(order.status)?order.status:'confirmed';
+   status.addEventListener('change',async()=>{
+    const prev=order.status;
+    if(status.value==='cancelled'){status.value=prev;return;}
+    const {error}=await supabase.from('orders').update({status:status.value}).eq('id',order.id);
+    if(error){status.value=prev;showAdminToast('Could not update order: '+error.message,true);}
+    else{order.status=status.value;showAdminToast('Order '+order.order_number+' → '+hiStatus(status.value));}
+   });
+   controls.append(status);
+  }
+  const payment=document.createElement('select');
+  [['pending','पैसे बाक़ी / Payment pending'],['partial','आधे पैसे / Partially paid'],['paid','पैसे मिले / Payment received'],['failed','भुगतान फ़ेल / Payment failed'],['refunded','पैसे लौटाए / Refunded']].forEach(([v,label])=>payment.add(new Option(label,v)));
+  payment.value=order.payment_status||'pending';
+  payment.addEventListener('change',async()=>{
+   const prev=order.payment_status||'pending';
+   const {error}=await supabase.from('orders').update({payment_status:payment.value}).eq('id',order.id);
+   if(error){payment.value=prev;showAdminToast('Could not update payment status: '+error.message,true);}
+   else{order.payment_status=payment.value;total.textContent='Total: '+money(order.total,'fixed')+' · '+String(order.payment_method||'').toUpperCase()+' · Payment: '+hiStatus(payment.value);showAdminToast('Payment status updated');}
+  });
   const call=document.createElement('a');call.href='tel:'+order.phone;call.textContent='Call';call.className='secondary-btn';
-  const payment=document.createElement('select');[['pending','पैसे बाक़ी / Payment pending'],['paid','पैसे मिले / Payment received'],['failed','भुगतान फ़ेल / Payment failed'],['refunded','पैसे लौटाए / Refunded']].forEach(([v,label])=>payment.add(new Option(label,v)));payment.value=order.payment_status||'pending';payment.addEventListener('change',async()=>{const {error}=await supabase.from('orders').update({payment_status:payment.value}).eq('id',order.id);if(error){alert('Could not update payment status: '+error.message);payment.value=order.payment_status||'pending';}else order.payment_status=payment.value;});
   const wa=document.createElement('a');wa.href='https://wa.me/91'+order.phone+'?text='+encodeURIComponent('Hello '+order.customer_name+', regarding your Rudra Furniture Mart order '+order.order_number+'.');wa.target='_blank';wa.rel='noopener';wa.textContent='WhatsApp';wa.className='secondary-btn';
   const bill=document.createElement('button');bill.type='button';bill.className='secondary-btn';bill.textContent='Generate bill';bill.addEventListener('click',()=>printInvoice(order));
-  controls.append(status,payment,call,wa,bill);row.append(info,controls);root.append(row);
+  controls.append(payment,call,wa,bill);
+  if(order.status!=='cancelled'){
+   const cancelBtn=document.createElement('button');cancelBtn.type='button';cancelBtn.className='secondary-btn';cancelBtn.style.color='#B91C1C';cancelBtn.style.borderColor='#FCA5A5';cancelBtn.textContent='🛡️ Cancel order';
+   cancelBtn.addEventListener('click',()=>openAdminCancelModal(order));
+   controls.append(cancelBtn);
+  }
+  row.append(info,controls);root.append(row);
  });
  }catch(error){root.textContent='Order loading failed: '+(error?.message||String(error));}
+}
+function showAdminToast(text,isErr=false){
+ let el=document.getElementById('admin-toast-bar');
+ if(!el){el=document.createElement('div');el.id='admin-toast-bar';el.style.cssText='position:fixed;bottom:18px;right:18px;z-index:9999;padding:12px 16px;border-radius:12px;font-weight:700;max-width:360px;box-shadow:0 10px 28px rgba(0,0,0,.2);transition:opacity .2s';document.body.append(el);}
+ el.style.background=isErr?'#991B1B':'#14532D';el.style.color='#fff';el.textContent=text;el.hidden=false;
+ clearTimeout(el._t);el._t=setTimeout(()=>{el.hidden=true;},3600);
+}
+function openAdminCancelModal(order){
+ let dlg=document.getElementById('admin-cancel-modal');
+ if(!dlg){
+  dlg=document.createElement('div');dlg.id='admin-cancel-modal';
+  dlg.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(15,23,42,.55);display:grid;place-items:center;padding:16px';
+  dlg.innerHTML='<form id="acm-form" style="background:#fff;color:#1e293b;border-radius:16px;max-width:460px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px"><h3 style="margin:0;color:#991B1B">🛡️ Authorised Order Cancellation (Owner Only)</h3><p id="acm-info" style="margin:0;font-size:14px"></p><label style="display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px">Mandatory reason (min 5 chars) *<textarea name="reason" rows="2" required minlength="5" maxlength="500" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit" placeholder="e.g. Customer requested cancellation"></textarea></label><label style="display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px">Supporting notes (optional)<input name="notes" maxlength="500" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit"></label><label style="display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px">Type CANCEL to confirm *<input name="word" required autocomplete="off" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit" placeholder="CANCEL"></label><p id="acm-msg" style="margin:0;font-size:13px;color:#b91c1c;font-weight:600"></p><div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" id="acm-close" class="secondary-btn">Close</button><button type="submit" id="acm-go" class="primary-btn" style="background:#b91c1c;color:#fff">Confirm Cancellation</button></div></form>';
+  document.body.append(dlg);
+  dlg.querySelector('#acm-close').addEventListener('click',()=>{dlg.hidden=true;});
+  dlg.addEventListener('click',(ev)=>{if(ev.target===dlg)dlg.hidden=true;});
+  dlg.querySelector('#acm-form').addEventListener('submit',async(ev)=>{
+   ev.preventDefault();
+   const f=ev.target,msgEl=dlg.querySelector('#acm-msg'),btn=dlg.querySelector('#acm-go');
+   const reason=f.reason.value.trim(),notes=f.notes.value.trim(),word=f.word.value.trim().toUpperCase();
+   if(reason.length<5){msgEl.textContent='Enter a cancellation reason (at least 5 characters).';return;}
+   if(word!=='CANCEL'){msgEl.textContent='Please type CANCEL to confirm.';return;}
+   btn.disabled=true;msgEl.textContent='Processing…';
+   const {data,error}=await supabase.rpc('cancel_order',{p_order_id:dlg.dataset.oid,p_reason:reason,p_notes:notes||null,p_source:'admin_ui'});
+   btn.disabled=false;
+   if(error){msgEl.textContent=error.message.includes('cancel_order')?'Run Phase 1B cancellation safeguard SQL in Supabase first.':error.message;return;}
+   if(!data?.ok){msgEl.textContent=data?.message||'Cancellation failed.';return;}
+   dlg.hidden=true;showAdminToast('Order #'+data.order_number+' cancelled & logged ✓');loadOrders();
+  });
+ }
+ dlg.dataset.oid=order.id;
+ dlg.querySelector('#acm-form').reset();
+ dlg.querySelector('#acm-msg').textContent='';
+ dlg.querySelector('#acm-info').textContent='Order #'+order.order_number+' · '+order.customer_name+' · Total '+money(order.total,'fixed')+' ('+hiStatus(order.payment_status||'pending')+')';
+ dlg.hidden=false;
 }
 $('#refresh-orders')?.addEventListener('click',loadOrders);
 

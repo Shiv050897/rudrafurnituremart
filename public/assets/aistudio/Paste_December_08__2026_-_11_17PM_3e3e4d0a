@@ -1,0 +1,1348 @@
+# RUDRA FURNITURE MART
+## MASTER DEVELOPMENT PROMPT: COMPLETE FURNITURE MANUFACTURING ERP, PROJECT MANAGEMENT, INVENTORY AND ACCOUNTING ECOSYSTEM
+
+### 1. ROLE AND OBJECTIVE
+
+Act as a senior ERP architect, furniture manufacturing operations consultant, full-stack software engineer, database architect, financial systems designer and UI/UX designer.
+
+Your task is to transform the existing Rudra Furniture Mart website and management application into a complete, integrated Furniture Manufacturing ERP and Business Management System.
+
+This is an enhancement and architectural transformation of an existing application, NOT a completely new website.
+
+The system must manage the entire business lifecycle:
+
+Customer Enquiry → Quotation → Order Confirmation → Project Creation → Material Planning → Procurement → Material Receipt → Production → Assembly → Finishing → Quality Inspection → Packaging → Delivery → Installation → Final Payment → Project Closure → Profit/Loss Analysis.
+
+Every order must have a dedicated project, and every project must have a complete operational, employee, inventory and accounting history.
+
+The application must be reliable, transparent, auditable, mobile-friendly and suitable for daily use by the business owner, office staff, accountants, storekeepers, carpenters and other employees.
+
+### 2. BUSINESS CONTEXT
+
+Business name: Rudra Furniture Mart
+
+Business history: Operating since 1999.
+
+Business location: Shahpur Badlapur area, Jaunpur, Uttar Pradesh, India.
+
+Business operations:
+- Manufacturing and selling wooden furniture.
+- Beds and bedroom furniture.
+- Sofas and seating furniture.
+- Doors and door panels.
+- Almiras and storage furniture.
+- Dining furniture.
+- Dressing tables.
+- Tables, chairs and outdoor furniture.
+- Customised furniture according to customer dimensions and designs.
+- Interior furniture projects.
+- Furniture repair and modification where applicable.
+
+Current workforce: Four carpenters, with provision to add more employees and specialised workers.
+
+The system must support both:
+1. Ready-made furniture sales.
+2. Custom-made furniture manufacturing and interior projects.
+
+The system should be expandable as the organisation grows.
+
+### 3. FIRST PRIORITY: AUDIT THE EXISTING APPLICATION
+
+Before modifying anything, inspect the complete existing codebase and database.
+
+Existing technology direction:
+- React and TypeScript frontend.
+- Cloudflare hosting and Workers.
+- Supabase authentication and PostgreSQL database.
+- Existing furniture order management interface.
+- Existing customer, item, payment and delivery functionality.
+
+Inspect:
+
+1. All frontend pages and components.
+2. Existing order creation and editing workflows.
+3. All order status values and status transition logic.
+4. Database tables, relationships and constraints.
+5. Supabase Row Level Security policies.
+6. Database triggers and PostgreSQL functions.
+7. API routes and Cloudflare Workers.
+8. Authentication and role permissions.
+9. Payment and instalment calculations.
+10. Delivery and cancellation logic.
+11. Existing reports and financial calculations.
+12. Existing WhatsApp and SMS integrations.
+
+Do not delete existing functionality merely because a new module is being introduced.
+
+Create a technical audit report identifying:
+- Existing working components.
+- Incomplete components.
+- Duplicate functionality.
+- Database inconsistencies.
+- Incorrect status transitions.
+- Calculation errors.
+- Security vulnerabilities.
+- Broken relationships.
+- Missing validations.
+
+Create a backup and migration plan before changing production data.
+
+Do not modify production until the audit, migration and rollback strategy have been approved.
+
+---
+
+# 4. CRITICAL BUG: INVESTIGATE FALSE ORDER CANCELLATIONS
+
+There is an existing issue where orders are appearing as CANCELLED even though the user or authorised employee did not manually cancel them.
+
+This issue must be investigated before implementing additional workflows.
+
+Do not assume the cause.
+
+Audit every possible source of cancellation:
+
+- Frontend status update logic.
+- Default order status values.
+- Database triggers.
+- PostgreSQL functions.
+- Automatic status synchronisation.
+- Payment failure handlers.
+- Delivery status updates.
+- Order editing functions.
+- Background jobs.
+- Duplicate requests.
+- API error handling.
+- Incorrect enum mappings.
+- Conditional rendering.
+- Database migration inconsistencies.
+- RLS permissions and indirect updates.
+
+### Required cancellation safeguards
+
+1. Cancellation must be a dedicated business action.
+2. Only authorised roles can cancel an order.
+3. Cancellation requires a reason.
+4. The system must record who cancelled it.
+5. Record the exact date and time.
+6. Record the previous status.
+7. Record the new status.
+8. Store the cancellation reason and supporting notes.
+9. Record the source of the action: user interface, API, automation or system process.
+10. Never automatically cancel an order because a payment is pending, delivery is delayed or a manufacturing task is incomplete.
+
+Implement an immutable order activity and status history.
+
+Example:
+
+Order ID: RFM-00125
+
+| Field | Value |
+|---|---|
+| Previous status | Manufacturing |
+| New status | Cancelled |
+| Changed by | Authorised employee |
+| Date and time | Recorded timestamp |
+| Reason | Customer cancelled order |
+| Source | Admin dashboard |
+
+If the status changes without a valid cancellation event, flag it as a system anomaly.
+
+Provide:
+- Cancellation investigation report.
+- List of affected orders.
+- Historical status timeline.
+- Root cause analysis.
+- Repair procedure for incorrectly cancelled orders.
+
+Do not automatically restore old orders without checking their historical records and obtaining owner approval.
+
+Add an emergency safeguard that prevents unauthorised or invalid cancellation transitions.
+
+---
+
+# 5. NEW MAIN MENU: PROJECTS
+
+Create a dedicated primary navigation menu called:
+
+PROJECT MANAGEMENT
+
+Every confirmed customer order must automatically create a unique project.
+
+One customer may have multiple orders and therefore multiple projects.
+
+One project may contain multiple furniture items and multiple production tasks.
+
+### Project identification
+
+Generate a unique project ID, for example:
+
+RFM-PRJ-2026-0001
+
+Each project must include:
+
+- Project ID.
+- Linked order ID.
+- Customer ID.
+- Customer name.
+- Contact number.
+- Project name.
+- Project type.
+- Order date.
+- Expected completion date.
+- Actual completion date.
+- Project manager.
+- Assigned employees.
+- Project priority.
+- Project status.
+- Total quotation value.
+- Approved order value.
+- Estimated production cost.
+- Actual production cost.
+- Total payments received.
+- Pending customer payment.
+- Estimated profit.
+- Actual profit.
+- Project completion percentage.
+
+### Project dashboard
+
+Display projects in a professional dashboard.
+
+Provide filters for:
+
+- All projects.
+- New projects.
+- Planning.
+- Material procurement.
+- Material received.
+- Production.
+- Assembly.
+- Finishing.
+- Quality inspection.
+- Ready for delivery.
+- Out for delivery.
+- Completed.
+- On hold.
+- Cancelled.
+
+Provide:
+- Search by project ID.
+- Search by customer.
+- Search by mobile number.
+- Filter by employee.
+- Filter by date.
+- Filter by project status.
+- Filter by outstanding payment.
+- Filter by delayed projects.
+
+Each project must open a detailed project workspace.
+
+---
+
+# 6. COMPLETE FURNITURE MANUFACTURING WORKFLOW
+
+Create a configurable manufacturing workflow.
+
+Each project must follow a sequence of operational stages.
+
+The workflow should support dependencies, employee assignments, approvals, material consumption, cost tracking and progress updates.
+
+### STAGE 1: ORDER CONFIRMATION
+
+Responsible: Sales / Admin.
+
+Tasks:
+- Confirm customer information.
+- Confirm furniture items.
+- Verify quantity.
+- Verify dimensions and specifications.
+- Attach reference photographs or design files.
+- Confirm product material.
+- Confirm finishing requirements.
+- Confirm quotation.
+- Record advance payment.
+- Confirm delivery location.
+- Set expected completion date.
+
+Completion condition:
+Order details must be approved before the project moves to production planning.
+
+### STAGE 2: DESIGN AND TECHNICAL PLANNING
+
+Responsible: Designer / Project Manager.
+
+Tasks:
+- Prepare furniture design.
+- Record length, width and height.
+- Record wood type and material.
+- Record colour and finishing.
+- Attach drawings and reference photographs.
+- Prepare cutting and construction specifications.
+- Estimate material requirements.
+- Estimate labour requirements.
+- Approve the final design.
+
+Do not allow production to begin until required design approvals are completed.
+
+### STAGE 3: MATERIAL REQUIREMENT PLANNING
+
+Responsible: Storekeeper / Production Manager.
+
+Create a Bill of Materials (BOM) for each furniture item.
+
+Example: Wooden bed.
+
+| Material | Required quantity |
+|---|---:|
+| Timber | 40 cubic feet |
+| Plywood | 2 sheets |
+| Screws | 100 pieces |
+| Adhesive | 2 kg |
+| Polish | 1 litre |
+
+These are illustrative values only. Actual requirements must be entered or calculated from approved product specifications.
+
+The BOM must support:
+- Material name.
+- Material category.
+- Unit of measurement.
+- Required quantity.
+- Available stock.
+- Shortage quantity.
+- Estimated unit price.
+- Estimated material cost.
+- Approved wastage allowance.
+
+Calculate:
+
+Required Quantity = Planned Quantity - Available Usable Stock.
+
+If material is insufficient, automatically create a procurement requirement.
+
+### STAGE 4: MATERIAL PROCUREMENT
+
+Responsible: Purchase Manager / Owner.
+
+Functions:
+- Purchase requisition.
+- Supplier selection.
+- Supplier quotation.
+- Purchase order.
+- Purchase approval.
+- Purchase date.
+- Expected delivery date.
+- Material receipt.
+- Supplier invoice.
+- Payment status.
+
+Record every purchase against the project wherever the material is exclusively procured for that project.
+
+For shared stock, record material issue and consumption against the relevant project.
+
+Do not record a purchase as received until physical receipt is confirmed.
+
+### STAGE 5: MATERIAL RECEIPT AND INSPECTION
+
+Responsible: Storekeeper.
+
+Tasks:
+- Verify received quantity.
+- Check material quality.
+- Record damaged material.
+- Record shortages.
+- Upload invoice or delivery receipt.
+- Update inventory.
+- Assign material to project.
+- Record rejected quantities.
+
+Maintain a complete stock movement history.
+
+### STAGE 6: PRODUCTION AND CARPENTRY
+
+Responsible: Production Manager / Assigned Carpenter.
+
+Break production into individual tasks.
+
+Example for a wooden bed:
+
+1. Timber selection.
+2. Measurement and marking.
+3. Cutting.
+4. Frame preparation.
+5. Side-panel preparation.
+6. Headboard preparation.
+7. Drilling and joining.
+8. Assembly.
+9. Structural inspection.
+
+Each task must have:
+
+- Task ID.
+- Project ID.
+- Furniture item ID.
+- Task description.
+- Assigned employee.
+- Start date.
+- Expected completion date.
+- Actual start date.
+- Actual completion date.
+- Status.
+- Estimated labour hours.
+- Actual labour hours.
+- Material consumed.
+- Remarks.
+- Photographic evidence where required.
+- Supervisor approval.
+
+Employee status options:
+
+- Not started.
+- Assigned.
+- In progress.
+- Waiting for material.
+- On hold.
+- Submitted for inspection.
+- Rework required.
+- Approved.
+- Completed.
+
+An employee must be able to update only authorised tasks.
+
+A task cannot be marked completed without recording its required checklist and completion details.
+
+### STAGE 7: ASSEMBLY
+
+Responsible: Carpenter / Assembly Team.
+
+Tasks:
+- Assemble individual components.
+- Verify measurements.
+- Check structural strength.
+- Verify joints.
+- Check alignment.
+- Record any rework.
+- Obtain supervisor approval.
+
+### STAGE 8: FINISHING
+
+Responsible: Finishing Team.
+
+Tasks:
+- Sanding.
+- Surface preparation.
+- Putty or filling.
+- Colour selection.
+- Polishing.
+- Painting.
+- Coating.
+- Drying.
+- Final surface inspection.
+
+Record material consumption and labour costs separately.
+
+### STAGE 9: QUALITY CONTROL
+
+Responsible: Quality Inspector / Owner.
+
+Provide a configurable quality inspection checklist.
+
+Check:
+- Dimensions.
+- Material quality.
+- Structural strength.
+- Surface finishing.
+- Colour consistency.
+- Product stability.
+- Hardware installation.
+- Customer specifications.
+- Overall appearance.
+
+Inspection outcomes:
+
+- Passed.
+- Failed.
+- Rework required.
+- Awaiting inspection.
+
+If failed, automatically create a rework task and return the item to the appropriate production stage.
+
+Do not allow failed items to proceed to delivery without authorised approval.
+
+### STAGE 10: PACKAGING AND DELIVERY PREPARATION
+
+Responsible: Storekeeper / Delivery Manager.
+
+Tasks:
+- Final cleaning.
+- Packaging.
+- Product identification.
+- Accessories verification.
+- Delivery checklist.
+- Delivery scheduling.
+- Vehicle or transporter assignment.
+- Delivery charges.
+
+### STAGE 11: DELIVERY AND INSTALLATION
+
+Responsible: Delivery Team.
+
+Track:
+- Dispatch date.
+- Delivery employee.
+- Transport details.
+- Customer address.
+- Dispatch status.
+- Delivery confirmation.
+- Installation status.
+- Customer acknowledgement.
+- Delivery photographs.
+
+Delivery statuses:
+
+- Not scheduled.
+- Scheduled.
+- Ready for dispatch.
+- Dispatched.
+- In transit.
+- Delivered.
+- Installation pending.
+- Installation completed.
+- Delivery issue.
+
+Only mark delivery completed after authorised confirmation.
+
+### STAGE 12: FINAL PAYMENT AND PROJECT CLOSURE
+
+Responsible: Accountant / Owner.
+
+Tasks:
+- Verify all invoices.
+- Verify customer payments.
+- Verify outstanding balance.
+- Verify supplier bills.
+- Verify labour expenses.
+- Verify project expenses.
+- Confirm delivery.
+- Confirm customer acceptance.
+- Generate project financial report.
+- Close project.
+
+A project may be physically completed while still having outstanding payment.
+
+Therefore maintain separate operational and financial completion statuses.
+
+Do not mark a project financially settled merely because it has been delivered.
+
+---
+
+# 7. EMPLOYEE MANAGEMENT AND ACCOUNTABILITY
+
+Create a dedicated employee management module.
+
+Employee profiles:
+
+- Employee ID.
+- Name.
+- Mobile number.
+- Designation.
+- Department.
+- Skills.
+- Joining date.
+- Employment status.
+- Wage or salary structure.
+- Permissions.
+
+Departments:
+
+- Administration.
+- Sales.
+- Design.
+- Procurement.
+- Inventory.
+- Carpentry.
+- Assembly.
+- Finishing.
+- Quality Control.
+- Delivery.
+- Accounting.
+
+### Employee dashboard
+
+Each employee must have an individual login and dashboard.
+
+Show:
+- Assigned projects.
+- Assigned tasks.
+- Pending tasks.
+- Today's work.
+- Upcoming deadlines.
+- Delayed tasks.
+- Completed tasks.
+- Work history.
+
+Employees must be able to:
+
+1. Open an assigned project.
+2. View their task instructions.
+3. View design photographs.
+4. View material requirements.
+5. Start a task.
+6. Update progress.
+7. Report material shortages.
+8. Report problems.
+9. Upload progress photographs.
+10. Submit completed work for inspection.
+
+### Employee accountability
+
+Every action must be recorded with:
+
+- Employee ID.
+- Timestamp.
+- Project ID.
+- Task ID.
+- Previous status.
+- New status.
+- Remarks.
+
+Do not permit employees to alter project budgets, financial records, payment records or other employees' assignments unless explicitly authorised.
+
+---
+
+# 8. COMPLETE INVENTORY MANAGEMENT
+
+Create an integrated inventory system.
+
+Inventory categories:
+
+- Timber.
+- Plywood.
+- MDF.
+- Hardware.
+- Screws and fasteners.
+- Adhesives.
+- Foam.
+- Fabric.
+- Polish.
+- Paint.
+- Packaging.
+- Finished furniture.
+
+Functions:
+
+- Stock in.
+- Stock out.
+- Material transfer.
+- Material reservation.
+- Project allocation.
+- Material return.
+- Wastage.
+- Damaged stock.
+- Physical stock verification.
+- Reorder levels.
+- Supplier information.
+
+Each inventory transaction must include a source, destination, quantity, unit, date, user and reference document.
+
+Never allow stock to become negative without an authorised exception.
+
+Use transaction-safe stock updates to prevent duplicate consumption and inconsistent inventory.
+
+---
+
+# 9. ORGANISATION-WIDE ACCOUNTING SYSTEM
+
+This is a critical component.
+
+Build accounting that connects every project to the overall financial position of Rudra Furniture Mart.
+
+Do not create isolated accounting calculations on individual screens.
+
+Use a proper double-entry accounting model or a verified ERPNext accounting integration.
+
+### A. Project income
+
+Record:
+- Customer order value.
+- Additional charges.
+- Delivery income.
+- Installation income.
+- Approved variations.
+- Other project income.
+
+### B. Project expenses
+
+Record:
+- Timber purchases.
+- Plywood purchases.
+- Hardware.
+- Foam and fabric.
+- Paint and polish.
+- Carpenter labour.
+- Finishing labour.
+- Design expenses.
+- Electricity allocation where applicable.
+- Transportation.
+- Packaging.
+- Installation.
+- Repair and rework.
+- Other project-specific expenses.
+
+### C. Customer payments
+
+Support:
+- Advance payments.
+- Part payments.
+- Instalments.
+- Final payments.
+- Refunds.
+- Outstanding balances.
+
+Every payment must have:
+- Payment ID.
+- Customer ID.
+- Project ID.
+- Amount.
+- Date.
+- Payment method.
+- Transaction reference.
+- Recorded by.
+- Receipt.
+
+### D. Supplier payments
+
+Record:
+- Supplier invoices.
+- Purchase orders.
+- Payment vouchers.
+- Advance payments.
+- Partial payments.
+- Outstanding supplier balances.
+
+### E. Labour accounting
+
+Support:
+- Fixed wages.
+- Daily wages.
+- Hourly labour.
+- Task-based labour.
+- Project-specific labour.
+- Approved overtime.
+- Labour advances.
+
+Avoid counting the same labour expense twice.
+
+### F. Project profitability
+
+For every project calculate:
+
+Total Project Revenue =
+Approved Project Income + Additional Approved Income.
+
+Total Project Cost =
+Material Consumption Cost + Labour Cost + Production Expenses + Delivery Cost + Other Allocated Costs.
+
+Actual Project Gross Profit =
+Total Project Revenue - Direct Project Costs.
+
+Project Net Profit =
+Total Project Revenue - All Project Costs.
+
+Project Profit Margin =
+(Project Net Profit / Total Project Revenue) × 100.
+
+Handle zero revenue safely.
+
+Show:
+- Estimated revenue.
+- Estimated expenses.
+- Actual revenue.
+- Actual expenses.
+- Budget variance.
+- Estimated profit.
+- Actual profit.
+- Profit margin.
+- Customer outstanding.
+- Supplier outstanding.
+
+Clearly distinguish:
+- Cash received.
+- Revenue recognised.
+- Accounts receivable.
+- Expenses incurred.
+- Payments made.
+- Accounts payable.
+
+Do not treat an unpaid customer invoice as cash received.
+
+### G. Organisation-wide accounting
+
+Create a central accounting dashboard with:
+
+- Total sales.
+- Total revenue.
+- Total purchases.
+- Total expenses.
+- Material costs.
+- Labour costs.
+- Operating expenses.
+- Cash balance.
+- Bank balance.
+- Customer receivables.
+- Supplier payables.
+- Inventory valuation.
+- Gross profit.
+- Net profit.
+- Tax liabilities.
+
+Provide daily, weekly, monthly, quarterly and yearly reports.
+
+Provide project-wise, employee-wise, customer-wise and product-wise analysis.
+
+Support GST accounting and HSN/SAC classification appropriate to Indian business operations.
+
+Use proper accounting periods, journal entries and reconciliation.
+
+---
+
+# 10. PROJECT FINANCIAL REPORT
+
+Every completed project must automatically generate a detailed financial report.
+
+Example:
+
+Project: RFM-PRJ-2026-0001
+
+Customer: Example Customer
+
+| Particular | Amount |
+|---|---:|
+| Project revenue | ₹1,10,000 |
+| Material cost | ₹35,000 |
+| Carpenter labour | ₹15,000 |
+| Finishing | ₹5,000 |
+| Transportation | ₹3,000 |
+| Other expenses | ₹2,000 |
+| Total project cost | ₹60,000 |
+| Project net profit | ₹50,000 |
+| Profit margin | 45.45% |
+
+These are illustrative figures only.
+
+The report must also show:
+
+- Estimated versus actual cost.
+- Payment received.
+- Customer outstanding.
+- Supplier outstanding.
+- Labour contribution.
+- Material consumption.
+- Delayed tasks.
+- Rework expenses.
+- Project duration.
+- Employee involvement.
+
+Allow PDF export and printing.
+
+---
+
+# 11. PROJECT MANAGEMENT DASHBOARD
+
+Create a central dashboard with visual project tracking.
+
+Use:
+
+- Kanban boards.
+- Project timelines.
+- Gantt-style schedules.
+- Manufacturing stage progress.
+- Employee workload.
+- Procurement status.
+- Quality inspection status.
+- Delivery schedule.
+
+Show alerts for:
+
+- Projects approaching deadlines.
+- Delayed production.
+- Missing materials.
+- Pending approvals.
+- Failed inspections.
+- Unpaid customer invoices.
+- Overdue supplier payments.
+- Budget overruns.
+
+Progress must be calculated from actual completed workflow tasks and their configured weights, not from manually entered percentages alone.
+
+---
+
+# 12. ORDER MANAGEMENT IMPROVEMENTS
+
+Preserve and improve the existing order management interface.
+
+Existing useful functions visible in the current interface:
+
+- Customer name.
+- Order ID.
+- Location.
+- Order date.
+- Furniture items.
+- Total order value.
+- Delivery status.
+- Payment status.
+- Instalments.
+- Call button.
+- WhatsApp button.
+- Edit order.
+- Payment reminder.
+- Add instalment.
+- Additional changes.
+
+New requirements:
+
+- Link each order to its project.
+- Show manufacturing progress.
+- Show current manufacturing stage.
+- Show assigned project manager.
+- Show assigned employees.
+- Show material procurement status.
+- Show project budget.
+- Show actual expenditure.
+- Show expected delivery date.
+- Show customer outstanding.
+- Show project profitability.
+
+An order must not be treated as a single flat record.
+
+The order should be the commercial document, while the project controls its operational execution.
+
+---
+
+# 13. NEW ORDER CREATION IMPROVEMENTS
+
+Preserve the current step-based order form.
+
+Current sections:
+1. Customer.
+2. Items.
+3. Payments and instalments.
+4. Stage and details.
+
+Extend the form with:
+
+Customer:
+- Existing customer search.
+- Duplicate customer detection.
+- Address.
+- City.
+- Mobile number.
+- Optional email.
+
+Items:
+- Furniture category.
+- Product name.
+- Dimensions.
+- Material.
+- Colour.
+- Quantity.
+- Unit price.
+- Discount.
+- Tax.
+- Item photographs.
+- Custom specifications.
+
+Payments:
+- Full payment.
+- Advance.
+- Instalments.
+- Pay later.
+
+Stage:
+- Ready-made.
+- Manufacturing.
+- Design required.
+- Customised order.
+
+Add:
+- Expected delivery date.
+- Project manager.
+- Initial production requirements.
+- Special instructions.
+
+After confirmation, create the order and linked project atomically or through a reliable recoverable process.
+
+Prevent duplicate projects if the user clicks submit more than once.
+
+---
+
+# 14. NOTIFICATION SYSTEM
+
+Provide internal and customer notifications.
+
+Internal notifications:
+- New order.
+- New project.
+- Task assignment.
+- Task completion.
+- Material shortage.
+- Procurement approval.
+- Quality inspection.
+- Delivery scheduling.
+- Payment received.
+- Overdue tasks.
+
+Customer notifications:
+- Order confirmation.
+- Quotation approval.
+- Manufacturing started.
+- Production progress.
+- Expected delivery.
+- Dispatch.
+- Delivery completion.
+- Payment reminder.
+
+Support WhatsApp and SMS through approved providers.
+
+Keep notification logs and prevent duplicate messages.
+
+---
+
+# 15. DATABASE ARCHITECTURE
+
+Design a properly relational database.
+
+Suggested core tables:
+
+- organisations
+- employees
+- employee_roles
+- customers
+- suppliers
+- products
+- product_categories
+- furniture_specifications
+- orders
+- order_items
+- projects
+- project_items
+- project_stages
+- project_tasks
+- task_assignments
+- task_status_history
+- project_approvals
+- bills_of_materials
+- bom_items
+- inventory_items
+- inventory_transactions
+- stock_reservations
+- purchase_requisitions
+- purchase_orders
+- purchase_order_items
+- goods_receipts
+- supplier_invoices
+- production_records
+- labour_entries
+- quality_inspections
+- rework_records
+- delivery_records
+- customer_payments
+- supplier_payments
+- expenses
+- expense_allocations
+- accounts
+- journal_entries
+- journal_entry_lines
+- invoices
+- invoice_items
+- project_financial_snapshots
+- audit_logs
+- notifications
+- attachments
+
+All relevant records must include organisation ID and appropriate project, order or transaction references.
+
+Use:
+- Foreign keys.
+- Unique constraints.
+- Check constraints.
+- Transactions.
+- Appropriate indexes.
+- Database-level validation.
+- Row Level Security.
+
+Do not store financial totals as independently editable values.
+
+Calculate them from the underlying financial transactions or maintain properly controlled snapshots.
+
+---
+
+# 16. SECURITY AND CHECKS AND BALANCES
+
+Create role-based access control.
+
+Roles:
+
+1. Business Owner.
+2. Administrator.
+3. Project Manager.
+4. Accountant.
+5. Purchase Manager.
+6. Storekeeper.
+7. Production Manager.
+8. Carpenter.
+9. Finishing Employee.
+10. Quality Inspector.
+11. Delivery Employee.
+
+Example permissions:
+
+Business Owner:
+- Complete organisation access.
+- Approve expenses.
+- Approve budgets.
+- Approve cancellations.
+- View all financial reports.
+- Close projects.
+
+Accountant:
+- Manage invoices.
+- Record payments.
+- Manage expenses.
+- Generate financial reports.
+- Cannot alter approved production records.
+
+Project Manager:
+- Manage assigned projects.
+- Assign tasks.
+- Monitor production.
+- Approve designated operational milestones.
+- Cannot independently change accounting records.
+
+Carpenter:
+- View assigned tasks.
+- Update production progress.
+- Report material requirements.
+- Submit completed tasks.
+- Cannot modify project budgets or payments.
+
+Storekeeper:
+- Manage stock movements.
+- Record receipts and issues.
+- Cannot approve their own purchase payments.
+
+Implement approval workflows for:
+- Purchase orders.
+- Unbudgeted expenses.
+- Discounts.
+- Refunds.
+- Order cancellations.
+- Budget changes.
+- Inventory adjustments.
+- Rework costs.
+- Project closure.
+
+For sensitive transactions, require a second authorised approval.
+
+All financial and operational changes must be traceable.
+
+Never allow permanent deletion of approved financial transactions.
+
+Use reversal entries and corrective transactions instead.
+
+---
+
+# 17. UI/UX DESIGN REQUIREMENTS
+
+Design a premium, professional and highly usable business application.
+
+Maintain Rudra Furniture Mart's existing identity and preserve the useful Hindi-English bilingual interface.
+
+The application must work on:
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Create dedicated interfaces for:
+
+1. Owner dashboard.
+2. Admin dashboard.
+3. Project dashboard.
+4. Employee dashboard.
+5. Workshop dashboard.
+6. Inventory dashboard.
+7. Procurement dashboard.
+8. Accounting dashboard.
+9. Customer order tracking.
+
+Use simple visual status indicators.
+
+Avoid overcrowded forms.
+
+Use collapsible sections, searchable tables, quick actions, clear timelines and informative dashboards.
+
+Employees working in the workshop should be able to update tasks from a mobile phone with minimal effort.
+
+---
+
+# 18. AUTOMATION AND BUSINESS RULES
+
+Implement reliable automation.
+
+Examples:
+
+- Confirmed order → Project creation.
+- Project creation → Initial workflow generation.
+- Approved BOM → Material availability check.
+- Material shortage → Purchase requisition.
+- Goods receipt → Inventory update.
+- Material issue → Project cost allocation.
+- Task completion → Next eligible stage becomes available.
+- Inspection failure → Rework task creation.
+- Quality approval → Delivery preparation.
+- Delivery confirmation → Delivery status update.
+- Customer payment → Receipt and accounting update.
+- Supplier payment → Payable and accounting update.
+- Project closure → Final project profitability report.
+
+Automation must be idempotent, logged and recoverable.
+
+Do not allow automation to silently cancel orders, overwrite payments, delete transactions or bypass approvals.
+
+Use a configurable workflow engine instead of hardcoding every possible manufacturing process.
+
+Allow different workflows for:
+- Ready-made furniture.
+- Custom furniture.
+- Interior projects.
+- Repair orders.
+
+---
+
+# 19. TESTING REQUIREMENTS
+
+Before deployment, create automated and manual tests.
+
+Test at least:
+
+1. New order creation.
+2. Duplicate submission prevention.
+3. Automatic project generation.
+4. Customer record linking.
+5. Multiple items in one order.
+6. Multiple projects for one customer.
+7. Material procurement.
+8. Material receipt.
+9. Stock allocation.
+10. Production assignment.
+11. Task completion.
+12. Inspection failure and rework.
+13. Delivery confirmation.
+14. Partial payments.
+15. Instalments.
+16. Refunds.
+17. Supplier payments.
+18. Project profitability.
+19. Organisation-wide profit and loss.
+20. Unauthorised cancellation prevention.
+21. Invalid status transitions.
+22. Concurrent employee updates.
+23. Duplicate API requests.
+24. Database rollback.
+25. RLS permissions.
+
+Create specific regression tests for the false cancellation problem.
+
+Verify that:
+- Pending payment never cancels an order.
+- Delayed delivery never cancels an order.
+- Incomplete production never cancels an order.
+- Editing an order does not unintentionally change its status.
+- Only a valid authorised cancellation action can cancel an order.
+
+Test the complete lifecycle from customer order to project closure.
+
+---
+
+# 20. IMPLEMENTATION STRATEGY
+
+Do not implement everything in one uncontrolled deployment.
+
+Follow these phases:
+
+PHASE 1: Read-only audit of existing application and false cancellation investigation.
+
+PHASE 2: Database redesign, migration strategy and project management foundation.
+
+PHASE 3: Project workflow engine and employee management.
+
+PHASE 4: Manufacturing, BOM and inventory management.
+
+PHASE 5: Procurement and supplier management.
+
+PHASE 6: Accounting and project-wise profitability.
+
+PHASE 7: Order, project and customer integration.
+
+PHASE 8: Delivery, notifications and reporting.
+
+PHASE 9: Security, testing and production deployment.
+
+After each phase:
+- Run tests.
+- Check database integrity.
+- Check permissions.
+- Verify existing functionality.
+- Prepare a migration report.
+- Obtain approval before production deployment.
+
+Never drop or overwrite existing tables without an approved migration plan.
+
+Maintain staging and production environments separately.
+
+Create backups before each production migration.
+
+Provide rollback procedures.
+
+---
+
+# 21. FINAL ACCEPTANCE CRITERIA
+
+The project will be considered successful only when:
+
+1. Every confirmed order has a linked project.
+2. Every project has its own manufacturing workflow.
+3. Every task has an assigned employee or responsible role.
+4. Employees can update authorised task statuses.
+5. The next manufacturing step follows configured dependencies.
+6. Material requirements and consumption are recorded.
+7. Procurement is linked to inventory and project costs.
+8. Production labour is recorded.
+9. Quality failures generate rework records.
+10. Delivery is tracked independently from payment settlement.
+11. All payments and expenses are reflected in accounting.
+12. Each project has a complete profit/loss report.
+13. The organisation has consolidated financial reporting.
+14. Unauthorised cancellation is impossible through normal application operations.
+15. Every critical change has an audit trail.
+16. Existing customer and order data remain intact.
+17. The application works on mobile and desktop.
+18. All major workflows pass automated and manual testing.
+
+### MOST IMPORTANT DEVELOPMENT INSTRUCTION
+
+Do not merely build screens that display information.
+
+Build a connected operational system in which every action creates or updates the appropriate business records.
+
+For example:
+
+When a carpenter marks a bed frame as completed, the project timeline must update, the supervisor must receive a notification, the next eligible task must become available, and the actual labour and material consumption must be reflected in the project cost.
+
+When material is purchased, received and issued to production, the inventory and financial records must remain connected.
+
+When a project is delivered, its operational status may become completed, but the financial status must remain outstanding until the accounts are settled.
+
+The entire application must maintain one consistent source of truth for orders, projects, employees, inventory and accounts.
+
+The final objective is to make Rudra Furniture Mart capable of operating, monitoring and analysing its entire furniture manufacturing business through one integrated digital platform.

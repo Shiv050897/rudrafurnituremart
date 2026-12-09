@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=41">
+<link rel="stylesheet" href="app.css?v=42">
 </head>
 <body>
 <header class="bar">
@@ -47,6 +47,7 @@
   <div class="side-head"><b>☰ सारे काम</b><small>All functions</small><button type="button" id="menu-close" aria-label="बंद करें / Close">✖</button></div>
   <div class="side-group only-mgr"><h3>आज का काम <small>Daily</small></h3>
     <button type="button" data-go="home"  class="only-mgr"><span class="ic">🏠</span><span><b>आज</b><small>Today</small></span></button>
+    <button type="button" data-go="projects" class="only-mgr"><span class="ic">🏗️</span><span><b>प्रोजेक्ट प्रबंधन</b><small>Project Management</small></span></button>
     <button type="button" data-go="orders" data-seg="pay" class="only-mgr"><span class="ic">💳</span><span><b>पैसे जाँचें</b><small>Check payments</small></span></button>
     <button type="button" data-go="orders" data-seg="ord" class="only-mgr"><span class="ic">🛒</span><span><b>ऑर्डर</b><small>Orders</small></span></button>
     <button type="button" data-go="orders" data-seg="enq" class="only-mgr"><span class="ic">📝</span><span><b>पूछताछ</b><small>Enquiries</small></span></button>
@@ -60,6 +61,7 @@
   </div>
   <div class="side-group only-carp"><h3>वर्कशॉप <small>Workshop</small></h3>
     <button type="button" data-go="work"  class="only-carp"><span class="ic">🔨</span><span><b>बनने वाला सामान</b><small>Workshop orders</small></span></button>
+    <button type="button" data-go="projects" class="only-carp"><span class="ic">🏗️</span><span><b>प्रोजेक्ट प्रबंधन</b><small>Project Management</small></span></button>
     <button type="button" data-go="watt"  class="only-carp"><span class="ic">✅</span><span><b>हाज़िरी</b><small>Attendance</small></span></button>
     <button type="button" data-go="mytasks" class="only-carp"><span class="ic">📋</span><span><b>मेरा काम</b><small>My work</small></span></button>
     <button type="button" data-go="plan" class="only-carp"><span class="ic">📝</span><span><b>मेरी योजना</b><small>My day plan</small></span></button>
@@ -128,8 +130,9 @@
       <button type="button" data-qa="verify" data-go="orders" data-seg="pay">💳<b>पैसे जाँचें</b><small>Verify</small><i class="qa-badge" id="qa-pay" hidden></i></button>
       <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
     </div>
-    <h2 class="home-h">🛒 ऑर्डर और माल <small class="en">Orders &amp; stock</small></h2>
+    <h2 class="home-h">🏗️ प्रोजेक्ट, ऑर्डर और माल <small class="en">Projects, orders &amp; stock</small></h2>
     <div class="qa">
+      <button type="button" data-qa="projects" data-go="projects">🏗️<b>प्रोजेक्ट</b><small>Projects</small></button>
       <button type="button" data-qa="orders" data-go="orders" data-seg="ord">🛒<b>ऑर्डर</b><small>Orders</small></button>
       <button type="button" data-qa="inv" data-go="inv">📦<b>स्टॉक</b><small>Inventory</small><i class="qa-badge" id="qa-inv" hidden></i></button>
     </div>
@@ -163,6 +166,39 @@
     </div>
     <p class="hint" id="seg-hint"></p>
     <div id="orders-list" class="list"></div>
+  </section>
+
+  <!-- Project Management (Phase 2 ERP Main Menu) -->
+  <section class="panel" id="tab-projects" hidden>
+    <div id="prj-dashboard">
+      <div class="head">
+        <h1>🏗️ प्रोजेक्ट प्रबंधन <small class="en">Project Management</small></h1>
+        <div class="row-btns" style="margin:0">
+          <button type="button" class="btn btn-soft small only-owner" id="prj-backfill" hidden>🔗 ऑर्डर सिंक<small>Sync orders</small></button>
+          <button type="button" class="btn btn-soft small" id="prj-refresh">🔄 ताज़ा<small>Refresh</small></button>
+        </div>
+      </div>
+      <div class="card prj-setup" id="prj-setup-note" hidden></div>
+      <div class="prj-kpis" id="prj-kpis"></div>
+      <div class="card prj-filters">
+        <input type="search" id="prj-search" class="cu-search" placeholder="🔎 प्रोजेक्ट ID (RFM-PRJ-...), ऑर्डर ID, नाम या मोबाइल खोजें / Search project, order, customer or phone" autocomplete="off">
+        <div class="prj-filter-row">
+          <select id="prj-worker" aria-label="कारीगर से फ़िल्टर / Filter by employee"><option value="">👷 सभी कारीगर / All employees</option></select>
+          <button type="button" class="btn btn-soft small" id="prj-delayed">⚠️ देरी वाले<small>Delayed</small></button>
+          <button type="button" class="btn btn-soft small" id="prj-unpaid">💰 पैसे बाक़ी<small>Pending pay</small></button>
+        </div>
+        <div class="prj-chips" id="prj-chips" role="tablist" aria-label="प्रोजेक्ट स्थिति / Project status"></div>
+      </div>
+      <div id="prj-list" class="list"></div>
+    </div>
+
+    <div id="prj-workspace" hidden>
+      <div class="head">
+        <button type="button" class="btn btn-soft small" id="prj-ws-back">← सभी प्रोजेक्ट<small>All Projects</small></button>
+        <button type="button" class="btn btn-soft small" onclick="document.getElementById('prj-refresh')?.click()">🔄 ताज़ा<small>Refresh</small></button>
+      </div>
+      <div id="prj-ws-body"></div>
+    </div>
   </section>
 
   <!-- Workshop (senior carpenter) -->
@@ -1146,7 +1182,30 @@
   </form>
 </div>
 
+<div class="sheet" id="cancel-sheet" hidden>
+  <form class="sheet-card form" id="cancel-form" novalidate>
+    <h2>🛡️ ऑर्डर रद्द करें (केवल एडमिन) <small class="en">Authorised Order Cancellation · Owner Only</small></h2>
+    <p class="hint" id="cancel-info" style="color:var(--ink);font-weight:700"></p>
+    <input type="hidden" name="order_id">
+    <label>📝 रद्द करने का कारण * <small>Mandatory cancellation reason (min 5 chars)</small>
+      <textarea name="reason" rows="2" required minlength="5" maxlength="500" placeholder="जैसे: ग्राहक ने ऑर्डर रद्द करने को कहा / Customer requested cancellation"></textarea>
+    </label>
+    <label>📋 अतिरिक्त नोट (ज़रूरी नहीं) <small>Supporting notes (optional)</small>
+      <input name="notes" maxlength="500" placeholder="अतिरिक्त जानकारी / रिफ़ंड विवरण">
+    </label>
+    <label>🔒 पुष्टि के लिए <b>CANCEL</b> लिखें * <small>Type CANCEL to confirm</small>
+      <input name="confirm_word" autocomplete="off" autocapitalize="characters" placeholder="CANCEL" required>
+    </label>
+    <p class="hint" style="color:var(--out)">⚠️ यह बदलाव स्थायी ऑर्डर इतिहास में आपके नाम और समय के साथ दर्ज होगा। <span class="en">This action is permanently logged in the immutable order status history.</span></p>
+    <div class="row-btns">
+      <button class="btn btn-danger btn-big" type="submit" id="cancel-submit">❌ ऑर्डर रद्द करें <small>Confirm Cancel</small></button>
+      <button class="btn btn-soft" type="button" id="cancel-close">✖ बंद <small>Close</small></button>
+    </div>
+    <p class="msg" id="cancel-msg" role="status"></p>
+  </form>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=53"></script>
+<script type="module" src="app.js?v=54"></script>
 </body>
 </html>
