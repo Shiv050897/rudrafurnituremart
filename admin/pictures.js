@@ -79,6 +79,36 @@ async function prepareImage(file) {
   }
 }
 
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
+const GIF_EXT_RE = /\.gif(\?|#|$)/i;
+
+function detectMediaType(url, explicitType) {
+  if (explicitType === 'video' || explicitType === 'gif' || explicitType === 'image') return explicitType;
+  const u = String(url || '').trim();
+  if (VIDEO_EXT_RE.test(u)) return 'video';
+  if (GIF_EXT_RE.test(u)) return 'gif';
+  return 'image';
+}
+
+function getHeroFileMeta(file) {
+  const mime = String(file?.type || '').toLowerCase();
+  const ext = (String(file?.name || '').split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (mime.startsWith('video/') || ['mp4', 'webm', 'mov', 'm4v', 'ogv'].includes(ext)) {
+    const safeExt = ['mp4', 'webm', 'mov', 'm4v', 'ogv'].includes(ext) ? ext : (mime === 'video/webm' ? 'webm' : mime === 'video/quicktime' ? 'mov' : 'mp4');
+    const safeMime = mime || (safeExt === 'webm' ? 'video/webm' : safeExt === 'mov' ? 'video/quicktime' : 'video/mp4');
+    return { mediaType: 'video', ext: safeExt, mime: safeMime };
+  }
+  if (mime === 'image/gif' || ext === 'gif') {
+    return { mediaType: 'gif', ext: 'gif', mime: 'image/gif' };
+  }
+  if (mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp'].includes(ext)) {
+    const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp'].includes(ext) ? (ext === 'jpeg' ? 'jpg' : ext) : 'jpg';
+    const safeMime = mime || (safeExt === 'png' ? 'image/png' : safeExt === 'webp' ? 'image/webp' : safeExt === 'avif' ? 'image/avif' : 'image/jpeg');
+    return { mediaType: 'image', ext: safeExt, mime: safeMime };
+  }
+  return null;
+}
+
 async function uploadImage(file, folder, nameHint) {
   const { blob, type, ext } = await prepareImage(file);
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${slugify(nameHint || file.name.replace(/\.[^.]+$/, ''))}.${ext}`;
@@ -86,6 +116,58 @@ async function uploadImage(file, folder, nameHint) {
   if (error) throw error;
   const { data } = sb.storage.from('product-images').getPublicUrl(path);
   return data.publicUrl;
+}
+
+async function uploadHeroMedia(file, nameHint) {
+  const meta = getHeroFileMeta(file);
+  if (!meta) throw new Error('Unsupported file. Please choose MP4, WebM, MOV, GIF, WebP, AVIF, JPG or PNG.');
+  if (file.size > 40 * 1024 * 1024) throw new Error('File is larger than 40 MB. Please choose a smaller video or image.');
+
+  let blob = file;
+  let contentType = meta.mime;
+  let ext = meta.ext;
+
+  // Keep GIF, WebP (possibly animated), AVIF, and Video files 100% intact.
+  // Only compress large static JPG/PNG photos.
+  if (meta.mediaType === 'image' && ['image/jpeg', 'image/png'].includes(contentType) && file.size > 1.8 * 1024 * 1024) {
+    const prepared = await prepareImage(file);
+    blob = prepared.blob;
+    contentType = prepared.type;
+    ext = prepared.ext;
+  }
+
+  const safeStem = slugify(nameHint || file.name.replace(/\.[^.]+$/, ''));
+  const storagePath = `website/banners/${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${safeStem}.${ext}`;
+
+  // 1) Try Supabase Storage first
+  try {
+    const { error } = await sb.storage.from('product-images').upload(storagePath, blob, { contentType, upsert: false });
+    if (!error) {
+      const { data } = sb.storage.from('product-images').getPublicUrl(storagePath);
+      if (data?.publicUrl) return { url: data.publicUrl, media_type: meta.mediaType };
+    }
+  } catch {
+    // Fall through to server media upload when bucket restricts video/GIF MIME types or size
+  }
+
+  // 2) Seamless fallback to Express server /api/hero-media (supports MP4, WebM, MOV, GIF, AVIF, etc. up to 40 MB)
+  const { data: { session } } = await sb.auth.getSession();
+  const token = session?.access_token;
+  if (!token) throw new Error('Please sign in again to upload video or GIF files.');
+  const res = await fetch('/api/hero-media', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': contentType,
+      'X-File-Name': `${safeStem}.${ext}`,
+    },
+    body: blob,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.ok || !json?.url) {
+    throw new Error(json?.error || 'Could not upload hero media file.');
+  }
+  return { url: json.url, media_type: json.media_type || meta.mediaType };
 }
 
 function setMsg(text, ok = true) {
@@ -139,19 +221,39 @@ function switchTab(tab) {
 
 // ---------------- 1. Hero Banner Editor ----------------
 async function saveBanners(quietText) {
-  const clean = banners.map((b) => ({
-    image: String(b.image || '').trim(),
-    tag: String(b.tag || '').trim(),
-    title: String(b.title || '').trim(),
-    link_text: String(b.link_text || '').trim(),
-    room: b.room || 'All',
-    alt: String(b.title || b.tag || 'Rudra Furniture Mart').trim(),
-  })).filter((b) => b.image);
-  if (!clean.length) { setMsg('At least one banner slide with a photo is required.', false); return; }
+  const clean = banners.map((b) => {
+    const url = String(b.image || '').trim();
+    const media_type = detectMediaType(url, b.media_type);
+    return {
+      image: url,
+      media_type,
+      tag: String(b.tag || '').trim(),
+      title: String(b.title || '').trim(),
+      link_text: String(b.link_text || '').trim(),
+      room: b.room || 'All',
+      alt: String(b.title || b.tag || 'Rudra Furniture Mart').trim(),
+    };
+  }).filter((b) => b.image);
+  if (!clean.length) { setMsg('At least one banner slide with a photo, video, or GIF is required.', false); return; }
   const { error } = await sb.from('site_settings').upsert({ key: 'website_banners', value: clean }, { onConflict: 'key' });
   if (error) { setMsg('Could not save banners: ' + error.message, false); return; }
   banners = clean;
-  setMsg(quietText || '✔ Banner saved! Customers will now see the updated banner on the website.', true);
+  setMsg(quietText || '✔ Banner saved! Customers will now see the updated hero media on the website.', true);
+}
+
+function renderBannerMediaPreview(b, i) {
+  const mType = detectMediaType(b.image, b.media_type);
+  if (mType === 'video') {
+    return `<video src="${esc(b.image)}" autoplay muted loop playsinline preload="metadata"></video>`;
+  }
+  return `<img src="${esc(b.image)}" alt="${esc(b.title || 'Banner slide ' + (i + 1))}">`;
+}
+
+function mediaBadgeLabel(b) {
+  const mType = detectMediaType(b.image, b.media_type);
+  if (mType === 'video') return '🎬 VIDEO';
+  if (mType === 'gif') return '✨ GIF';
+  return '🖼️ PHOTO';
 }
 
 function renderBanners() {
@@ -159,7 +261,7 @@ function renderBanners() {
   if (!pane) return;
   pane.innerHTML = `
     <div class="pic-toolbar">
-      <span class="subtle">${T(`${banners.length} banner slide(s) on homepage`, `होमपेज पर ${banners.length} बैनर स्लाइड`)}</span>
+      <span class="subtle">${T(`${banners.length} hero slide(s) — supports Photos, Videos (MP4/WebM/MOV), GIF & WebP/AVIF (up to 40 MB)`, `होमपेज पर ${banners.length} हीरो स्लाइड — फ़ोटो, वीडियो (MP4/WebM/MOV), GIF व अन्य फ़ाइलें (40 MB तक) अपलोड करें`)}</span>
       <div class="pic-toolbar-btns">
         <button type="button" class="secondary-btn" id="bn-add">➕ ${T('Add Slide', 'नया स्लाइड जोड़ें')}</button>
         <button type="button" class="primary-btn" id="bn-save">✔ ${T('Save Banner', 'बैनर सेव करें')}</button>
@@ -169,7 +271,7 @@ function renderBanners() {
       ${banners.map((b, i) => `
         <article class="pic-banner-card" data-bidx="${i}">
           <div class="pic-banner-preview">
-            <img src="${esc(b.image)}" alt="${esc(b.title || 'Banner slide ' + (i + 1))}">
+            ${renderBannerMediaPreview(b, i)}
             <div class="pic-preview-scrim"></div>
             <div class="pic-preview-copy">
               ${b.tag ? `<span class="pic-preview-tag">${esc(b.tag)}</span>` : ''}
@@ -177,18 +279,22 @@ function renderBanners() {
               ${b.link_text ? `<span class="pic-preview-link">${esc(b.link_text)}</span>` : ''}
             </div>
             <span class="pic-slot-num">${String(i + 1).padStart(2, '0')}</span>
+            <span class="pic-media-badge">${mediaBadgeLabel(b)}</span>
           </div>
           <div class="pic-banner-fields">
             <div class="pic-photo-actions">
               <label class="primary-btn pic-upload-btn">
-                📷 ${T('Change Photo', 'फ़ोटो बदलें')}
-                <input type="file" accept="image/*" data-bupload="${i}" hidden>
+                🎬 ${T('Upload Photo / Video / GIF', 'फ़ोटो / वीडियो / GIF अपलोड करें')}
+                <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime,video/ogg,.gif,.webp,.avif,.mp4,.webm,.mov,.m4v,.ogv" data-bupload="${i}" hidden>
               </label>
               <button type="button" class="secondary-btn pic-sm-btn" data-bmove="${i}:-1" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button>
               <button type="button" class="secondary-btn pic-sm-btn" data-bmove="${i}:1" ${i === banners.length - 1 ? 'disabled' : ''} title="Move down">↓</button>
               ${DEFAULT_BANNERS[i] ? `<button type="button" class="secondary-btn pic-sm-btn" data-breset="${i}" title="Restore default photo">↩️ ${T('Default', 'डिफ़ॉल्ट')}</button>` : ''}
               ${banners.length > 1 ? `<button type="button" class="secondary-btn pic-sm-btn del-btn" data-bdel="${i}">🗑 ${T('Remove', 'हटाएँ')}</button>` : ''}
             </div>
+            <label class="pic-media-url-label">${T('Or paste direct Video / GIF / Image URL', 'या सीधे वीडियो / GIF / फ़ोटो लिंक डालें')}
+              <input type="url" data-burl="${i}" value="${esc(b.image || '')}" placeholder="https://... (.mp4, .webm, .gif, .webp, .jpg)">
+            </label>
             <div class="two-col">
               <label>${T('Tag / Kicker', 'टैग')}<input type="text" data-bfield="${i}:tag" value="${esc(b.tag || '')}" maxlength="60" placeholder="सोफ़ा कलेक्शन"></label>
               <label>${T('Headline', 'शीर्षक')}<input type="text" data-bfield="${i}:title" value="${esc(b.title || '')}" maxlength="90" placeholder="बैठक को दें नया रूप"></label>
@@ -204,9 +310,9 @@ function renderBanners() {
   `;
 
   pane.querySelector('#bn-add').addEventListener('click', () => {
-    banners.push({ image: DEFAULT_BANNERS[0].image, tag: 'नया कलेक्शन', title: 'अपनी पसंद का फ़र्नीचर', link_text: 'फ़र्नीचर देखें →', room: 'All' });
+    banners.push({ image: DEFAULT_BANNERS[0].image, media_type: 'image', tag: 'नया कलेक्शन', title: 'अपनी पसंद का फ़र्नीचर', link_text: 'फ़र्नीचर देखें →', room: 'All' });
     renderBanners();
-    setMsg('New slide added — upload a photo and click Save Banner.', true);
+    setMsg('New slide added — upload a photo, video, or GIF and click Save Banner.', true);
   });
   pane.querySelector('#bn-save').addEventListener('click', async (e) => {
     const btn = e.currentTarget; btn.disabled = true;
@@ -229,18 +335,31 @@ function renderBanners() {
     el.addEventListener('change', handler);
   });
 
+  pane.querySelectorAll('[data-burl]').forEach((el) => {
+    el.addEventListener('change', () => {
+      const idx = Number(el.dataset.burl);
+      const val = el.value.trim();
+      if (!val) return;
+      banners[idx].image = val;
+      banners[idx].media_type = detectMediaType(val);
+      renderBanners();
+      setMsg('Media link updated — click Save Banner to publish.', true);
+    });
+  });
+
   pane.querySelectorAll('[data-bupload]').forEach((inp) => {
     inp.addEventListener('change', async () => {
       const file = inp.files?.[0]; if (!file) return;
       const idx = Number(inp.dataset.bupload);
       const label = inp.closest('label');
       label.classList.add('is-busy');
-      setMsg('Uploading banner photo…', true);
+      setMsg(`Uploading ${file.name}…`, true);
       try {
-        const url = await uploadImage(file, 'website/banners', `banner-${idx + 1}`);
-        banners[idx].image = url;
+        const uploaded = await uploadHeroMedia(file, `banner-${idx + 1}`);
+        banners[idx].image = uploaded.url;
+        banners[idx].media_type = uploaded.media_type;
         renderBanners();
-        await saveBanners('✔ Banner photo uploaded and published to the website.');
+        await saveBanners('✔ Hero media uploaded and published to the website.');
       } catch (err) {
         setMsg('Upload failed: ' + (err.message || err), false);
       } finally {
@@ -265,6 +384,7 @@ function renderBanners() {
       const idx = Number(btn.dataset.breset);
       if (!DEFAULT_BANNERS[idx]) return;
       banners[idx].image = DEFAULT_BANNERS[idx].image;
+      banners[idx].media_type = 'image';
       renderBanners();
       await saveBanners('✔ Default banner photo restored.');
     });
@@ -574,15 +694,19 @@ async function loadMediaSettings() {
   if (error) { setMsg('Could not load website media settings: ' + error.message, false); return; }
   const map = Object.fromEntries((data || []).map((x) => [x.key, parseSetting(x.value)]));
   if (Array.isArray(map.website_banners) && map.website_banners.length) {
-    banners = map.website_banners.map((b, i) => ({
-      image: b.image || DEFAULT_BANNERS[i % DEFAULT_BANNERS.length].image,
-      tag: b.tag ?? '',
-      title: b.title ?? '',
-      link_text: b.link_text ?? '',
-      room: b.room || 'All',
-    }));
+    banners = map.website_banners.map((b, i) => {
+      const img = b.image || DEFAULT_BANNERS[i % DEFAULT_BANNERS.length].image;
+      return {
+        image: img,
+        media_type: detectMediaType(img, b.media_type),
+        tag: b.tag ?? '',
+        title: b.title ?? '',
+        link_text: b.link_text ?? '',
+        room: b.room || 'All',
+      };
+    });
   } else {
-    banners = DEFAULT_BANNERS.map((x) => ({ ...x }));
+    banners = DEFAULT_BANNERS.map((x) => ({ ...x, media_type: 'image' }));
   }
   const ovRooms = (map.website_rooms && typeof map.website_rooms === 'object' && !Array.isArray(map.website_rooms)) ? map.website_rooms : {};
   rooms = DEFAULT_ROOMS.map((r) => {

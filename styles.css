@@ -2159,15 +2159,15 @@ a.pdp-pill-outline {
   color: #1A1411;
 }
 
-/* Authoritative Heritage Walnut Primary CTA & Authentic Forest Green WhatsApp CTA */
+/* Requested Royal Crimson-Saffron-Gold Primary CTA & Vivid Emerald-Teal WhatsApp CTA */
 .btn--royal {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #2D1B11 0%, #4B2E1C 100%);
-  color: #FCF2DE;
-  border-color: rgba(218, 177, 102, 0.55);
+  background: linear-gradient(135deg, #7C1D18 0%, #B83214 54%, #D97706 100%);
+  color: #FFFBF2;
+  border-color: rgba(253, 224, 155, 0.45);
   font-weight: 700;
-  box-shadow: 0 10px 22px rgba(36, 21, 13, 0.22);
+  box-shadow: 0 10px 24px rgba(146, 36, 20, 0.26);
 }
 .btn--royal::before {
   content: '';
@@ -2176,34 +2176,35 @@ a.pdp-pill-outline {
   bottom: 0;
   left: -120%;
   width: 68%;
-  background: linear-gradient(105deg, transparent, rgba(246, 220, 157, 0.24), transparent);
+  background: linear-gradient(105deg, transparent, rgba(255, 250, 235, 0.34), transparent);
   transform: skewX(-18deg);
   transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: none;
 }
 .btn--royal:hover {
   color: #FFFFFF;
-  background: linear-gradient(135deg, #23140C 0%, #3F2516 100%);
-  border-color: #E8C785;
+  background: linear-gradient(135deg, #6E1713 0%, #A92A0F 54%, #CA6A04 100%);
+  border-color: rgba(253, 224, 155, 0.72);
+  filter: brightness(1.05);
   transform: translateY(-2px);
-  box-shadow: 0 14px 26px rgba(36, 21, 13, 0.28);
+  box-shadow: 0 14px 28px rgba(146, 36, 20, 0.34);
 }
 .btn--royal:hover::before {
   transform: translateX(340%) skewX(-18deg);
 }
 
 .btn--wa-vivid {
-  background: linear-gradient(135deg, #15803D 0%, #166534 100%);
+  background: linear-gradient(135deg, #15803D 0%, #0F766E 100%);
   color: #FFFFFF;
-  border-color: rgba(187, 247, 208, 0.3);
+  border-color: rgba(167, 243, 208, 0.35);
   font-weight: 700;
-  box-shadow: 0 10px 20px rgba(21, 128, 61, 0.2);
+  box-shadow: 0 10px 22px rgba(21, 128, 61, 0.22);
 }
 .btn--wa-vivid:hover {
   color: #FFFFFF;
   filter: brightness(1.06);
   transform: translateY(-2px);
-  box-shadow: 0 14px 24px rgba(21, 128, 61, 0.28);
+  box-shadow: 0 14px 26px rgba(21, 128, 61, 0.3);
 }
 
 .hero__meta {
@@ -2277,11 +2278,46 @@ a.pdp-pill-outline {
   border-color: #FFFFFF;
 }
 .launch-banner__dots button.is-active {
-  background: linear-gradient(90deg, #3D2416 0%, #B8822A 100%);
+  background: linear-gradient(90deg, #7C1D18 0%, #D97706 100%);
 }
 .launch-banner__arrows button:hover {
-  background: var(--walnut);
-  border-color: var(--walnut);
+  background: linear-gradient(135deg, #7C1D18 0%, #B83214 54%, #D97706 100%);
+  border-color: transparent;
+}
+.launch-slide > video.launch-slide__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.launch-slide.is-gif > img {
+  transform: none;
+  transition: none;
+}
+.launch-slide__mute {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 4;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 224, 155, 0.5);
+  background: rgba(24, 14, 8, 0.72);
+  backdrop-filter: blur(8px);
+  color: #FFFBF2;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+.launch-slide__mute:hover {
+  background: rgba(124, 29, 24, 0.9);
+  transform: scale(1.04);
 }
 
 /* 3. Animated & Attractive 4-Column Craft & Purchase Trust Strip */
@@ -2493,10 +2529,10 @@ a.pdp-pill-outline {
   box-shadow: 0 4px 12px rgba(184, 130, 42, 0.18);
 }
 .tab[aria-pressed="true"] {
-  background: linear-gradient(135deg, #2B1A10 0%, #4A2D1B 100%);
-  border-color: #D4A556;
-  color: #FCE8B6;
-  box-shadow: 0 6px 16px rgba(36, 21, 13, 0.22);
+  background: linear-gradient(135deg, #7C1D18 0%, #B83214 54%, #D97706 100%);
+  border-color: rgba(253, 224, 155, 0.6);
+  color: #FFFBF2;
+  box-shadow: 0 6px 16px rgba(146, 36, 20, 0.24);
 }
 
 .space-segment {
@@ -2514,9 +2550,9 @@ a.pdp-pill-outline {
   color: #1F120A;
 }
 .space-segment__btn[aria-pressed="true"] {
-  background: #2B1A10;
-  color: #FCE8B6;
-  box-shadow: 0 2px 8px rgba(36, 21, 13, 0.22);
+  background: linear-gradient(135deg, #7C1D18 0%, #B83214 54%, #D97706 100%);
+  color: #FFFBF2;
+  box-shadow: 0 2px 8px rgba(146, 36, 20, 0.22);
 }
 
 .catalogue-search input {
@@ -2623,13 +2659,13 @@ a.pdp-pill-outline {
 .product__detail-btn {
   background: linear-gradient(180deg, #FDF8EE 0%, #F4E7D1 100%);
   border: 1.5px solid rgba(196, 149, 72, 0.6);
-  color: #2B1A10;
+  color: #7C1D18;
   font-weight: 700;
 }
 .product__detail-btn:hover {
-  background: linear-gradient(135deg, #2B1A10 0%, #4A2D1B 100%);
-  border-color: #D4A556;
-  color: #FCE8B6;
+  background: linear-gradient(135deg, #7C1D18 0%, #B83214 54%, #D97706 100%);
+  border-color: transparent;
+  color: #FFFBF2;
 }
 .product__wa-btn {
   background: #F0FDF4;
@@ -2638,7 +2674,7 @@ a.pdp-pill-outline {
   font-weight: 700;
 }
 .product__wa-btn:hover {
-  background: linear-gradient(135deg, #15803D 0%, #166534 100%);
+  background: linear-gradient(135deg, #15803D 0%, #0F766E 100%);
   border-color: transparent;
   color: #FFFFFF;
 }

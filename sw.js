@@ -2,8 +2,8 @@
 // phone so the app opens fast on a slow village network and still shows the
 // shop (address, phone, photos) when the internet is off.
 // The Rudra Management app (/app/) and admin (/admin/) are left alone.
-const VERSION = 'rudra-shop-v11';
-const SHELL = ['/', '/index.html', '/product.html', '/styles.css?v=hindi11', '/script.js?v=hindi8', '/product-page.js?v=1', '/pdp.js?v=3', '/order-bill.html', '/get-app.html', '/manifest.webmanifest', '/icons/rudra-192.png', '/favicon.svg', '/images/upi-qr-phonepe.png'];
+const VERSION = 'rudra-shop-v12';
+const SHELL = ['/', '/index.html', '/product.html', '/styles.css?v=hindi12', '/script.js?v=hindi9', '/product-page.js?v=1', '/pdp.js?v=3', '/order-bill.html', '/get-app.html', '/manifest.webmanifest', '/icons/rudra-192.png', '/favicon.svg', '/images/upi-qr-phonepe.png'];
 const IMG_CACHE = 'rudra-shop-img-v1';
 const MAX_IMAGES = 120;
 

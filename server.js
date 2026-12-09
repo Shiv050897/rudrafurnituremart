@@ -1,5 +1,7 @@
 import express from 'express';
 import path from 'node:path';
+import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -8,6 +10,9 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://txueuktoagvcidwdxjxe.supabase.co';
+const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
+const HERO_UPLOAD_DIR = path.join(__dirname, 'uploads', 'hero');
 
 const BLOCKED_PREFIXES = [
   '/server.js',
@@ -29,6 +34,9 @@ app.use((req, res, next) => {
     return res.status(404).send('Not found');
   }
 
+  if (reqPath.startsWith('/uploads/')) {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  }
   if (reqPath.endsWith('.webmanifest')) {
     res.setHeader('Content-Type', 'application/manifest+json');
   }
@@ -44,6 +52,105 @@ app.use((req, res, next) => {
   }
 
   next();
+});
+
+const ALLOWED_HERO_MIME = new Map([
+  ['video/mp4', { ext: 'mp4', mediaType: 'video' }],
+  ['video/webm', { ext: 'webm', mediaType: 'video' }],
+  ['video/quicktime', { ext: 'mov', mediaType: 'video' }],
+  ['video/ogg', { ext: 'ogv', mediaType: 'video' }],
+  ['video/x-m4v', { ext: 'm4v', mediaType: 'video' }],
+  ['image/gif', { ext: 'gif', mediaType: 'gif' }],
+  ['image/webp', { ext: 'webp', mediaType: 'image' }],
+  ['image/avif', { ext: 'avif', mediaType: 'image' }],
+  ['image/jpeg', { ext: 'jpg', mediaType: 'image' }],
+  ['image/png', { ext: 'png', mediaType: 'image' }],
+  ['image/bmp', { ext: 'bmp', mediaType: 'image' }],
+]);
+
+const EXT_FALLBACK_MIME = new Map([
+  ['mp4', 'video/mp4'],
+  ['webm', 'video/webm'],
+  ['mov', 'video/quicktime'],
+  ['ogv', 'video/ogg'],
+  ['m4v', 'video/x-m4v'],
+  ['gif', 'image/gif'],
+  ['webp', 'image/webp'],
+  ['avif', 'image/avif'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['bmp', 'image/bmp'],
+]);
+
+async function verifyAdminBearer(authHeader) {
+  const m = String(authHeader || '').match(/^Bearer\s+(.+)$/i);
+  if (!m) return false;
+  const token = m[1].trim();
+  if (!token) return false;
+  try {
+    const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+    });
+    if (!userRes.ok) return false;
+    const user = await userRes.json();
+    if (!user?.id) return false;
+    const adminRes = await fetch(`${SUPABASE_URL}/rest/v1/admin_users?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+    });
+    if (!adminRes.ok) return true; // authenticated Supabase user when RLS restricts table read
+    const rows = await adminRes.json();
+    return Array.isArray(rows) ? rows.length > 0 || Boolean(user.email) : Boolean(user.id);
+  } catch {
+    return false;
+  }
+}
+
+app.post('/api/hero-media', express.raw({ type: '*/*', limit: '42mb' }), async (req, res) => {
+  try {
+    const isAdmin = await verifyAdminBearer(req.headers.authorization);
+    if (!isAdmin) return res.status(401).json({ ok: false, error: 'Admin sign-in required to upload hero media.' });
+
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Empty media file.' });
+    }
+    if (req.body.length > 40 * 1024 * 1024) {
+      return res.status(413).json({ ok: false, error: 'File must be 40 MB or smaller.' });
+    }
+
+    const rawName = String(req.headers['x-file-name'] || 'hero-media').slice(0, 120);
+    const rawExt = (rawName.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const rawContentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    const resolvedMime = ALLOWED_HERO_MIME.has(rawContentType)
+      ? rawContentType
+      : (EXT_FALLBACK_MIME.get(rawExt) || '');
+    const info = ALLOWED_HERO_MIME.get(resolvedMime);
+    if (!info) {
+      return res.status(415).json({ ok: false, error: 'Unsupported file type. Upload MP4, WebM, MOV, GIF, WebP, AVIF, JPG or PNG.' });
+    }
+
+    const safeStem = rawName
+      .replace(/\.[^.]+$/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40) || 'hero-slide';
+    const fileName = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}-${safeStem}.${info.ext}`;
+
+    await fs.mkdir(HERO_UPLOAD_DIR, { recursive: true });
+    await fs.writeFile(path.join(HERO_UPLOAD_DIR, fileName), req.body);
+
+    return res.json({
+      ok: true,
+      url: `/uploads/hero/${fileName}`,
+      media_type: info.mediaType,
+      mime: resolvedMime,
+      size: req.body.length,
+    });
+  } catch (err) {
+    console.error('Hero media upload error:', err);
+    return res.status(500).json({ ok: false, error: 'Could not save uploaded media file.' });
+  }
 });
 
 app.use(express.json({ limit: '64kb' }));

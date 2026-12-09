@@ -103,6 +103,13 @@ function parseSiteSetting(val){
  if(typeof val==='string'){try{const parsed=JSON.parse(val);return parsed;}catch{return val;}}
  return val;
 }
+function detectBannerMediaType(s){
+ if(s?.media_type==='video'||s?.media_type==='gif'||s?.media_type==='image')return s.media_type;
+ const u=String(s?.image||'').trim();
+ if(/\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(u))return 'video';
+ if(/\.gif(\?|#|$)/i.test(u))return 'gif';
+ return 'image';
+}
 function initLaunchBanner(){
  const slides=[...document.querySelectorAll('.launch-slide')],dots=[...document.querySelectorAll('#launch-dots button')];
  if(!slides.length)return;
@@ -112,12 +119,21 @@ function initLaunchBanner(){
   const curSlides=[...document.querySelectorAll('.launch-slide')],curDots=[...document.querySelectorAll('#launch-dots button')];
   if(!curSlides.length)return;
   bannerActive=(index+curSlides.length)%curSlides.length;
-  curSlides.forEach((slide,i)=>{slide.classList.toggle('is-active',i===bannerActive);slide.setAttribute('aria-hidden',String(i!==bannerActive));});
+  curSlides.forEach((slide,i)=>{
+   const on=i===bannerActive;
+   slide.classList.toggle('is-active',on);
+   slide.setAttribute('aria-hidden',String(!on));
+   const vid=slide.querySelector('video');
+   if(vid){
+    if(on){vid.play().catch(()=>{});}
+    else{vid.pause();}
+   }
+  });
   curDots.forEach((dot,i)=>{dot.classList.toggle('is-active',i===bannerActive);dot.setAttribute('aria-pressed',String(i===bannerActive));});
   const counter=document.getElementById('launch-counter');
   if(counter)counter.textContent=String(bannerActive+1).padStart(2,'0')+' / '+String(curSlides.length).padStart(2,'0');
  };
- const restart=()=>{if(bannerTimer)clearInterval(bannerTimer);if(document.querySelectorAll('.launch-slide').length>1)bannerTimer=setInterval(()=>show(bannerActive+1),6500);};
+ const restart=()=>{if(bannerTimer)clearInterval(bannerTimer);if(document.querySelectorAll('.launch-slide').length>1)bannerTimer=setInterval(()=>show(bannerActive+1),7500);};
  if(!bannerControlsBound){
   bannerControlsBound=true;
   document.getElementById('launch-prev')?.addEventListener('click',()=>{show(bannerActive-1);restart();});
@@ -138,8 +154,34 @@ function renderLaunchBanner(list){
  const clean=list.filter(s=>s&&typeof s.image==='string'&&s.image.trim());
  if(!clean.length)return;
  slidesRoot.replaceChildren(...clean.map((s,i)=>{
-  const img=el('img',{src:s.image.trim(),alt:s.alt||s.title||'Rudra Furniture Mart'});
-  if(i===0)img.setAttribute('fetchpriority','high');else img.setAttribute('loading','lazy');
+  const mType=detectBannerMediaType(s);
+  const children=[];
+  if(mType==='video'){
+   const vid=document.createElement('video');
+   vid.className='launch-slide__video';
+   vid.src=s.image.trim();
+   vid.autoplay=i===0;
+   vid.muted=true;
+   vid.defaultMuted=true;
+   vid.loop=true;
+   vid.playsInline=true;
+   vid.setAttribute('muted','');
+   vid.setAttribute('playsinline','');
+   vid.setAttribute('preload',i===0?'auto':'metadata');
+   if(s.alt||s.title)vid.setAttribute('aria-label',s.alt||s.title);
+   const muteBtn=el('button',{class:'launch-slide__mute',type:'button','aria-label':'आवाज़ चालू/बंद करें',text:'🔇'});
+   muteBtn.addEventListener('click',e=>{
+    e.preventDefault();e.stopPropagation();
+    vid.muted=!vid.muted;
+    muteBtn.textContent=vid.muted?'🔇':'🔊';
+    if(!vid.muted){vid.play().catch(()=>{});if(bannerTimer){clearInterval(bannerTimer);bannerTimer=null;}}
+   });
+   children.push(vid,muteBtn);
+  }else{
+   const img=el('img',{src:s.image.trim(),alt:s.alt||s.title||'Rudra Furniture Mart'});
+   if(i===0)img.setAttribute('fetchpriority','high');else img.setAttribute('loading','lazy');
+   children.push(img);
+  }
   const copyChildren=[];
   if(s.tag)copyChildren.push(el('span',{class:'tag',text:s.tag}));
   if(s.title)copyChildren.push(el('h2',{text:s.title}));
@@ -147,12 +189,15 @@ function renderLaunchBanner(list){
    const roomKey=s.room||'All';
    copyChildren.push(el('a',{class:'launch-slide__link',href:'#products','data-room-link':roomKey,text:s.link_text||'फ़र्नीचर देखें →'}));
   }
-  return el('article',{class:'launch-slide'+(i===0?' is-active':''),'data-slide':String(i)},[img,el('div',{class:'launch-slide__shade'}),el('div',{class:'launch-slide__copy'},copyChildren)]);
+  children.push(el('div',{class:'launch-slide__shade'}),el('div',{class:'launch-slide__copy'},copyChildren));
+  const cls='launch-slide'+(i===0?' is-active':'')+(mType==='gif'?' is-gif':'')+(mType==='video'?' is-video':'');
+  return el('article',{class:cls,'data-slide':String(i)},children);
  }));
- dotsRoot.replaceChildren(...clean.map((_,i)=>el('button',{class:i===0?'is-active':'',type:'button','aria-label':'तस्वीर '+(i+1)})));
+ dotsRoot.replaceChildren(...clean.map((_,i)=>el('button',{class:i===0?'is-active':'',type:'button','aria-label':'स्लाइड '+(i+1)})));
  initLaunchBanner();
  const og=document.querySelector('meta[property="og:image"]');
- if(og&&clean[0]?.image)og.setAttribute('content',clean[0].image);
+ const firstImg=clean.find(s=>detectBannerMediaType(s)!=='video');
+ if(og&&firstImg?.image)og.setAttribute('content',firstImg.image);
 }
 async function loadWebsiteMedia(){
  try{
