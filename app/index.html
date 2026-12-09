@@ -4,26 +4,27 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#3B2618">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest?v=2">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" href="icon-192.png?v=2">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र मैनेजमेंट">
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=45">
+<link rel="stylesheet" href="app.css?v=46">
 </head>
 <body>
 <header class="bar">
   <div class="bar-left">
     <button type="button" class="menu-btn" id="menu-open" aria-label="मेनू खोलें / Open menu" aria-controls="side" aria-expanded="false">☰<small>मेनू</small></button>
-    <a class="brand" href="#home" data-go="home"><span class="mark">R</span><span><b>रुद्र मैनेजमेंट</b><small>Rudra Management</small></span></a>
+    <a class="brand" href="#home" data-go="home"><img class="mark-img" src="icon-192.png?v=2" alt="R Management"><span><b>रुद्र मैनेजमेंट</b><small>Rudra Management</small></span></a>
+    <a class="bar-web-btn" href="../" target="_blank" rel="noopener" aria-label="वेबसाइट खोलें / Open Website" title="वेबसाइट खोलें / Open Website">🌐 <span>वेबसाइट</span><small>Website</small></a>
   </div>
   <nav class="bar-links"><button type="button" class="bell" id="bell" data-go="remind" aria-label="रिमाइंडर / Reminders" hidden>🔔<b id="bell-n" hidden></b></button><span id="net" class="net" hidden>📵 इंटरनेट नहीं <small>Offline</small></span><button type="button" id="install" class="install" hidden>📲 ऐप डालें <small>Install</small></button></nav>
 </header>
 
 <main id="locked" class="locked" hidden>
-  <div class="login-logo">R</div>
+  <div class="login-logo login-logo-wrap"><img src="icon-192.png?v=2" alt="Rudra Management"></div>
   <h1>नमस्ते 🙏 <small class="en">Welcome</small></h1>
   <p id="locked-msg">दुकान का ऐप खोलने के लिए लॉग इन करें। <span class="en">Log in to open the shop app.</span></p>
   <form id="login-form" class="card form" novalidate>
@@ -37,7 +38,7 @@
     <button type="button" class="btn btn-main btn-big" id="install-big" hidden>📲 ऐप डाउनलोड करें <small>Download the app</small></button>
     <div id="install-steps">
       <h2>📲 फ़ोन में ऐप कैसे डालें <small class="en">How to add the app</small></h2>
-      <ol><li>यह लिंक <b>Chrome</b> में खोलें <small class="en">Open this link in Chrome</small></li><li>ऊपर दाएँ <b>⋮</b> दबाएँ <small class="en">Tap ⋮ at top right</small></li><li><b>“ऐप इंस्टॉल करें”</b> या <b>“होम स्क्रीन में जोड़ें”</b> दबाएँ <small class="en">Tap Install app / Add to Home screen</small></li><li>फ़ोन पर <b>R MANAGER</b> का आइकन आ जाएगा ✓ <small class="en">The R MANAGER icon appears</small></li></ol>
+      <ol><li>यह लिंक <b>Chrome</b> में खोलें <small class="en">Open this link in Chrome</small></li><li>ऊपर दाएँ <b>⋮</b> दबाएँ <small class="en">Tap ⋮ at top right</small></li><li><b>“ऐप इंस्टॉल करें”</b> या <b>“होम स्क्रीन में जोड़ें”</b> दबाएँ <small class="en">Tap Install app / Add to Home screen</small></li><li>फ़ोन पर <b>RUDRA MANAGEMENT</b> का आइकन आ जाएगा ✓ <small class="en">The RUDRA MANAGEMENT icon appears</small></li></ol>
       <p class="hint">iPhone: Safari में खोलें → शेयर बटन ⬆️ → “Add to Home Screen”</p>
     </div>
   </div>
@@ -163,7 +164,14 @@
         <button type="button" class="btn btn-soft small" id="orders-refresh">🔄 ताज़ा <small>Refresh</small></button>
       </div>
     </div>
-    <button type="button" class="btn btn-main ord-new-btn" data-go="order">➕ नया ऑर्डर / बिल<small>New order → payment → bill → share</small></button>
+    <button type="button" class="ord-new-btn" data-go="order">
+      <span class="ord-new-ic" aria-hidden="true">＋</span>
+      <span class="ord-new-txt">
+        <b>नया ऑर्डर / बिल जोड़ें</b>
+        <small>Add New Order · Payment · Bill → Share</small>
+      </span>
+      <span class="ord-new-go" aria-hidden="true">→</span>
+    </button>
     <div class="toggle seg" id="orders-seg" role="group" aria-label="कौन सी सूची">
       <button type="button" data-seg="ord" class="is-on">🛒 ऑर्डर<small>Orders</small><b class="count" id="c-ord"></b></button>
       <button type="button" data-seg="pay">💳 पैसे जाँचें<small>Payments</small><b class="count" id="c-pay"></b></button>
@@ -172,6 +180,29 @@
     <div class="ord-search-bar" id="orders-search-wrap">
       <input type="search" id="orders-search" class="cu-search" placeholder="🔎 ऑर्डर ID (RFM-...), नाम या मोबाइल से खोजें / Search by unique Order ID, name or phone" autocomplete="off">
     </div>
+    <details class="card ord-bulk-dl" id="ord-bulk-dl">
+      <summary class="ord-bulk-dl-head">
+        <span class="ord-bulk-dl-title"><b>📅 सभी ऑर्डर की डेडलाइन सेट करें</b><small>Set / update deadline for all orders</small></span>
+        <span class="ord-bulk-dl-stat" id="ord-bulk-dl-stat"></span>
+      </summary>
+      <div class="ord-bulk-dl-body">
+        <div class="ord-bulk-dl-row">
+          <label class="ob-fld">📅 डेडलाइन तारीख़ <small>Deadline date</small><input type="date" id="ord-bulk-dl-date"></label>
+          <div class="ord-dl-presets" id="ord-bulk-dl-presets" role="group" aria-label="जल्दी दिन चुनें">
+            <button type="button" data-dl-days="7">+7 दिन</button>
+            <button type="button" data-dl-days="15">+15 दिन</button>
+            <button type="button" data-dl-days="30">+30 दिन</button>
+          </div>
+        </div>
+        <div class="ord-bulk-dl-scope" role="radiogroup" aria-label="किन ऑर्डर पर लागू करें">
+          <label><input type="radio" name="ord_bulk_scope" value="missing" checked> <span>सिर्फ़ बिना डेडलाइन वाले चालू ऑर्डर <small>Active orders without deadline</small></span></label>
+          <label><input type="radio" name="ord_bulk_scope" value="all_active"> <span>सभी चालू ऑर्डर की डेडलाइन बदलें <small>Overwrite all active orders</small></span></label>
+        </div>
+        <div class="row-btns">
+          <button type="button" class="btn btn-main small" id="ord-bulk-dl-apply">✔ सभी पर डेडलाइन लागू करें<small>Apply deadline to orders</small></button>
+        </div>
+      </div>
+    </details>
     <p class="hint" id="seg-hint"></p>
     <div id="orders-list" class="list"></div>
   </section>
@@ -256,6 +287,15 @@
         <div class="ob-grid2">
           <label class="ob-fld">नाम * <small>Name</small><input name="name" maxlength="120" autocomplete="off" enterkeyhint="next" placeholder="जैसे: रमेश यादव"></label>
           <label class="ob-fld">📱 मोबाइल <small>Optional · ज़रूरी नहीं</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="off" enterkeyhint="next" placeholder="ज़रूरी नहीं / optional"></label>
+        </div>
+        <div class="ord-form-dl-row">
+          <label class="ob-fld">📅 ऑर्डर डेडलाइन तारीख़ <small>Order deadline date (optional · कभी भी बदल सकते हैं)</small><input name="deadline" type="date" id="ord-deadline-input"></label>
+          <div class="ord-dl-presets" id="ord-form-dl-presets" role="group" aria-label="जल्दी डेडलाइन चुनें">
+            <button type="button" data-fdl="7">+7 दिन</button>
+            <button type="button" data-fdl="15">+15 दिन</button>
+            <button type="button" data-fdl="30">+30 दिन</button>
+            <button type="button" data-fdl="clear" title="डेडलाइन हटाएँ">✖</button>
+          </div>
         </div>
         <div id="ord-cust-sugg" class="ord-cust-sugg" hidden></div>
         <details class="ob-extra" id="ob-cust-extra">
@@ -883,7 +923,10 @@
 
   <!-- Cash book -->
   <section class="panel" id="tab-cash" hidden>
-    <div class="head"><h1>💰 रोज़ का हिसाब <small class="en">Daily cash book</small></h1></div>
+    <div class="head cash-head">
+      <h1>💰 रोज़ का हिसाब <small class="en">Daily cash book</small></h1>
+      <button type="button" class="btn cash-wage-btn" data-go="wage">👷 मज़दूरी जोड़ें / देखें <small>Add / View Wages</small></button>
+    </div>
     <details class="card dues" id="dues-box">
       <summary><h2>📒 बकाया <small class="en">Dues — we owe / owed to us</small></h2><span class="dues-peek" id="dues-peek"></span></summary>
       <p class="dues-tot" id="dues-tot"></p>
@@ -987,6 +1030,7 @@
               <button type="button" data-ost="confirmed">🤝 नया ऑर्डर पक्का<small>To be made / delivered</small></button>
             </div>
           </div>
+          <label class="cbo-fld" style="margin-top:8px">📅 डेडलाइन तारीख़ <small>Order deadline (optional · ज़रूरी नहीं)</small><input type="date" id="cbo-deadline"></label>
         </div>
 
         <div class="cbo-math" id="cbo-math" hidden></div>
@@ -1275,6 +1319,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=57"></script>
+<script type="module" src="app.js?v=58"></script>
 </body>
 </html>

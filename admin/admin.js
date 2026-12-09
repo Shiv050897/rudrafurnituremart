@@ -6,7 +6,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $ = (selector) => document.querySelector(selector);
 const HI_STATUS={new:'नई',contacted:'बात हुई',quoted:'दाम बताया',in_progress:'काम चल रहा',completed:'पूरा',closed:'बंद',received:'ऑर्डर मिला',confirmed:'पक्का',design_approved:'डिज़ाइन तय',manufacturing:'बन रहा है',finishing:'फ़िनिशिंग',ready_for_delivery:'डिलीवरी को तैयार',out_for_delivery:'रास्ते में',delivered:'पहुँच गया',cancelled:'रद्द',pending:'बाक़ी',paid:'पैसे मिले',partial:'आधे पैसे',refunded:'पैसे लौटाए',approved:'पास',rejected:'नामंज़ूर',verified:'जाँच हो गई',fulfilled:'पूरा'};const hiStatus=v=>(HI_STATUS[v]?HI_STATUS[v]+' / ':'')+String(v).replaceAll('_',' ');
 
-let categories = [], products = [];
+let categories = [], products = [], productOrder = [];
 
 $('#year').textContent = new Date().getFullYear();
 const message = (selector, text, good=false) => { const node=$(selector); node.textContent=text; node.style.color=good?'#2f5d46':'#a1552a'; };
@@ -68,10 +68,17 @@ async function loadDashboard(){
  productRoot.textContent='Loading products…';
  const tasks=await Promise.allSettled([
   supabase.from('categories').select('id,name').eq('is_active',true).order('sort_order'),
-  supabase.from('products').select('id,category_id,name,slug,short_description,description,material,dimensions,colors,price_type,price,price_tier,size_options,space_type,sales_mode,is_featured,is_bestseller,is_active,product_images(id,url,alt,sort_order),categories(name)').order('created_at',{ascending:false})
+  supabase.from('products').select('id,category_id,name,slug,short_description,description,material,dimensions,colors,price_type,price,price_tier,size_options,space_type,sales_mode,is_featured,is_bestseller,is_active,product_images(id,url,alt,sort_order),categories(name)').order('is_featured',{ascending:false}).order('created_at',{ascending:false}),
+  supabase.from('site_settings').select('value').eq('key','website_product_order').maybeSingle()
  ]);
  const catResult=tasks[0].status==='fulfilled'?tasks[0].value:{error:tasks[0].reason};
  const prodResult=tasks[1].status==='fulfilled'?tasks[1].value:{error:tasks[1].reason};
+ const orderResult=tasks[2].status==='fulfilled'?tasks[2].value:{data:null};
+ if(orderResult?.data?.value!=null){
+  let raw=orderResult.data.value;
+  if(typeof raw==='string'){try{raw=JSON.parse(raw);}catch{raw=[];}}
+  productOrder=Array.isArray(raw)?raw:[];
+ }else{productOrder=[];}
  if(catResult.error){message('#form-message','Could not load categories: '+(catResult.error.message||catResult.error));$('#category-total').textContent='—';}
  else{
   categories=catResult.data||[];
@@ -82,12 +89,28 @@ async function loadDashboard(){
  }
  if(prodResult.error){productRoot.textContent='Could not load products: '+(prodResult.error.message||prodResult.error);$('#product-total').textContent='—';$('#active-total').textContent='—';}
  else{
-  products=prodResult.data||[];
+  const rawProducts=prodResult.data||[];
+  if(productOrder.length){
+   const rank=new Map(productOrder.map((id,i)=>[id,i]));
+   rawProducts.sort((a,b)=>(rank.has(a.id)?rank.get(a.id):999999)-(rank.has(b.id)?rank.get(b.id):999999));
+  }
+  products=rawProducts;
   $('#product-total').textContent=products.length;
   $('#active-total').textContent=products.filter(p=>p.is_active).length;
   renderProducts();
  }
  await Promise.allSettled([loadInquiries(),loadOrders(),loadStoreSettings(),loadBillRequests(),loadReviews(),loadWorkerMonths()]);
+}
+async function moveProductSequence(productId,dir){
+ const idx=products.findIndex(x=>x.id===productId);
+ const next=idx+dir;
+ if(idx<0||next<0||next>=products.length)return;
+ [products[idx],products[next]]=[products[next],products[idx]];
+ productOrder=products.map(x=>x.id);
+ renderProducts();
+ const {error}=await supabase.from('site_settings').upsert({key:'website_product_order',value:productOrder},{onConflict:'key'});
+ if(error){showAdminToast('Could not save sequence: '+error.message,true);}
+ else{showAdminToast('Product sequence updated (#1–#'+products.length+') ✓');}
 }
 
 async function loadInquiries(){
@@ -232,15 +255,18 @@ function renderProducts(){
  const root=$('#product-list');root.replaceChildren();
  if(!list.length){const p=document.createElement('p');p.className='subtle';p.textContent='No products found. Add your first product using the form.';root.append(p);return;}
  list.forEach(p=>{
+  const fullIdx=products.findIndex(x=>x.id===p.id);
   const row=document.createElement('article');row.className='product-row';
   const img=p.product_images?.[0]?.url;
   if(img){const image=document.createElement('img');image.src=img;image.alt=p.name;row.append(image);}
   else{const placeholder=document.createElement('div');placeholder.className='product-placeholder';row.append(placeholder);}
-  const info=document.createElement('div');const title=document.createElement('h3');title.textContent=p.name;
+  const info=document.createElement('div');const title=document.createElement('h3');title.textContent='#'+(fullIdx+1)+' · '+p.name;
   const detail=document.createElement('p');detail.textContent=(p.categories?.name||'Uncategorised')+' · '+(p.space_type||'indoor')+' · '+money(p.price,p.price_type)+' · '+(p.is_active?'Visible':'Hidden')+' · '+(p.product_images?.length||0)+' photo(s)';
   const mode=document.createElement('p');mode.className='product-sales-mode';mode.textContent='Customer option: '+(p.sales_mode==='cart'?'Add to cart':'Enquiry only');
   info.append(title,detail,mode);row.append(info);
   const actions=document.createElement('div');actions.className='product-actions';
+  const upBtn=document.createElement('button');upBtn.type='button';upBtn.className='seq-btn';upBtn.textContent='↑';upBtn.title='Move product up in website sequence';upBtn.disabled=fullIdx<=0;upBtn.addEventListener('click',()=>moveProductSequence(p.id,-1));
+  const downBtn=document.createElement('button');downBtn.type='button';downBtn.className='seq-btn';downBtn.textContent='↓';downBtn.title='Move product down in website sequence';downBtn.disabled=fullIdx>=products.length-1;downBtn.addEventListener('click',()=>moveProductSequence(p.id,1));
   const edit=document.createElement('button');edit.type='button';edit.textContent='Edit';edit.addEventListener('click',()=>editProduct(p));
   const modeToggle=document.createElement('button');modeToggle.type='button';modeToggle.textContent=p.sales_mode==='cart'?'Set Enquiry Only':'Enable Add to Cart';modeToggle.title='Choose whether visitors can add this product to cart or must enquire';
   modeToggle.addEventListener('click',async()=>{modeToggle.disabled=true;try{const next=p.sales_mode==='cart'?'enquiry':'cart';const {error}=await supabase.from('products').update({sales_mode:next}).eq('id',p.id);if(error)throw error;await loadDashboard();}catch(error){alert('Could not update product purchase option: '+(error.message||error));modeToggle.disabled=false;}});
@@ -253,7 +279,7 @@ function renderProducts(){
   photoPicker.addEventListener('change',async()=>{const files=Array.from(photoPicker.files||[]);if(!files.length)return;addPhotos.disabled=true;addPhotos.textContent='Uploading…';try{if(files.length>10)throw new Error('Please select no more than 10 photos at a time.');let nextOrder=Math.max(-1,...(p.product_images||[]).map(image=>Number(image.sort_order)||0))+1;for(let index=0;index<files.length;index++){const photo=files[index];if(photo.size>5*1024*1024)throw new Error(photo.name+' is larger than 5 MB.');if(!['image/jpeg','image/png','image/webp'].includes(photo.type))throw new Error('Use JPG, PNG or WebP photos only.');const safeName=slugify(photo.name.replace(/\.[^.]+$/,''))||'product-photo';const ext=photo.type.split('/')[1].replace('jpeg','jpg');const path=p.id+'/'+Date.now()+'-'+index+'-'+safeName+'.'+ext;const {error:uploadError}=await supabase.storage.from('product-images').upload(path,photo,{contentType:photo.type,upsert:false});if(uploadError)throw uploadError;const {data:publicUrl}=supabase.storage.from('product-images').getPublicUrl(path);const {error:imageError}=await supabase.from('product_images').insert({product_id:p.id,url:publicUrl.publicUrl,alt:p.name,sort_order:nextOrder+index});if(imageError)throw imageError;}alert(files.length+' photo(s) added to '+p.name+'.');await loadDashboard();}catch(error){alert('Could not add photos: '+(error.message||error));}finally{addPhotos.disabled=false;addPhotos.textContent='Add photos';photoPicker.value='';}});
   const share=document.createElement('button');share.type='button';share.textContent='Share';share.title='Share this product link';share.addEventListener('click',async()=>{const url='https://rudrafurnituremart.com/?product='+encodeURIComponent(p.slug||p.id);const payload={title:p.name,text:'View '+p.name+' at Rudra Furniture Mart',url};try{if(navigator.share){await navigator.share(payload);}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);alert('Product link copied. You can now share it with anyone.');}else{window.prompt('Copy this product link:',url);}}catch(error){if(error.name!=='AbortError')window.prompt('Copy this product link:',url);}});
   const del=document.createElement('button');del.type='button';del.textContent='Delete';del.addEventListener('click',()=>deleteProduct(p));
-  actions.append(edit,editPhotos,modeToggle,addPhotos,photoPicker,share,del);row.append(actions);root.append(row);
+  actions.append(upBtn,downBtn,edit,editPhotos,modeToggle,addPhotos,photoPicker,share,del);row.append(actions);root.append(row);
  });
 }
 function renderEditorPhotos(p){
@@ -307,6 +333,11 @@ function renderEditorPhotos(p){
  box.append(head,grid);
 }
 window.addEventListener('rfm-products-changed',()=>{if(!$('#dashboard').hidden)loadDashboard();});
+window.addEventListener('rfm-categories-changed',()=>{if(!$('#dashboard').hidden)loadDashboard();});
+window.addEventListener('rfm-edit-product',(e)=>{
+ const p=products.find(x=>x.id===e.detail?.id);
+ if(p)editProduct(p);
+});
 function resetForm(){
  $('#product-form').reset();$('#product-form [name="id"]').value='';$('#editor-title').textContent='➕ नया सामान जोड़ें / Add a product';$('#save-product').textContent='✔ सामान सेव करें / Save product';message('#form-message','');renderEditorPhotos(null);
 }

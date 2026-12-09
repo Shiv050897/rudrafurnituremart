@@ -488,15 +488,123 @@ async function recordOrderInstallment(orderId, { amount, mode = 'cash', ref = ''
   return { data, error: null };
 }
 
+// ---------- Order deadline helpers (persisted cleanly in orders.internal_notes) ----------
+const DEADLINE_RE = /\[DEADLINE:(\d{4}-\d{2}-\d{2})\]/;
+function extractOrderDeadline(o) {
+  if (!o) return '';
+  if (o.deadline_date && /^\d{4}-\d{2}-\d{2}$/.test(String(o.deadline_date))) return String(o.deadline_date);
+  const src = String(o.internal_notes || o.notes || '');
+  const m = src.match(DEADLINE_RE);
+  return m ? m[1] : '';
+}
+function stripDeadlineTag(text) {
+  return String(text || '').replace(/\s*\[DEADLINE:\d{4}-\d{2}-\d{2}\]\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+}
+function upsertDeadlineTag(text, dl) {
+  const clean = stripDeadlineTag(text);
+  const validDl = /^\d{4}-\d{2}-\d{2}$/.test(String(dl || '').trim()) ? String(dl).trim() : '';
+  if (!validDl) return clean || null;
+  return clean ? `${clean}\n[DEADLINE:${validDl}]` : `[DEADLINE:${validDl}]`;
+}
+function addDaysISO(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + Number(days || 0));
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function deadlineMeta(dl, status) {
+  if (!dl) return { cls: 'is-empty', label: '📅 डेडलाइन नहीं है · No deadline' };
+  const dtStr = hiDate(dl);
+  if (status === 'delivered' || status === 'cancelled') {
+    return { cls: 'is-done', label: `📅 डेडलाइन: ${dtStr}` };
+  }
+  const diff = Math.round((new Date(dl + 'T00:00') - new Date(todayISO() + 'T00:00')) / 86400000);
+  if (diff < 0) return { cls: 'is-overdue', label: `🚨 ${Math.abs(diff)} दिन लेट · ${dtStr}` };
+  if (diff === 0) return { cls: 'is-soon', label: `⏰ आज डेडलाइन · ${dtStr}` };
+  if (diff <= 3) return { cls: 'is-soon', label: `⏰ ${diff} दिन बाक़ी · ${dtStr}` };
+  return { cls: 'is-ok', label: `📅 डेडलाइन: ${dtStr} (${diff} दिन बाक़ी)` };
+}
+async function saveOrderDeadline(orderId, dl, existingInternalNotes) {
+  let baseNotes = existingInternalNotes;
+  if (baseNotes === undefined) {
+    const cached = ordersCache.find((x) => x.id === orderId);
+    baseNotes = cached ? cached.internal_notes : '';
+  }
+  const nextNotes = upsertDeadlineTag(baseNotes, dl);
+  const { error } = await supabase.from('orders').update({ internal_notes: nextNotes }).eq('id', orderId);
+  if (error) return { error };
+  const hit = ordersCache.find((x) => x.id === orderId);
+  if (hit) hit.internal_notes = nextNotes;
+  return { error: null, internal_notes: nextNotes };
+}
+function syncBulkDeadlineBar() {
+  const bar = $('#ord-bulk-dl');
+  if (!bar) return;
+  bar.hidden = ordSeg !== 'ord';
+  if (ordSeg !== 'ord') return;
+  const active = ordersCache.filter((o) => ACTIVE_ORDER.includes(o.status));
+  const withDl = active.filter((o) => !!extractOrderDeadline(o)).length;
+  const missing = active.length - withDl;
+  const statEl = $('#ord-bulk-dl-stat');
+  if (statEl) {
+    statEl.textContent = active.length
+      ? (missing > 0 ? `${withDl}/${active.length} सेट · ${missing} बाक़ी` : `✅ सभी ${active.length} सेट`)
+      : '0 चालू ऑर्डर';
+  }
+}
+
+// Bulk deadline controls on All Orders page
+$('#ord-bulk-dl-presets')?.querySelectorAll('[data-dl-days]').forEach((b) => b.addEventListener('click', () => {
+  const inp = $('#ord-bulk-dl-date');
+  if (inp) inp.value = addDaysISO(Number(b.dataset.dlDays));
+}));
+$('#ord-bulk-dl-apply')?.addEventListener('click', async () => {
+  const dl = ($('#ord-bulk-dl-date')?.value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dl)) {
+    toast('पहले डेडलाइन तारीख़ चुनें / Pick a deadline date first');
+    $('#ord-bulk-dl-date')?.focus();
+    return;
+  }
+  const scope = document.querySelector('input[name="ord_bulk_scope"]:checked')?.value || 'missing';
+  const active = ordersCache.filter((o) => ACTIVE_ORDER.includes(o.status));
+  const targets = scope === 'all_active' ? active : active.filter((o) => !extractOrderDeadline(o));
+  if (!targets.length) {
+    toast(scope === 'missing' ? 'सभी चालू ऑर्डर की डेडलाइन पहले से सेट है ✓' : 'कोई चालू ऑर्डर नहीं है');
+    return;
+  }
+  const scopeText = scope === 'all_active'
+    ? `सभी ${targets.length} चालू ऑर्डर की डेडलाइन ${hiDate(dl)} पर सेट करें?`
+    : `बिना डेडलाइन वाले ${targets.length} चालू ऑर्डर पर ${hiDate(dl)} सेट करें?`;
+  if (!confirm(`${scopeText}\nApply deadline ${hiDate(dl)} to ${targets.length} active order(s)?`)) return;
+  const btn = $('#ord-bulk-dl-apply');
+  btn.disabled = true;
+  let okCount = 0;
+  let firstErr = null;
+  await Promise.all(targets.map(async (o) => {
+    const r = await saveOrderDeadline(o.id, dl, o.internal_notes);
+    if (r.error) { if (!firstErr) firstErr = r.error; }
+    else okCount++;
+  }));
+  btn.disabled = false;
+  if (firstErr && !okCount) {
+    toast(friendly(firstErr));
+    return;
+  }
+  toast(`✅ ${okCount} ऑर्डर की डेडलाइन ${hiDate(dl)} सेट हुई`);
+  if ($('#ord-bulk-dl')) $('#ord-bulk-dl').open = false;
+  syncBulkDeadlineBar();
+  await applyOrdersView();
+});
+
 async function loadOrders() {
   upiId();
   document.querySelectorAll('#orders-seg [data-seg]').forEach((b) => b.classList.toggle('is-on', b.dataset.seg === ordSeg));
   $('#seg-hint').innerHTML = SEG_HINT[ordSeg];
+  syncBulkDeadlineBar();
   const box = $('#orders-list'); box.innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
   const [pay, enq, ord] = await Promise.all([
     supabase.from('customer_payment_submissions').select('id,order_id,phone,transaction_reference,amount,status,submitted_at,orders(order_number,customer_name,total)').eq('status', 'pending').order('submitted_at', { ascending: false }),
     supabase.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(60),
-    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
+    supabase.from('orders').select('id,order_number,customer_name,phone,city,total,payment_status,status,internal_notes,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
     refreshOrderSerialMap(),
     getProjectsMod().refreshProjectOrderMap(),
   ]);
@@ -508,10 +616,12 @@ async function loadOrders() {
   const ordOpen = ordersCache.filter((o) => ACTIVE_ORDER.includes(o.status));
   const badge = (id, n) => { $(id).textContent = n || ''; $(id).hidden = !n; };
   badge('#c-pay', pay.data.length); badge('#c-enq', enqOpen.filter((e) => e.status === 'new').length); badge('#c-ord', ordOpen.length);
+  syncBulkDeadlineBar();
   await applyOrdersView();
 }
 
 async function applyOrdersView() {
+  syncBulkDeadlineBar();
   const qRaw = ($('#orders-search')?.value || '').trim();
   const q = qRaw.toLowerCase();
   if (ordSeg === 'pay') {
@@ -522,7 +632,7 @@ async function applyOrdersView() {
   } else {
     if (!q) { renderOrders(ordersCache); return; }
     const local = ordersCache.filter((o) =>
-      [o.order_number, o.customer_name, o.phone, o.city, ...(o.order_items || []).map((i) => i.product_name)]
+      [o.order_number, o.customer_name, o.phone, o.city, extractOrderDeadline(o), ...(o.order_items || []).map((i) => i.product_name)]
         .some((v) => String(v || '').toLowerCase().includes(q))
     );
     if (local.length || qRaw.length < 3) { renderOrders(local, qRaw); return; }
@@ -530,7 +640,7 @@ async function applyOrdersView() {
     const seq = ++ordSearchSeq;
     const { data, error } = await supabase
       .from('orders')
-      .select('id,order_number,customer_name,phone,city,total,payment_status,status,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)')
+      .select('id,order_number,customer_name,phone,city,total,payment_status,status,internal_notes,created_at,order_items(product_name,quantity),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)')
       .or(`order_number.ilike.%${clean}%,customer_name.ilike.%${clean}%,phone.ilike.%${clean}%`)
       .order('created_at', { ascending: false })
       .limit(40);
@@ -656,10 +766,31 @@ function renderOrders(rows, searchTerm = '') {
     const prjBadge = linkedPrj
       ? `<button type="button" class="ord-prj-chip" data-open-prj-ord="${o.id}">🏗️ ${esc(linkedPrj.project_code)} · ${Number(linkedPrj.completion_pct || 0)}%</button>`
       : (o.status !== 'cancelled' ? `<button type="button" class="btn btn-soft small" data-open-prj-ord="${o.id}">🏗️ प्रोजेक्ट<small>Project</small></button>` : '');
-    return `<div class="item ${idx < 0 ? 'dim' : ''}">
+    const dlVal = extractOrderDeadline(o);
+    const dlInfo = deadlineMeta(dlVal, o.status);
+    return `<div class="item ${idx < 0 ? 'dim' : ''}${dlInfo.cls === 'is-overdue' ? ' is-dl-overdue' : ''}">
       <div class="item-top"><div><div class="item-name"><span class="row-sno">${sno}</span>${esc(o.customer_name)}</div><div class="item-sub"><span class="ord-uid-pill">🆔 #${esc(o.order_number)}</span>${o.city ? ` · ${esc(o.city)}` : ''} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
       ${items ? `<div class="item-sub">🛋️ ${items}</div>` : ''}
       <div class="status-line"><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span><span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${PAYST[o.payment_status] || ''}</span>${linkedPrj ? prjBadge : ''}</div>
+      <div class="ord-dl-row">
+        <span class="ord-dl-pill ${dlInfo.cls}">${dlInfo.label}</span>
+        ${o.status !== 'cancelled' ? `<button type="button" class="ord-dl-toggle" data-dl-toggle="${o.id}">${dlVal ? '✏️ डेडलाइन बदलें' : '➕ डेडलाइन जोड़ें'}</button>` : ''}
+      </div>
+      ${o.status !== 'cancelled' ? `<div class="ord-dl-editor" data-dl-box="${o.id}" hidden>
+        <div class="ord-dl-ed-top">
+          <input type="date" class="ord-dl-input" value="${esc(dlVal)}" aria-label="डेडलाइन तारीख़">
+          <div class="ord-dl-presets">
+            <button type="button" data-dl-q="7">+7 दिन</button>
+            <button type="button" data-dl-q="15">+15 दिन</button>
+            <button type="button" data-dl-q="30">+30 दिन</button>
+          </div>
+        </div>
+        <div class="ord-dl-actions">
+          <button type="button" class="btn btn-main small" data-dl-save="${o.id}">✔ डेडलाइन सेव<small>Save deadline</small></button>
+          ${dlVal ? `<button type="button" class="btn btn-soft small" data-dl-clear="${o.id}">✖ हटाएँ<small>Clear</small></button>` : ''}
+          <button type="button" class="btn btn-soft small" data-dl-close="${o.id}">बंद</button>
+        </div>
+      </div>` : ''}
       ${progress}
       <div class="row-btns">${callBtns(o.phone, `नमस्ते ${o.customer_name} जी, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${o.order_number}: ${st[2]}`)}${!linkedPrj ? prjBadge : ''}</div>
       <div class="item-sub">💰 मिला ${rupee(paidSoFar)}${bal > 0.009 ? ` · बाक़ी <b>${rupee(bal)}</b>` : ' · ✅ पूरा मिला'}</div>
@@ -677,6 +808,49 @@ function renderOrders(rows, searchTerm = '') {
       </details>
     </div>`;
   }).join('');
+  const rowById = new Map(sorted.map((r) => [r.id, r]));
+  box.querySelectorAll('[data-dl-toggle]').forEach((b) => b.addEventListener('click', () => {
+    const ed = box.querySelector(`[data-dl-box="${b.dataset.dlToggle}"]`);
+    if (!ed) return;
+    ed.hidden = !ed.hidden;
+    if (!ed.hidden) ed.querySelector('.ord-dl-input')?.focus();
+  }));
+  box.querySelectorAll('[data-dl-close]').forEach((b) => b.addEventListener('click', () => {
+    const ed = box.querySelector(`[data-dl-box="${b.dataset.dlClose}"]`);
+    if (ed) ed.hidden = true;
+  }));
+  box.querySelectorAll('[data-dl-q]').forEach((b) => b.addEventListener('click', () => {
+    const ed = b.closest('.ord-dl-editor');
+    const inp = ed?.querySelector('.ord-dl-input');
+    if (inp) inp.value = addDaysISO(Number(b.dataset.dlQ));
+  }));
+  box.querySelectorAll('[data-dl-save]').forEach((b) => b.addEventListener('click', async () => {
+    const id = b.dataset.dlSave;
+    const ed = box.querySelector(`[data-dl-box="${id}"]`);
+    const dl = (ed?.querySelector('.ord-dl-input')?.value || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dl)) { toast('डेडलाइन तारीख़ चुनें / Pick a date'); ed?.querySelector('.ord-dl-input')?.focus(); return; }
+    b.disabled = true;
+    const ordRow = rowById.get(id);
+    const res = await saveOrderDeadline(id, dl, ordRow?.internal_notes);
+    b.disabled = false;
+    if (res.error) { toast(friendly(res.error)); return; }
+    if (ordRow) ordRow.internal_notes = res.internal_notes;
+    toast(`✅ डेडलाइन सेव: ${hiDate(dl)}`);
+    syncBulkDeadlineBar();
+    renderOrders(rows, searchTerm);
+  }));
+  box.querySelectorAll('[data-dl-clear]').forEach((b) => b.addEventListener('click', async () => {
+    const id = b.dataset.dlClear;
+    b.disabled = true;
+    const ordRow = rowById.get(id);
+    const res = await saveOrderDeadline(id, '', ordRow?.internal_notes);
+    b.disabled = false;
+    if (res.error) { toast(friendly(res.error)); return; }
+    if (ordRow) ordRow.internal_notes = res.internal_notes;
+    toast('डेडलाइन हटाई गई');
+    syncBulkDeadlineBar();
+    renderOrders(rows, searchTerm);
+  }));
   box.querySelectorAll('[data-open-prj-ord]').forEach((b) => b.addEventListener('click', () => getProjectsMod().openProjectByOrder(b.dataset.openPrjOrd)));
   box.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', async () => {
     if (b.dataset.st === 'cancelled') { toast('🛡️ ऑर्डर रद्द करने के लिए केवल एडमिन पैनल का उपयोग करें।'); return; }
@@ -1438,6 +1612,7 @@ function resetCashOrderInputs() {
   if ($('#cbo-item')) $('#cbo-item').value = '';
   if ($('#cbo-qty')) $('#cbo-qty').value = '1';
   if ($('#cbo-price')) $('#cbo-price').value = '';
+  if ($('#cbo-deadline')) $('#cbo-deadline').value = '';
   if ($('#cbo-cust-sugg')) { $('#cbo-cust-sugg').hidden = true; $('#cbo-cust-sugg').innerHTML = ''; }
 }
 
@@ -2235,6 +2410,10 @@ function setupForms() {
       }
       const newOrdId = ordRes.data.order_id;
       const newOrdNo = ordRes.data.order_number;
+      const cboDl = ($('#cbo-deadline')?.value || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(cboDl)) {
+        await supabase.from('orders').update({ internal_notes: upsertDeadlineTag('', cboDl) }).eq('id', newOrdId);
+      }
       const payLabel = amount >= totalPrice - 0.01 ? 'सामान बिक्री' : 'एडवांस';
       const refText = [payLabel, noteText].filter(Boolean).join(' · ');
       const payRes = await recordOrderInstallment(newOrdId, { amount, mode: cashMode, ref: refText, date: entryDate });
@@ -2726,7 +2905,12 @@ function ordInstRow(init = {}) {
       <button type="button" data-imode="cash" class="${modeVal === 'cash' ? 'is-on' : ''}">💵 नकद<small>Cash</small></button>
       <button type="button" data-imode="upi" class="${modeVal === 'upi' ? 'is-on' : ''}">📱 UPI<small>UPI</small></button>
     </div>
-    <label>🔢 UTR / नोट <small>Optional</small><input type="text" data-if="ref" maxlength="100" autocomplete="off" placeholder="UTR नंबर या नोट (ज़रूरी नहीं)" value="${esc(init.ref || '')}"></label>`;
+    <details class="ord-utr-box"${init.ref ? ' open' : ''}>
+      <summary>🔢 UTR / नोट जोड़ें <small>Optional · वैकल्पिक</small></summary>
+      <div class="ord-utr-body">
+        <input type="text" data-if="ref" maxlength="100" autocomplete="off" placeholder="UTR नंबर या नोट (ज़रूरी नहीं)" value="${esc(init.ref || '')}">
+      </div>
+    </details>`;
   d.dataset.mode = modeVal;
   d.querySelectorAll('[data-imode]').forEach((b) => b.addEventListener('click', () => {
     d.dataset.mode = b.dataset.imode;
@@ -3015,7 +3199,7 @@ async function renderOrdQuick(orderId, first) {
           <div class="row-btns"><button type="button" class="btn btn-main small" data-vok="${p.id}">✅ आ गए<small>Received</small></button><button type="button" class="btn btn-soft small" data-vno="${p.id}">❌ नहीं<small>Not received</small></button></div></div>`).join('')}
       ${bal > 0.009 ? `<div class="oq-pay"><div class="row"><label>कितने मिले? <small>Amount ₹</small><input id="oq-amt" class="amount" type="number" inputmode="numeric" min="1" step="1" value="${Math.round(bal)}"></label><label>📅 मिलने की तारीख़ <small>Date received</small><input id="oq-date" type="date" value="${todayISO()}" max="${todayISO()}"></label></div>
           <div class="toggle" id="oq-mode" role="group"><button type="button" data-m="cash" class="is-on">💵 नकद<small>Cash</small></button><button type="button" data-m="upi">📱 UPI</button></div>
-          <label id="oq-ref-row">🔢 UTR / नोट <small>Ref / note, optional</small><input id="oq-ref" maxlength="40" autocomplete="off"></label>
+          <details class="ord-utr-box" id="oq-ref-row"><summary>🔢 UTR / नोट जोड़ें <small>Optional · वैकल्पिक</small></summary><div class="ord-utr-body"><input id="oq-ref" maxlength="40" autocomplete="off" placeholder="UTR नंबर या नोट (ज़रूरी नहीं)"></div></details>
           <button type="button" class="btn btn-main btn-big" id="oq-pay">✅ किस्त मिल गई — पक्का करें<small>Record &amp; verify installment</small></button>
           <a class="btn btn-soft" href="${reminderLink(order, upi)}" target="_blank" rel="noopener">💬 बाक़ी की याद दिलाएँ<small>WhatsApp reminder</small></a></div>` : (pending.length ? '' : '<p class="hint">✅ सारा पैसा मिल गया और पक्का है। <span class="en">Fully paid and verified.</span></p>')}
     </details>
@@ -3157,7 +3341,8 @@ async function openOrderForm() {
   if (f.city) f.city.value = extra.city || '';
   if (f.pincode) f.pincode.value = extra.pincode || '';
   if (f.note) f.note.value = extra.notes || '';
-  if (f.internal_notes) f.internal_notes.value = extra.internal_notes || '';
+  if (f.deadline) f.deadline.value = extractOrderDeadline(extra);
+  if (f.internal_notes) f.internal_notes.value = stripDeadlineTag(extra.internal_notes);
   if (f.delivery) { f.delivery.value = Number(extra.delivery_charge) || ''; f.delivery.disabled = !!o.billed; }
   f.date.value = String(o.created_at).slice(0, 10); f.date.disabled = true;
   ordOrigStatus = extra.status || '';
@@ -3166,7 +3351,7 @@ async function openOrderForm() {
   // Auto-open optional drawers on edit only when they actually have data
   const hasCustExtra = !!(o.email || (o.address && !/^shop counter$/i.test(o.address.trim())) || (extra.city && !/^jaunpur$/i.test(extra.city.trim())) || (extra.pincode && extra.pincode !== '222125'));
   if ($('#ob-cust-extra')) $('#ob-cust-extra').open = hasCustExtra;
-  const hasMoreDetails = !!(extra.notes || extra.internal_notes || offerLines(o.offers).length);
+  const hasMoreDetails = !!(extra.notes || stripDeadlineTag(extra.internal_notes) || offerLines(o.offers).length);
   if ($('#ob-more-details')) $('#ob-more-details').open = hasMoreDetails;
 
   ordPaidBefore = Number(o.paid) || 0;
@@ -3324,6 +3509,11 @@ $('#ord-item-chips')?.querySelectorAll('[data-preset]').forEach((b) => b.addEven
 $('#ord-add').addEventListener('click', () => { const r = ordItemRow(); r.querySelector('.nm').focus(); });
 $('#ord-form').delivery?.addEventListener('input', ordCalc);
 $('#ord-stage').querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => { setOrdStage(b.dataset.st); }));
+$('#ord-form-dl-presets')?.querySelectorAll('[data-fdl]').forEach((b) => b.addEventListener('click', () => {
+  const inp = $('#ord-deadline-input');
+  if (!inp) return;
+  inp.value = b.dataset.fdl === 'clear' ? '' : addDaysISO(Number(b.dataset.fdl));
+}));
 
 // Smooth Enter/Next keyboard navigation & customer auto-suggest
 $('#ord-form').name.addEventListener('input', (ev) => {
@@ -3616,7 +3806,8 @@ $('#ord-form').addEventListener('submit', async (e) => {
     if (!res.error && res.data?.ok) {
       orderId = res.data.order_id;
       const extraPatch = {};
-      if (f.internal_notes?.value.trim()) extraPatch.internal_notes = f.internal_notes.value.trim();
+      const mergedInternalNotes = upsertDeadlineTag(f.internal_notes?.value || '', f.deadline?.value || '');
+      if (mergedInternalNotes) extraPatch.internal_notes = mergedInternalNotes;
       if (deliv > 0) { extraPatch.delivery_charge = deliv; extraPatch.total = total; }
       if (Object.keys(extraPatch).length) await supabase.from('orders').update(extraPatch).eq('id', orderId);
     }
@@ -3628,7 +3819,7 @@ $('#ord-form').addEventListener('submit', async (e) => {
         city: cust.city || 'Jaunpur',
         pincode: cust.pincode || '222125',
         notes: f.note?.value.trim() || null,
-        internal_notes: f.internal_notes?.value.trim() || null,
+        internal_notes: upsertDeadlineTag(f.internal_notes?.value || '', f.deadline?.value || ''),
       };
       // Only update status when order wasn't cancelled and user actually chose a different valid non-cancelled stage
       if (ordOrigStatus !== 'cancelled' && f.status.value && f.status.value !== 'cancelled' && f.status.value !== ordOrigStatus) {

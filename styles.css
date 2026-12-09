@@ -2840,6 +2840,113 @@ a.pdp-pill-outline {
   }
 }
 
+/* ==========================================================================
+   Admin-Created Custom Website Sections (.cms-sec)
+   ========================================================================== */
+.cms-sec {
+  padding: 56px 0;
+  border-bottom: 1px solid rgba(196, 149, 72, 0.22);
+}
+.cms-sec--warm {
+  background: linear-gradient(180deg, #FDF9F1 0%, #F7EFE2 100%);
+  color: #24150D;
+}
+.cms-sec--cream {
+  background: #FFFFFF;
+  color: #24150D;
+}
+.cms-sec--highlight {
+  background: linear-gradient(125deg, #FFF8EA 0%, #F6E6C6 100%);
+  color: #24150D;
+  border-top: 1.5px solid rgba(196, 149, 72, 0.45);
+  border-bottom: 1.5px solid rgba(196, 149, 72, 0.45);
+}
+.cms-sec--dark {
+  background: linear-gradient(135deg, #24150D 0%, #150C07 100%);
+  color: #FDF3DF;
+}
+.cms-sec__inner {
+  display: grid;
+  gap: 36px;
+  align-items: center;
+}
+.cms-sec__inner--media-right,
+.cms-sec__inner--media-left {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cms-sec__inner--center {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 820px;
+  text-align: center;
+}
+.cms-sec__inner--center .cms-sec__cta {
+  justify-content: center;
+}
+.cms-sec__inner--center .cms-sec__media {
+  max-width: 680px;
+  margin: 0 auto;
+  width: 100%;
+}
+.cms-sec__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cms-sec__kicker {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #8F5B18;
+}
+.cms-sec--dark .cms-sec__kicker {
+  color: #F0CF89;
+}
+.cms-sec__title {
+  margin: 0;
+  font-family: 'Noto Sans Devanagari', 'Mukta', system-ui, sans-serif;
+  font-size: clamp(26px, 3vw, 38px);
+  font-weight: 800;
+  line-height: 1.24;
+  color: inherit;
+}
+.cms-sec__body {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.72;
+  color: #46372D;
+}
+.cms-sec--dark .cms-sec__body {
+  color: #E3D4BE;
+}
+.cms-sec__cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+}
+.cms-sec__media {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1.5px solid rgba(196, 149, 72, 0.34);
+  box-shadow: 0 18px 40px rgba(24, 14, 7, 0.14);
+  background: #1C130E;
+}
+.cms-sec__media img,
+.cms-sec__media video {
+  width: 100%;
+  max-height: 460px;
+  object-fit: cover;
+  display: block;
+}
+@media (max-width: 860px) {
+  .cms-sec { padding: 38px 0; }
+  .cms-sec__inner--media-right,
+  .cms-sec__inner--media-left {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+}
+
 
 
 

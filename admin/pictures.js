@@ -21,15 +21,9 @@ const DEFAULT_ROOMS = [
   { key: 'Doors', en: 'Doors & woodwork', hi: 'दरवाज़े व लकड़ी का काम', hiItems: 'मेन गेट, कमरों के दरवाज़े, नक्काशी', image: 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=900&auto=format&fit=crop&q=80' },
 ];
 
-const ROOM_OPTIONS = [
-  ['Living', 'Living room / बैठक'],
-  ['Bedroom', 'Bedroom / बेडरूम'],
-  ['Dining', 'Dining / डाइनिंग'],
-  ['Office', 'Office / ऑफिस'],
-  ['Kids', 'Kids room / बच्चों का कमरा'],
-  ['Doors', 'Doors & woodwork / दरवाज़े'],
-  ['All', 'All furniture / सारा फ़र्नीचर'],
-];
+function getRoomOptions() {
+  return [...rooms.map((r) => [r.key, `${r.en || r.key} / ${r.tab_hi || r.hi}`]), ['All', 'All furniture / सारा फ़र्नीचर']];
+}
 
 const root = document.getElementById('sec-pictures');
 let activeTab = 'banners';
@@ -186,6 +180,7 @@ function buildShell() {
         <p class="subtle pic-sub">${T('Change homepage banner slides, room menu cards, and all product photos shown to customers.', 'ग्राहकों की वेबसाइट का होम बैनर, कमरे के मेनू कार्ड और सभी सामान की फ़ोटो यहाँ से बदलें।')}</p>
       </div>
       <div class="pic-head-actions">
+        <a href="#sec-layout" class="secondary-btn">📐 ${T('Menus & Sections Order', 'मेनू, सेक्शन व क्रम')}</a>
         <a href="../" target="_blank" rel="noopener" class="secondary-btn">↗ ${T('View website', 'वेबसाइट देखें')}</a>
         <button type="button" class="secondary-btn" id="pic-refresh">🔄 ${T('Refresh', 'ताज़ा करें')}</button>
       </div>
@@ -301,7 +296,7 @@ function renderBanners() {
             </div>
             <div class="two-col">
               <label>${T('Button Text', 'बटन टेक्स्ट')}<input type="text" data-bfield="${i}:link_text" value="${esc(b.link_text || '')}" maxlength="50" placeholder="सोफ़ा देखें →"></label>
-              <label>${T('Opens Category', 'कौन-सी श्रेणी खुले')}<select data-bfield="${i}:room">${ROOM_OPTIONS.map(([k, lbl]) => `<option value="${k}" ${b.room === k ? 'selected' : ''}>${lbl}</option>`).join('')}</select></label>
+              <label>${T('Opens Category', 'कौन-सी श्रेणी खुले')}<select data-bfield="${i}:room">${getRoomOptions().map(([k, lbl]) => `<option value="${esc(k)}" ${b.room === k ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}</select></label>
             </div>
           </div>
         </article>
@@ -404,10 +399,16 @@ function renderBanners() {
 
 // ---------------- 2. Room / Category Menu Cards ----------------
 async function saveRooms(quietText) {
-  const payload = {};
-  rooms.forEach((r) => {
-    payload[r.key] = { image: String(r.image || '').trim(), hi: String(r.hi || '').trim(), hiItems: String(r.hiItems || '').trim() };
-  });
+  const payload = rooms.map((r) => ({
+    key: r.key,
+    en: String(r.en || r.key).trim(),
+    hi: String(r.hi || '').trim(),
+    tab_hi: String(r.tab_hi || r.hi || '').trim(),
+    hiItems: String(r.hiItems || '').trim(),
+    image: String(r.image || '').trim(),
+    category_id: r.category_id || null,
+    visible: r.visible !== false,
+  }));
   const { error } = await sb.from('site_settings').upsert({ key: 'website_rooms', value: payload }, { onConflict: 'key' });
   if (error) { setMsg('Could not save room menu photos: ' + error.message, false); return; }
   setMsg(quietText || '✔ Room & menu pictures saved to the website!', true);
@@ -418,8 +419,9 @@ function renderRoomsEditor() {
   if (!pane) return;
   pane.innerHTML = `
     <div class="pic-toolbar">
-      <span class="subtle">${T('These 6 cards appear under "Shop by Room" (कमरे के अनुसार चुनें) on the homepage.', 'ये 6 कार्ड वेबसाइट पर "कमरे के अनुसार चुनें" मेनू में दिखते हैं।')}</span>
+      <span class="subtle">${T(`These ${rooms.length} cards appear under "Shop by Room" & filter tabs. Add/delete or reorder menus here or in Menus & Order.`, `ये ${rooms.length} कार्ड वेबसाइट पर "कमरे के अनुसार चुनें" और फ़िल्टर मेनू में दिखते हैं।`)}</span>
       <div class="pic-toolbar-btns">
+        <a href="#sec-layout" class="secondary-btn">➕ ${T('Add / Manage Menus', 'नया मेनू जोड़ें / हटाएँ')}</a>
         <button type="button" class="primary-btn" id="rm-save">✔ ${T('Save Menu Text & Photos', 'मेनू बदलाव सेव करें')}</button>
       </div>
     </div>
@@ -429,6 +431,7 @@ function renderRoomsEditor() {
           <div class="pic-room-preview">
             <img src="${esc(r.image)}" alt="${esc(r.hi)}">
             <div class="pic-preview-scrim"></div>
+            <span class="pic-slot-num">#${i + 1}</span>
             <div class="pic-preview-copy">
               <span class="pic-preview-tag">${esc(r.en)}</span>
               <strong>${esc(r.hi)}</strong>
@@ -441,7 +444,9 @@ function renderRoomsEditor() {
                 📷 ${T('Change Photo', 'फ़ोटो बदलें')}
                 <input type="file" accept="image/*" data-rupload="${i}" hidden>
               </label>
-              <button type="button" class="secondary-btn pic-sm-btn" data-rreset="${i}">↩️ ${T('Default', 'डिफ़ॉल्ट')}</button>
+              <button type="button" class="secondary-btn pic-sm-btn" data-rmove="${i}:-1" ${i === 0 ? 'disabled' : ''} title="Move earlier">←</button>
+              <button type="button" class="secondary-btn pic-sm-btn" data-rmove="${i}:1" ${i === rooms.length - 1 ? 'disabled' : ''} title="Move later">→</button>
+              ${DEFAULT_ROOMS.some((d) => d.key === r.key) ? `<button type="button" class="secondary-btn pic-sm-btn" data-rreset="${i}">↩️</button>` : ''}
             </div>
             <label>${T('Menu Title (Hindi)', 'मेनू नाम')}<input type="text" data-rfield="${i}:hi" value="${esc(r.hi)}" maxlength="60"></label>
             <label>${T('Subtitle / Items', 'सामान की सूची')}<input type="text" data-rfield="${i}:hiItems" value="${esc(r.hiItems)}" maxlength="90"></label>
@@ -455,6 +460,17 @@ function renderRoomsEditor() {
     const btn = e.currentTarget; btn.disabled = true;
     await saveRooms();
     btn.disabled = false;
+  });
+
+  pane.querySelectorAll('[data-rmove]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const [idxS, dirS] = btn.dataset.rmove.split(':');
+      const idx = Number(idxS), next = idx + Number(dirS);
+      if (next < 0 || next >= rooms.length) return;
+      [rooms[idx], rooms[next]] = [rooms[next], rooms[idx]];
+      renderRoomsEditor();
+      await saveRooms('✔ Room menu sequence updated.');
+    });
   });
 
   pane.querySelectorAll('[data-rfield]').forEach((inp) => {
@@ -494,7 +510,7 @@ function renderRoomsEditor() {
   pane.querySelectorAll('[data-rreset]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const idx = Number(btn.dataset.rreset);
-      const def = DEFAULT_ROOMS[idx];
+      const def = DEFAULT_ROOMS.find((d) => d.key === rooms[idx]?.key);
       if (!def) return;
       rooms[idx].image = def.image;
       renderRoomsEditor();
@@ -708,16 +724,34 @@ async function loadMediaSettings() {
   } else {
     banners = DEFAULT_BANNERS.map((x) => ({ ...x, media_type: 'image' }));
   }
-  const ovRooms = (map.website_rooms && typeof map.website_rooms === 'object' && !Array.isArray(map.website_rooms)) ? map.website_rooms : {};
-  rooms = DEFAULT_ROOMS.map((r) => {
-    const ov = ovRooms[r.key] || {};
-    return {
-      ...r,
-      image: (typeof ov.image === 'string' && ov.image.trim()) ? ov.image.trim() : r.image,
-      hi: (typeof ov.hi === 'string' && ov.hi.trim()) ? ov.hi.trim() : r.hi,
-      hiItems: (typeof ov.hiItems === 'string' && ov.hiItems.trim()) ? ov.hiItems.trim() : r.hiItems,
-    };
-  });
+  if (Array.isArray(map.website_rooms) && map.website_rooms.length) {
+    rooms = map.website_rooms.map((ov) => {
+      const def = DEFAULT_ROOMS.find((d) => d.key === ov.key);
+      return {
+        key: ov.key,
+        en: ov.en || def?.en || ov.key,
+        hi: (typeof ov.hi === 'string' && ov.hi.trim()) ? ov.hi.trim() : (def?.hi || ov.key),
+        tab_hi: (typeof ov.tab_hi === 'string' && ov.tab_hi.trim()) ? ov.tab_hi.trim() : (ov.hi || def?.hi || ov.key),
+        hiItems: (typeof ov.hiItems === 'string') ? ov.hiItems : (def?.hiItems || ''),
+        image: (typeof ov.image === 'string' && ov.image.trim()) ? ov.image.trim() : (def?.image || DEFAULT_ROOMS[0].image),
+        category_id: ov.category_id || null,
+        visible: ov.visible !== false,
+      };
+    });
+  } else {
+    const ovRooms = (map.website_rooms && typeof map.website_rooms === 'object' && !Array.isArray(map.website_rooms)) ? map.website_rooms : {};
+    rooms = DEFAULT_ROOMS.map((r) => {
+      const ov = ovRooms[r.key] || {};
+      return {
+        ...r,
+        image: (typeof ov.image === 'string' && ov.image.trim()) ? ov.image.trim() : r.image,
+        hi: (typeof ov.hi === 'string' && ov.hi.trim()) ? ov.hi.trim() : r.hi,
+        tab_hi: (typeof ov.tab_hi === 'string' && ov.tab_hi.trim()) ? ov.tab_hi.trim() : r.hi,
+        hiItems: (typeof ov.hiItems === 'string' && ov.hiItems.trim()) ? ov.hiItems.trim() : r.hiItems,
+        visible: ov.visible !== false,
+      };
+    });
+  }
   renderBanners();
   renderRoomsEditor();
 }

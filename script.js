@@ -7,14 +7,15 @@ let SHOP_REVIEWS=[];let shopReviewsLoaded=false;
 // Prices are not shown on the website; every product offers Call (दाम पूछें) and WhatsApp.
 // Labels are Hindi-first for customers who don't read English.
 
-const ROOMS = [
- {key:'Living',name:'Living room',hi:'बैठक / ड्राइंग रूम',hiItems:'सोफ़ा, सेंटर टेबल, टीवी यूनिट',items:'Sofas, centre tables, TV units',image:'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=900&auto=format&fit=crop&q=80'},
- {key:'Bedroom',name:'Bedroom',hi:'बेडरूम',hiItems:'पलंग, अलमारी, ड्रेसिंग टेबल',items:'Beds, wardrobes, dressers',image:'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=900&auto=format&fit=crop&q=80'},
- {key:'Dining',name:'Dining',hi:'डाइनिंग',hiItems:'4, 6 और 8 कुर्सी वाले सेट',items:'4, 6 and 8-seater sets',image:'https://images.unsplash.com/photo-1617806118233-18e1de247200?w=900&auto=format&fit=crop&q=80'},
- {key:'Office',name:'Office',hi:'ऑफिस',hiItems:'मेज़, कुर्सी, रैक',items:'Desks, chairs, storage',image:'https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80'},
- {key:'Kids',name:'Kids room',hi:'बच्चों का कमरा',hiItems:'सिंगल बेड, पढ़ाई की टेबल, अलमारी',items:'Single beds, study tables, almirahs',image:'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=900&auto=format&fit=crop&q=80'},
- {key:'Doors',name:'Doors & woodwork',hi:'दरवाज़े व लकड़ी का काम',hiItems:'मेन गेट, कमरों के दरवाज़े, नक्काशी',items:'Main doors, room doors, custom work',image:'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=900&auto=format&fit=crop&q=80'}
+const DEFAULT_ROOMS = [
+ {key:'Living',name:'Living room',hi:'बैठक / ड्राइंग रूम',tab_hi:'बैठक',hiItems:'सोफ़ा, सेंटर टेबल, टीवी यूनिट',items:'Sofas, centre tables, TV units',image:'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=900&auto=format&fit=crop&q=80'},
+ {key:'Bedroom',name:'Bedroom',hi:'बेडरूम',tab_hi:'बेडरूम',hiItems:'पलंग, अलमारी, ड्रेसिंग टेबल',items:'Beds, wardrobes, dressers',image:'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=900&auto=format&fit=crop&q=80'},
+ {key:'Dining',name:'Dining',hi:'डाइनिंग',tab_hi:'डाइनिंग',hiItems:'4, 6 और 8 कुर्सी वाले सेट',items:'4, 6 and 8-seater sets',image:'https://images.unsplash.com/photo-1617806118233-18e1de247200?w=900&auto=format&fit=crop&q=80'},
+ {key:'Office',name:'Office',hi:'ऑफिस',tab_hi:'ऑफिस',hiItems:'मेज़, कुर्सी, रैक',items:'Desks, chairs, storage',image:'https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80'},
+ {key:'Kids',name:'Kids room',hi:'बच्चों का कमरा',tab_hi:'बच्चों का',hiItems:'सिंगल बेड, पढ़ाई की टेबल, अलमारी',items:'Single beds, study tables, almirahs',image:'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=900&auto=format&fit=crop&q=80'},
+ {key:'Doors',name:'Doors & woodwork',hi:'दरवाज़े व लकड़ी का काम',tab_hi:'दरवाज़े',hiItems:'मेन गेट, कमरों के दरवाज़े, नक्काशी',items:'Main doors, room doors, custom work',image:'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=900&auto=format&fit=crop&q=80'}
 ];
+let ROOMS = DEFAULT_ROOMS.map(r=>({...r}));
 
 // Temporary professional photos are used initially. Replace image URLs with
 // real shop photos from images/products when those photographs are uploaded.
@@ -61,8 +62,9 @@ const DEMO_PRODUCT_IMAGES = {
  'toy-storage-cabinet':'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?w=1000&auto=format&fit=crop&q=85'
 };
 
-const TABS=['All',...ROOMS.map(room=>room.key)];
+let TABS=['All',...ROOMS.map(room=>room.key)];
 let activeRoom='All',activeSpace='all',searchTerm='',sortMode='featured';
+let PRODUCT_ORDER=[];
 
 // ---- Hindi labels ----
 const SHOP_PHONE='+919451713626',SHOP_WA='919451713626';
@@ -199,26 +201,198 @@ function renderLaunchBanner(list){
  const firstImg=clean.find(s=>detectBannerMediaType(s)!=='video');
  if(og&&firstImg?.image)og.setAttribute('content',firstImg.image);
 }
+function rebuildRoomsState(rawRooms){
+ let next=[];
+ if(Array.isArray(rawRooms)&&rawRooms.length){
+  next=rawRooms.filter(r=>r&&r.visible!==false&&(r.key||r.hi||r.en)).map(r=>{
+   const def=DEFAULT_ROOMS.find(d=>d.key===r.key);
+   const key=String(r.key||r.en||r.hi).trim();
+   return {
+    key,
+    name:String(r.en||def?.name||key).trim(),
+    hi:String(r.hi||def?.hi||key).trim(),
+    tab_hi:String(r.tab_hi||def?.tab_hi||r.hi||key).trim(),
+    hiItems:String(r.hiItems??def?.hiItems??'').trim(),
+    image:String(r.image||def?.image||DEFAULT_ROOMS[0].image).trim(),
+    category_id:r.category_id||null
+   };
+  });
+ }else if(rawRooms&&typeof rawRooms==='object'&&!Array.isArray(rawRooms)){
+  next=DEFAULT_ROOMS.map(d=>{
+   const ov=rawRooms[d.key]||{};
+   if(ov.visible===false)return null;
+   return {
+    ...d,
+    image:(typeof ov.image==='string'&&ov.image.trim())?ov.image.trim():d.image,
+    hi:(typeof ov.hi==='string'&&ov.hi.trim())?ov.hi.trim():d.hi,
+    tab_hi:(typeof ov.tab_hi==='string'&&ov.tab_hi.trim())?ov.tab_hi.trim():d.tab_hi,
+    hiItems:(typeof ov.hiItems==='string'&&ov.hiItems.trim())?ov.hiItems.trim():d.hiItems
+   };
+  }).filter(Boolean);
+ }
+ if(!next.length)return;
+ ROOMS=next;
+ TABS=['All',...ROOMS.map(r=>r.key)];
+ Object.keys(ROOM_HI).forEach(k=>{if(k!=='All')delete ROOM_HI[k];});
+ Object.keys(ROOM_EN).forEach(k=>{if(k!=='All')delete ROOM_EN[k];});
+ ROOMS.forEach(r=>{ROOM_HI[r.key]=r.tab_hi||r.hi||r.key;ROOM_EN[r.key]=r.name||r.key;});
+ if(activeRoom!=='All'&&!ROOMS.some(r=>r.key===activeRoom))activeRoom='All';
+ remapProductRooms();
+ renderRooms();
+ renderTabs();
+ renderProducts();
+}
+function applyNavMenu(list){
+ if(!Array.isArray(list)||!list.length)return;
+ const visible=list.filter(x=>x&&x.visible!==false&&x.label&&x.href);
+ if(!visible.length)return;
+ const nav=document.getElementById('primary-navigation');
+ if(nav){
+  const mobileExtras=[...nav.querySelectorAll('.nav__mobile-only')];
+  const links=visible.map(item=>{
+   const a=el('a',{href:item.href,text:item.label});
+   if(item.new_tab){a.target='_blank';a.rel='noopener';}
+   a.addEventListener('click',()=>{
+    nav.classList.remove('is-open');
+    const tg=document.getElementById('mobile-menu-toggle');
+    if(tg){tg.setAttribute('aria-expanded','false');const ic=tg.querySelector('.mobile-menu-icon'),lb=tg.querySelector('.mobile-menu-label');if(ic)ic.textContent='☰';if(lb)lb.textContent='मेनू';}
+   });
+   return a;
+  });
+  nav.replaceChildren(...links,...mobileExtras);
+ }
+ const footerNav=document.querySelector('.footer__nav');
+ if(footerNav){
+  const keep=[...footerNav.querySelectorAll('a')].filter(a=>a.hasAttribute('data-quick-pay')||/^\/(order-bill|refer|feedback)/.test(a.getAttribute('href')||''));
+  const links=visible.map(item=>{
+   const a=el('a',{href:item.href,text:item.label});
+   if(item.new_tab){a.target='_blank';a.rel='noopener';}
+   return a;
+  });
+  footerNav.replaceChildren(...links,...keep);
+ }
+}
+function buildCustomSectionElement(sec){
+ const theme=['cream','warm','dark','highlight'].includes(sec.theme)?sec.theme:'warm';
+ const hasMedia=Boolean(sec.media_url&&sec.media_url.trim());
+ const layout=hasMedia&&['media-right','media-left'].includes(sec.layout)?sec.layout:'center';
+ const mType=detectBannerMediaType({image:sec.media_url,media_type:sec.media_type});
+ const copyChildren=[];
+ if(sec.kicker)copyChildren.push(el('span',{class:'cms-sec__kicker',text:sec.kicker}));
+ if(sec.title)copyChildren.push(el('h2',{class:'cms-sec__title',text:sec.title}));
+ if(sec.body){
+  String(sec.body).split(/\r?\n+/).map(l=>l.trim()).filter(Boolean).forEach(line=>{
+   copyChildren.push(el('p',{class:'cms-sec__body',text:line}));
+  });
+ }
+ if(sec.cta_text&&sec.cta_href){
+  const isExt=/^https?:\/\//i.test(sec.cta_href);
+  const btnCls=theme==='dark'?'btn btn--gold btn--lg':'btn btn--royal btn--lg';
+  const attrs={class:btnCls,href:sec.cta_href,text:sec.cta_text};
+  if(isExt){attrs.target='_blank';attrs.rel='noopener';}
+  copyChildren.push(el('div',{class:'cms-sec__cta'},[el('a',attrs)]));
+ }
+ const innerChildren=[el('div',{class:'cms-sec__copy'},copyChildren)];
+ if(hasMedia){
+  let mediaNode;
+  if(mType==='video'){
+   mediaNode=document.createElement('video');
+   mediaNode.src=sec.media_url.trim();
+   mediaNode.autoplay=true;mediaNode.muted=true;mediaNode.defaultMuted=true;mediaNode.loop=true;mediaNode.playsInline=true;mediaNode.controls=true;
+   mediaNode.setAttribute('muted','');mediaNode.setAttribute('playsinline','');
+  }else{
+   mediaNode=el('img',{src:sec.media_url.trim(),alt:sec.title||'Rudra Furniture Mart',loading:'lazy'});
+  }
+  const mediaBox=el('div',{class:'cms-sec__media'},[mediaNode]);
+  if(layout==='media-left')innerChildren.unshift(mediaBox);
+  else innerChildren.push(mediaBox);
+ }
+ const card=el('div',{class:'container cms-sec__inner cms-sec__inner--'+layout},innerChildren);
+ return el('section',{id:sec.id,'data-section-id':sec.id,'data-custom-section':'1',class:'cms-sec cms-sec--'+theme},[card]);
+}
+function applyWebsiteSections(list){
+ if(!Array.isArray(list)||!list.length)return;
+ const main=document.getElementById('site-main')||document.querySelector('main');
+ if(!main)return;
+ main.querySelectorAll('[data-custom-section="1"]').forEach(n=>n.remove());
+ const builtins=new Map([...main.querySelectorAll(':scope > [data-section-id]')].map(node=>[node.dataset.sectionId,node]));
+ const appended=new Set();
+ list.forEach(sec=>{
+  if(!sec||!sec.id)return;
+  if(sec.type==='builtin'){
+   const node=builtins.get(sec.id);
+   if(!node)return;
+   appended.add(sec.id);
+   node.hidden=sec.visible===false;
+   if(sec.custom_kicker){
+    const k=node.querySelector('.section__kicker, .eyebrow');
+    if(k)k.textContent=sec.custom_kicker;
+   }
+   if(sec.custom_title){
+    const h=node.querySelector('.section__title-styled, h2');
+    if(h)h.textContent=sec.custom_title;
+   }
+   main.append(node);
+  }else if(sec.type==='custom'&&sec.visible!==false){
+   main.append(buildCustomSectionElement(sec));
+  }
+ });
+ builtins.forEach((node,id)=>{if(!appended.has(id))main.append(node);});
+}
+function resolveProductRoom(categoryName,categoryId){
+ if(categoryId){
+  const byId=ROOMS.find(r=>r.category_id&&r.category_id===categoryId);
+  if(byId)return byId.key;
+ }
+ const n=(categoryName||'').trim().toLowerCase();
+ if(n){
+  const direct=ROOMS.find(r=>[r.key,r.name,r.hi,r.tab_hi].some(v=>v&&v.toLowerCase()===n));
+  if(direct)return direct.key;
+  const partial=ROOMS.find(r=>[r.key,r.name].some(v=>v&&v.length>=3&&n.includes(v.toLowerCase())));
+  if(partial)return partial.key;
+ }
+ if(/kid|child/.test(n))return 'Kids';
+ if(/sofa|chair|living/.test(n))return 'Living';
+ if(/bed|wardrobe/.test(n))return 'Bedroom';
+ if(/dining|table/.test(n))return 'Dining';
+ if(/office/.test(n))return 'Office';
+ if(/door/.test(n))return 'Doors';
+ if(/outdoor|garden|patio|balcony/.test(n))return 'Living';
+ return 'All';
+}
+function remapProductRooms(){
+ PRODUCTS.forEach(p=>{
+  if(p.category||p.category_id)p.room=resolveProductRoom(p.category,p.category_id);
+ });
+}
+function applyProductOrder(){
+ if(!Array.isArray(PRODUCT_ORDER)||!PRODUCT_ORDER.length)return;
+ const rank=new Map(PRODUCT_ORDER.map((id,i)=>[id,i]));
+ PRODUCTS.sort((a,b)=>(rank.has(a.id)?rank.get(a.id):999999)-(rank.has(b.id)?rank.get(b.id):999999));
+}
 async function loadWebsiteMedia(){
  try{
-  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['website_banners','website_rooms']);
+  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['website_banners','website_rooms','website_nav_menu','website_product_order','website_sections']);
   if(error||!data?.length)return;
   const map=Object.fromEntries(data.map(x=>[x.key,parseSiteSetting(x.value)]));
   if(Array.isArray(map.website_banners)&&map.website_banners.length){
    renderLaunchBanner(map.website_banners);
   }
-  if(map.website_rooms&&typeof map.website_rooms==='object'&&!Array.isArray(map.website_rooms)){
-   let changed=false;
-   ROOMS.forEach(room=>{
-    const ov=map.website_rooms[room.key];
-    if(!ov||typeof ov!=='object')return;
-    if(typeof ov.image==='string'&&ov.image.trim()){room.image=ov.image.trim();changed=true;}
-    if(typeof ov.hi==='string'&&ov.hi.trim()){room.hi=ov.hi.trim();changed=true;}
-    if(typeof ov.hiItems==='string'&&ov.hiItems.trim()){room.hiItems=ov.hiItems.trim();changed=true;}
-   });
-   if(changed)renderRooms();
+  if(map.website_rooms){
+   rebuildRoomsState(map.website_rooms);
   }
- }catch(err){console.warn('Could not load custom website media; using defaults.',err);}
+  if(Array.isArray(map.website_nav_menu)&&map.website_nav_menu.length){
+   applyNavMenu(map.website_nav_menu);
+  }
+  if(Array.isArray(map.website_product_order)&&map.website_product_order.length){
+   PRODUCT_ORDER=map.website_product_order;
+   applyProductOrder();
+   renderProducts();
+  }
+  if(Array.isArray(map.website_sections)&&map.website_sections.length){
+   applyWebsiteSections(map.website_sections);
+  }
+ }catch(err){console.warn('Could not load custom website settings; using defaults.',err);}
 }
 function arrow(){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -303,12 +477,12 @@ function initCatalogueControls(){
 }
 async function loadStoreProducts(){
  try{
-  const {data,error}=await supabase.from('products').select('id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,categories(name),product_images(url,alt,sort_order)').eq('is_active',true).order('is_featured',{ascending:false}).order('created_at',{ascending:false});
+  const {data,error}=await supabase.from('products').select('id,category_id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,categories(name),product_images(url,alt,sort_order)').eq('is_active',true).order('is_featured',{ascending:false}).order('created_at',{ascending:false});
   if(error)throw error;
   if(!data?.length){PRODUCTS.splice(0,PRODUCTS.length);renderProducts();return;}
-  const categoryRoom = name => {const n=(name||'').toLowerCase();if(/kid|child/.test(n))return 'Kids';if(/sofa|chair|living/.test(n))return 'Living';if(/bed|wardrobe/.test(n))return 'Bedroom';if(/dining|table/.test(n))return 'Dining';if(/office/.test(n))return 'Office';if(/door/.test(n))return 'Doors';if(/outdoor|garden|patio|balcony/.test(n))return 'Living';return 'All';};
-  const live=data.map(p=>({id:p.id,name:p.name,slug:p.slug,room:categoryRoom(p.categories?.name),category:p.categories?.name||'Furniture',space_type:p.space_type||'indoor',detail:p.short_description||p.description||'Contact us for product details',description:p.description||p.short_description||'Contact our showroom for complete product details.',material:p.material||'Please enquire',dimensions:p.dimensions||'Made to suit your space',colors:Array.isArray(p.colors)?p.colors:[],customization:p.customization||'Please enquire about customisation.',delivery_estimate:p.delivery_estimate||'To be confirmed by showroom',price_type:p.price_type,price:p.price_type==='quote'?null:p.price,sales_mode:p.sales_mode||'enquiry',size_options:Array.isArray(p.size_options)?p.size_options:[],image:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))[0]?.url||DEMO_PRODUCT_IMAGES[p.slug]||null,images:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))||[],badge:p.is_bestseller?'Bestseller':p.is_featured?'Featured':''}));
+  const live=data.map(p=>({id:p.id,category_id:p.category_id,name:p.name,slug:p.slug,room:resolveProductRoom(p.categories?.name,p.category_id),category:p.categories?.name||'Furniture',space_type:p.space_type||'indoor',detail:p.short_description||p.description||'Contact us for product details',description:p.description||p.short_description||'Contact our showroom for complete product details.',material:p.material||'Please enquire',dimensions:p.dimensions||'Made to suit your space',colors:Array.isArray(p.colors)?p.colors:[],customization:p.customization||'Please enquire about customisation.',delivery_estimate:p.delivery_estimate||'To be confirmed by showroom',price_type:p.price_type,price:p.price_type==='quote'?null:p.price,sales_mode:p.sales_mode||'enquiry',size_options:Array.isArray(p.size_options)?p.size_options:[],image:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))[0]?.url||DEMO_PRODUCT_IMAGES[p.slug]||null,images:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))||[],badge:p.is_bestseller?'Bestseller':p.is_featured?'Featured':''}));
   PRODUCTS.splice(0,PRODUCTS.length,...live);
+  applyProductOrder();
   renderProducts();
   const params=new URLSearchParams(window.location.search);
   const sharedSlug=params.get('product');

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=hindi12">
+  <link rel="stylesheet" href="styles.css?v=hindi13">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर मार्ट"></head>
 <body>
 
@@ -73,9 +73,9 @@
     </div>
   </header>
 
-  <main>
+  <main id="site-main">
     <!-- Hero -->
-    <div class="hero-band">
+    <div class="hero-band" data-section-id="hero">
       <section id="top" class="container hero">
         <div class="hero__copy">
           <span class="eyebrow hero-eyebrow"><span class="hero-eyebrow__star" aria-hidden="true">✦</span> <span class="hero-eyebrow__year">1999 से आपका भरोसा</span></span>
@@ -118,7 +118,7 @@
     </div>
 
     <!-- Craft & Purchase Trust Strip -->
-    <section class="trust-strip" aria-label="हमारी ख़ासियत">
+    <section class="trust-strip" data-section-id="trust" aria-label="हमारी ख़ासियत">
       <div class="container trust-strip__grid">
         <article class="trust-item">
           <div class="trust-item__top">
@@ -172,7 +172,7 @@
     </section>
 
     <!-- Shop by room -->
-    <section id="collections" class="container section">
+    <section id="collections" data-section-id="collections" class="container section">
       <div class="section__head">
         <div>
           <span class="section__kicker">✦ हर कमरे के लिए ख़ास डिज़ाइन</span>
@@ -184,7 +184,7 @@
     </section>
 
     <!-- Products -->
-    <section id="products" class="container section section--products">
+    <section id="products" data-section-id="products" class="container section section--products">
       <div class="section__head">
         <div>
           <span class="section__kicker">✦ पसंद करें और पूरा विवरण देखें</span>
@@ -215,7 +215,7 @@
     </section>
 
     <!-- Custom craft & process (unified bespoke section) -->
-    <section id="custom" class="custom">
+    <section id="custom" data-section-id="custom" class="custom">
       <div class="container custom__inner">
         <div class="custom__copy">
           <span class="eyebrow eyebrow--light">ऑर्डर पर निर्माण</span>
@@ -235,7 +235,7 @@
     </section>
 
     <!-- Reviews -->
-    <section id="customer-reviews" class="container section customer-reviews">
+    <section id="customer-reviews" data-section-id="reviews" class="container section customer-reviews">
       <div class="reviews-header">
         <div>
           <span class="section__kicker">✦ 1999 से हज़ारों खुश परिवार</span>
@@ -253,7 +253,7 @@
     </section>
 
     <!-- Referral Offer Strip -->
-    <section class="container refer-ribbon-wrap" aria-label="रेफ़रल इनाम">
+    <section class="container refer-ribbon-wrap" data-section-id="refer" aria-label="रेफ़रल इनाम">
       <div class="refer-ribbon">
         <div class="refer-ribbon__copy">
           <span class="refer-ribbon__kicker">✦ रेफ़र करें, इनाम पाएँ</span>
@@ -264,7 +264,7 @@
     </section>
 
     <!-- Visit + Enquiry -->
-    <section id="visit" class="container section visit">
+    <section id="visit" data-section-id="visit" class="container section visit">
       <div class="visit__info">
         <span class="section__kicker">✦ हमारा शोरूम व कारख़ाना</span>
         <h2 class="section__title-styled">दुकान पर पधारें</h2>
@@ -415,7 +415,7 @@
     </div>
   </footer>
 
-  <script type="module" src="script.js?v=hindi9"></script>
+  <script type="module" src="script.js?v=hindi10"></script>
 <div class="app-banner" id="app-banner" hidden role="region" aria-label="रुद्र फ़र्नीचर मार्ट ऐप डाउनलोड">
   <img class="app-banner__icon" src="/icons/rudra-192.png" alt="रुद्र फ़र्नीचर मार्ट" width="44" height="44">
   <div class="app-banner__copy">
