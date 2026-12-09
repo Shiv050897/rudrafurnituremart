@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=1';
+import { renderProductDetailPage } from './pdp.js?v=2';
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co','sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 let SHOP_REVIEWS=[];let shopReviewsLoaded=false;
 // Rudra Furniture Mart — Phase 1 product catalogue

@@ -110,6 +110,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
 
   const photos = (product.images || []).map(x => x.url).filter(Boolean);
   if (!photos.length && product.image) photos.push(product.image);
+  const pKey = productKey(product);
 
   const isFixedPrice = Boolean(product.id && product.price != null && Number(product.price) > 0 && product.price_type === 'fixed');
   const roomLabel = ROOM_HI[product.room] || product.room || 'फ़र्नीचर';
@@ -190,7 +191,6 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
 
     // Floating Favorite Heart Button
     const favs = readFavs();
-    const pKey = productKey(product);
     let isFav = favs.has(pKey);
     const heartBtn = el('button', {
       type: 'button',
