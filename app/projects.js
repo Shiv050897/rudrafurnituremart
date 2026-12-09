@@ -315,7 +315,7 @@ export function createProjectModule(ctx) {
       return;
     }
 
-    listBox.innerHTML = rows.map((p) => {
+    listBox.innerHTML = rows.map((p, idx) => {
       const st = PROJ_STATUS[p.status] || PROJ_STATUS.new;
       const fin = FIN_STATUS[p.financial_status] || FIN_STATUS.unpaid;
       const op = OP_STATUS[p.operational_status] || OP_STATUS.open;
@@ -330,6 +330,7 @@ export function createProjectModule(ctx) {
         <div class="item-top">
           <div>
             <div class="prj-badges">
+              <span class="row-sno">${idx + 1}</span>
               <span class="prj-code">🏗️ ${esc(p.project_code)}</span>
               ${p.order_number ? `<span class="ord-uid-pill">🆔 #${esc(p.order_number)}</span>` : ''}
               ${p.priority && p.priority !== 'normal' ? `<span class="pill">${pri[0]} ${pri[1]}</span>` : ''}
@@ -446,8 +447,8 @@ export function createProjectModule(ctx) {
       <div class="card">
         <h3>🛋️ प्रोजेक्ट का सामान <small class="en">Furniture Items (${items.length})</small></h3>
         <div class="prj-items-list">
-          ${items.map((i) => `<div class="prj-item-row">
-            <div><b>${esc(i.product_name)} × ${i.quantity}</b>${i.dimensions ? `<small>📐 ${esc(i.dimensions)}</small>` : ''}${i.material || i.colour_finish ? `<small>🪵 ${esc(i.material || '')} ${esc(i.colour_finish || '')}</small>` : ''}</div>
+          ${items.map((i, idx) => `<div class="prj-item-row">
+            <div><span class="row-sno sm">${idx + 1}</span><b>${esc(i.product_name)} × ${i.quantity}</b>${i.dimensions ? `<small>📐 ${esc(i.dimensions)}</small>` : ''}${i.material || i.colour_finish ? `<small>🪵 ${esc(i.material || '')} ${esc(i.colour_finish || '')}</small>` : ''}</div>
             <b>${rupee(i.line_total || (i.unit_price * i.quantity))}</b>
           </div>`).join('') || '<p class="hint">कोई आइटम दर्ज नहीं।</p>'}
         </div>

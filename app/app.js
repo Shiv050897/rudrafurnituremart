@@ -6,6 +6,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 import { toCSV, toXLSX, saveFile } from './export.js?v=1';
 import { createProjectModule } from './projects.js?v=1';
+import { createAnalyticsModule } from './analytics.js?v=1';
 
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 const $ = (s) => document.querySelector(s);
@@ -111,9 +112,14 @@ function closeMenu() { $('#side')?.classList.remove('open'); if ($('#side-scrim'
 $('#menu-open').addEventListener('click', openMenu);
 $('#menu-close').addEventListener('click', closeMenu);
 $('#side-scrim').addEventListener('click', closeMenu);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (_analyticsMod?.closeAny?.()) return;
+    closeMenu();
+  }
+});
 
-// ---------- tabs ----------
+// ---------- tabs & global back navigation ----------
 let _projectsMod = null;
 function getProjectsMod() {
   if (!_projectsMod) {
@@ -125,18 +131,85 @@ function getProjectsMod() {
   }
   return _projectsMod;
 }
+
+let _analyticsMod = null;
+function openWagesFor({ mode = 'month', date = null, from = null, to = null, workerId = '' } = {}) {
+  wageMode = mode;
+  if (mode === 'day' && date && $('#wage-day')) $('#wage-day').value = date;
+  if (mode === 'month' && date && $('#wage-month')) $('#wage-month').value = String(date).slice(0, 7);
+  if (mode === 'range') {
+    if (from && $('#wage-from')) $('#wage-from').value = from;
+    if (to && $('#wage-to')) $('#wage-to').value = to;
+  }
+  syncWageFilterUI();
+  if ($('#wage-worker-filter')) $('#wage-worker-filter').value = workerId || '';
+  showTab('wage');
+}
+function getAnalyticsMod() {
+  if (!_analyticsMod) {
+    _analyticsMod = createAnalyticsModule({
+      supabase, $, esc, rupee, toast, friendly,
+      getWorkers: () => workers,
+      editOrder, showTab,
+      todayISO, monthISO, monthStart, monthEnd, hiDate,
+      DAY_HI, MODE, MODE_ICON, KIND, STEP, ORDER_STEPS, PAYST,
+      wageForAtt, openWagesFor,
+    });
+  }
+  return _analyticsMod;
+}
+
 const loaders = { projects: () => getProjectsMod().loadProjects(), plan: loadPlan, inv: loadInv, refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: renderWorkers };
 const UNDER_MORE = ['projects', 'plan', 'inv', 'refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
 const CARP_TABS = ['projects', 'work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'inv', 'plan', 'more'];
-function showTab(name) {
-  if (!document.getElementById('tab-' + name)) name = myRole === 'senior_carpenter' ? 'work' : 'home';
+const navStack = [];
+let currentTab = null;
+const defaultHomeTab = () => (myRole === 'senior_carpenter' ? 'work' : 'home');
+function syncBackBtn() {
+  const btn = $('#nav-back');
+  if (!btn) return;
+  const home = defaultHomeTab();
+  const inPrjWorkspace = currentTab === 'projects' && $('#prj-workspace') && !$('#prj-workspace').hidden;
+  btn.hidden = !currentTab || (currentTab === home && !inPrjWorkspace && navStack.length === 0);
+}
+function goBack() {
+  if (_analyticsMod?.closeAny?.()) return;
+  if (currentTab === 'projects' && $('#prj-workspace') && !$('#prj-workspace').hidden) {
+    $('#prj-ws-back')?.click();
+    syncBackBtn();
+    return;
+  }
+  const home = defaultHomeTab();
+  while (navStack.length) {
+    const prev = navStack.pop();
+    if (prev && prev !== currentTab) {
+      showTab(prev, { fromBack: true });
+      return;
+    }
+  }
+  if (currentTab !== home) showTab(home, { fromBack: true });
+}
+$('#nav-back')?.addEventListener('click', goBack);
+
+function showTab(name, { fromBack = false } = {}) {
+  const home = defaultHomeTab();
+  if (!document.getElementById('tab-' + name)) name = home;
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
   if (!isOwner() && ['history', 'bin', 'gst', 'accounts'].includes(name)) name = 'more';
+  if (!fromBack && currentTab && currentTab !== name) {
+    if (navStack[navStack.length - 1] !== currentTab) {
+      navStack.push(currentTab);
+      if (navStack.length > 30) navStack.shift();
+    }
+  }
+  if (name === home) navStack.length = 0;
+  currentTab = name;
   const tab = UNDER_MORE.includes(name) ? 'more' : name;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === tab));
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
   document.querySelectorAll('#side [data-go]').forEach((b) => b.classList.toggle('is-on', b.dataset.go === name && (name !== 'orders' || b.dataset.seg === ordSeg) && !b.dataset.team));
+  syncBackBtn();
   loaders[name]?.();
   window.scrollTo({ top: 0 });
 }
@@ -354,10 +427,10 @@ async function renderPayments(q = '') {
   await upiId();
   const WHO = { admin: 'एडमिन', staff: 'MD', senior_carpenter: 'सीनियर कारीगर' };
   const by = (p) => p.collected_by_role ? `🏢 कंपनी को मिला · Received by the company <small>(${esc(p.collected_by_email)})</small>` : '🌐 ग्राहक ने वेबसाइट से भेजा · sent by customer';
-  box.innerHTML = tabs + (rows.map((p) => {
+  box.innerHTML = tabs + (rows.map((p, pIdx) => {
     const after = paySub === 'pending' ? Number(p.paid) + Number(p.amount) : Number(p.paid); const bal = Math.max(0, Number(p.total) - after);
     return `<div class="item" data-pid="${p.id}">
-    <div class="item-top"><div><div class="item-name">${esc(p.customer_name)}</div><div class="item-sub">🛒 #${esc(p.order_number)} · ${ago(paySub === 'pending' ? p.submitted_at : p.verified_at)}</div></div><div class="amt in">${rupee(p.amount)}</div></div>
+    <div class="item-top"><div><div class="item-name"><span class="row-sno">${pIdx + 1}</span>${esc(p.customer_name)}</div><div class="item-sub">🛒 #${esc(p.order_number)} · ${ago(paySub === 'pending' ? p.submitted_at : p.verified_at)}</div></div><div class="amt in">${rupee(p.amount)}</div></div>
     <div class="item-sub">${MODE[p.mode] || p.mode}${p.ref ? ` · 🔢 <b class="mono">${esc(p.ref)}</b>` : ''}</div>
     <div class="item-sub">${by(p)}</div>
     <div class="item-sub">कुल / Total ${rupee(p.total)} · ${paySub === 'pending' ? `पहले मिला / Paid before ${rupee(p.paid)} · इसके बाद बाक़ी / Balance after this <b>${rupee(bal)}</b>` : `मिला / Paid ${rupee(p.paid)} · बाक़ी / Balance <b>${rupee(bal)}</b>`}</div>
@@ -408,8 +481,8 @@ function renderEnquiries(rows) {
   const box = $('#orders-list');
   rows = rows || [];
   if (!rows.length) { box.innerHTML = '<div class="empty">अभी कोई पूछताछ नहीं।<br><small>No enquiries yet.</small></div>'; return; }
-  box.innerHTML = rows.map((e) => { const st = ENQ[e.status] || ENQ.new; const done = ['completed', 'closed'].includes(e.status); return `<div class="item ${done ? 'dim' : ''}">
-    <div class="item-top"><div><div class="item-name">${esc(e.name)}</div><div class="item-sub">🛋️ ${esc(e.furniture_type)} · ${ago(e.created_at)}</div></div><span class="pill ${e.status === 'new' ? 'warn' : ''}">${st[0]} ${st[1]}</span></div>
+  box.innerHTML = rows.map((e, eIdx) => { const st = ENQ[e.status] || ENQ.new; const done = ['completed', 'closed'].includes(e.status); return `<div class="item ${done ? 'dim' : ''}">
+    <div class="item-top"><div><div class="item-name"><span class="row-sno">${eIdx + 1}</span>${esc(e.name)}</div><div class="item-sub">🛋️ ${esc(e.furniture_type)} · ${ago(e.created_at)}</div></div><span class="pill ${e.status === 'new' ? 'warn' : ''}">${st[0]} ${st[1]}</span></div>
     ${[e.dimensions && '📐 ' + esc(e.dimensions), e.material && '🪵 ' + esc(e.material), e.budget && '💰 ' + esc(e.budget)].filter(Boolean).map((x) => `<span class="chip">${x}</span>`).join(' ')}
     ${e.requirements ? `<p class="note">${esc(e.requirements).slice(0, 300)}</p>` : ''}
     <div class="row-btns">${callBtns(e.phone, `नमस्ते ${e.name} जी, रुद्र फ़र्नीचर मार्ट से। आपने ${e.furniture_type} के बारे में पूछा था।`)}</div>
@@ -433,7 +506,7 @@ function renderOrders(rows, searchTerm = '') {
     return;
   }
   const sorted = [...rows].sort((a, b) => (ACTIVE_ORDER.includes(b.status) - ACTIVE_ORDER.includes(a.status)));
-  box.innerHTML = sorted.map((o) => {
+  box.innerHTML = sorted.map((o, oIdx) => {
     const st = STEP[o.status] || STEP.received; const idx = ACTIVE_ORDER.indexOf(o.status);
     const next = idx >= 0 ? STEP[ORDER_STEPS[ORDER_STEPS.findIndex((s) => s[0] === o.status) + 1][0]] : null;
     const items = (o.order_items || []).map((i) => `${esc(i.product_name)} × ${i.quantity}`).join(', ');
@@ -455,7 +528,7 @@ function renderOrders(rows, searchTerm = '') {
       ? `<button type="button" class="ord-prj-chip" data-open-prj-ord="${o.id}">🏗️ ${esc(linkedPrj.project_code)} · ${Number(linkedPrj.completion_pct || 0)}%</button>`
       : (o.status !== 'cancelled' ? `<button type="button" class="btn btn-soft small" data-open-prj-ord="${o.id}">🏗️ प्रोजेक्ट<small>Project</small></button>` : '');
     return `<div class="item ${idx < 0 ? 'dim' : ''}">
-      <div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub"><span class="ord-uid-pill">🆔 #${esc(o.order_number)}</span>${o.city ? ` · ${esc(o.city)}` : ''} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
+      <div class="item-top"><div><div class="item-name"><span class="row-sno">${oIdx + 1}</span>${esc(o.customer_name)}</div><div class="item-sub"><span class="ord-uid-pill">🆔 #${esc(o.order_number)}</span>${o.city ? ` · ${esc(o.city)}` : ''} · ${ago(o.created_at)}</div></div><div class="amt">${rupee(o.total)}</div></div>
       ${items ? `<div class="item-sub">🛋️ ${items}</div>` : ''}
       <div class="status-line"><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span><span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${PAYST[o.payment_status] || ''}</span>${linkedPrj ? prjBadge : ''}</div>
       ${progress}
@@ -725,7 +798,7 @@ async function loadWorkers() {
 function renderWorkers() {
   const box = $('#worker-list');
   if (!workers.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। ऊपर फ़ॉर्म से जोड़ें।<br><small>No workers yet. Add one above.</small></div>'; return; }
-  box.innerHTML = workers.map((w) => `<div class="item"><div class="item-top"><div><div class="item-name">${esc(w.name)}${w.is_active ? '' : ' <span class="chip">काम छोड़ दिया</span>'}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़${w.phone ? ' · ' + esc(w.phone) : ''}</div></div><div class="row-btns"><button type="button" class="btn btn-soft btn-small" data-edit="${w.id}">✏️ बदलें <small>Edit</small></button>${isOwner() ? `<button type="button" class="btn btn-soft btn-small btn-danger-soft" data-delw="${w.id}" data-name="${esc(w.name)}">🗑️<small>Delete</small></button>` : ''}</div></div></div>`).join('');
+  box.innerHTML = workers.map((w, idx) => `<div class="item"><div class="item-top"><div><div class="item-name"><span class="row-sno">${idx + 1}</span>${esc(w.name)}${w.is_active ? '' : ' <span class="chip">काम छोड़ दिया</span>'}</div><div class="item-sub">${esc(w.work_type)} · ${rupee(w.daily_wage)} रोज़${w.phone ? ' · ' + esc(w.phone) : ''}</div></div><div class="row-btns"><button type="button" class="btn btn-soft btn-small" data-edit="${w.id}">✏️ बदलें <small>Edit</small></button>${isOwner() ? `<button type="button" class="btn btn-soft btn-small btn-danger-soft" data-delw="${w.id}" data-name="${esc(w.name)}">🗑️<small>Delete</small></button>` : ''}</div></div></div>`).join('');
   box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editWorker(b.dataset.edit)));
   box.querySelectorAll('[data-delw]').forEach((b) => b.addEventListener('click', () => ownerDelete('shop_workers', b.dataset.delw, b.dataset.name, async () => { await loadWorkers(); renderWorkers(); })));
 }
@@ -761,14 +834,17 @@ function bindInOut(box, day, after) {
   }));
 }
 function attPayHtml(w, pays, paidSum) {
-  const listHtml = pays.length ? `<div class="ap-paid-list">${pays.map((p) => `<div class="ap-paid-row">
-      <span><b>${rupee(p.amount)}</b> · ${KIND[p.kind] || esc(p.kind)} · ${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || esc(p.mode)}${p.note ? `<small>📝 ${esc(p.note)}</small>` : ''}</span>
+  const listHtml = pays.length ? `<div class="ap-paid-list">${pays.map((p, idx) => `<div class="ap-paid-row">
+      <span><span class="row-sno sm">${idx + 1}</span><b>${rupee(p.amount)}</b> · ${KIND[p.kind] || esc(p.kind)} · ${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || esc(p.mode)}${p.note ? `<small>📝 ${esc(p.note)}</small>` : ''}</span>
       <button type="button" class="del" data-ap-del="${p.id}" data-ap-amt="${rupee(p.amount)}">🗑 हटाएँ</button>
     </div>`).join('')}</div>` : '';
   return `<div class="att-pay-box" data-ap-box="${w.id}">
     <div class="ap-head">
       <b>💰 आज दिए पैसे<small>Money paid</small></b>
-      ${paidSum > 0 ? `<span class="ap-tot">कुल ${rupee(paidSum)}</span>` : ''}
+      <div class="ap-head-r">
+        ${paidSum > 0 ? `<span class="ap-tot">कुल ${rupee(paidSum)}</span>` : ''}
+        <button type="button" class="ap-check-btn" data-ap-check="${w.id}">📊 पूरी मज़दूरी देखें</button>
+      </div>
     </div>
     ${listHtml}
     <div class="ap-input-row">
@@ -814,7 +890,7 @@ async function loadAttendance() {
     (payByWorker[p.worker_id] = payByWorker[p.worker_id] || []).push(p);
     dayPaidTotal += Number(p.amount || 0);
   });
-  box.innerHTML = active.map((w) => {
+  box.innerHTML = active.map((w, idx) => {
     const a = map[w.id] || {};
     const wPays = payByWorker[w.id] || [];
     const wPaid = wPays.reduce((s, p) => s + Number(p.amount || 0), 0);
@@ -823,7 +899,7 @@ async function loadAttendance() {
     return attFold('att', w, a, ws, sub, `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Paid leave</small>')}</div>
       ${inoutHtml(w.id, a, ws)}
       <label class="ot">⏱ ओवरटाइम घंटे <small>Overtime hours</small> <input type="number" min="0" max="12" step="0.5" inputmode="decimal" data-ot="${w.id}" value="${a.overtime_hours ? Number(a.overtime_hours) : ''}" placeholder="0"></label>
-      ${attPayHtml(w, wPays, wPaid)}`);
+      ${attPayHtml(w, wPays, wPaid)}`, idx + 1);
   }).join('');
   bindFold(box, 'att');
   box.querySelectorAll('[data-undo-att]').forEach((b) => b.addEventListener('click', async () => {
@@ -872,17 +948,21 @@ async function loadAttendance() {
     loadAttendance();
   }));
 
+  box.querySelectorAll('[data-ap-check]').forEach((b) => b.addEventListener('click', () => {
+    getAnalyticsMod().openWageAnalytics({ period: 'month', date: day, workerId: b.dataset.apCheck, focusPaid: true });
+  }));
+
   summariseAttendance(map, active.length, ws, dayPaidTotal);
 }
 // Folded worker rows: one line each (name, status, in–out); tap a name to open only that worker.
 const attOpen = { att: null, watt: null };
 const AF_ST = { present: ['✅', 'हाज़िर'], half: ['🌗', 'आधा दिन'], absent: ['❌', 'नहीं आया'], paid_leave: ['🏖️', 'छुट्टी'] };
-function attFold(screen, w, a, ws, sub, body) {
+function attFold(screen, w, a, ws, sub, body, sno = null) {
   const st = AF_ST[a.status]; const tin = (a.check_in || '').slice(0, 5), tout = (a.check_out || '').slice(0, 5);
   const late = ws && lateMin(tin, ws); const ot = Number(a.overtime_hours) || 0;
   const time = [tin && `${tin}${tout ? '–' + tout : ''}`, late && '⏰ देर', ot && `+${ot}घं OT`].filter(Boolean).join(' · ');
   return `<details class="item att-item att-fold ${a.status ? 'st-' + a.status : 'st-none'}" data-wid="${w.id}" ${attOpen[screen] === w.id ? 'open' : ''}>
-    <summary><span class="af-name"><b>${esc(w.name)}</b><small>${sub}${time ? ' · ' + time : ''}</small></span><span class="af-st af-${a.status || 'none'}">${st ? `${st[0]} ${st[1]}` : '⏳ बाक़ी'}</span><span class="af-arrow" aria-hidden="true">›</span></summary>
+    <summary><span class="af-name">${sno != null ? `<span class="row-sno">${sno}</span>` : ''}<span class="af-name-txt"><b>${esc(w.name)}</b><small>${sub}${time ? ' · ' + time : ''}</small></span></span><span class="af-st af-${a.status || 'none'}">${st ? `${st[0]} ${st[1]}` : '⏳ बाक़ी'}</span><span class="af-arrow" aria-hidden="true">›</span></summary>
     <div class="af-body">${body}${a.status ? `<button type="button" class="btn btn-soft small af-undo" data-undo-att="${w.id}">↩️ हाज़िरी हटाएँ<small>Undo — marked by mistake</small></button>` : ''}</div></details>`;
 }
 function bindFold(box, screen) {
@@ -905,7 +985,10 @@ function summariseAttendance(map, total, ws, dayPaidTotal = 0) {
     <div class="att-stat is-in"><span>हाज़िर</span><b>${c.present}</b>${c.half > 0 ? `<small>आधा ${c.half}</small>` : ''}</div>
     <div class="att-stat is-out"><span>नहीं आए</span><b>${c.absent}</b>${c.paid_leave > 0 ? `<small>छुट्टी ${c.paid_leave}</small>` : ''}</div>
     <div class="att-stat${c.late > 0 ? ' is-late' : ''}"><span>देर</span><b>${c.late}</b></div>
-    <div class="att-stat is-paid"><span>आज दिया</span><b>${rupee(dayPaidTotal)}</b></div>`;
+    <button type="button" class="att-stat is-paid is-paid-btn" id="att-paid-stat"><span>💵 आज दिया</span><b>${rupee(dayPaidTotal)}</b><small>देखें ›</small></button>`;
+  $('#att-paid-stat')?.addEventListener('click', () => {
+    getAnalyticsMod().openWageAnalytics({ period: 'day', date: $('#att-date')?.value || todayISO(), focusPaid: true });
+  });
 }
 // Month report: one card per worker with counts, late days, overtime, money paid, score and a calendar of icons.
 async function loadAttMonth() {
@@ -922,14 +1005,14 @@ async function loadAttMonth() {
   const paidBy = {}; (payRes.data || []).forEach((p) => { paidBy[p.worker_id] = (paidBy[p.worker_id] || 0) + Number(p.amount || 0); });
   const [y, mo] = m.split('-').map(Number); const last = new Date(y, mo, 0).getDate(); const first = new Date(y, mo - 1, 1).getDay();
   const ICON = { present: '✅', half: '🌗', absent: '❌', paid_leave: '🏖️' };
-  box.innerHTML = active.map((w) => {
+  box.innerHTML = active.map((w, idx) => {
     const r = by[w.id] || {}; const list = Object.values(r); const n = (st) => list.filter((a) => a.status === st).length;
     const late = list.filter((a) => lateMin((a.check_in || '').slice(0, 5), ws)).length; const ot = list.reduce((x, a) => x + Number(a.overtime_hours || 0), 0);
     const mPaid = paidBy[w.id] || 0;
     const marked = list.length; const worked = n('present') + n('half') * 0.5 + n('paid_leave');
     const score = marked ? Math.round((worked / marked) * 70 + (1 - late / Math.max(1, n('present') + n('half'))) * 30) : null;
     const cells = Array.from({ length: first }, () => '<i></i>').concat(Array.from({ length: last }, (_, i) => { const d = `${m}-${String(i + 1).padStart(2, '0')}`; const a = r[d]; const lt = a && lateMin((a.check_in || '').slice(0, 5), ws); return `<i class="${a ? 'm-' + a.status : ''}${lt ? ' lt' : ''}${d === todayISO() ? ' td' : ''}"><b>${i + 1}</b>${a ? ICON[a.status] || '' : ''}</i>`; })).join('');
-    return `<div class="item am-card"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)}${mPaid > 0 ? ` · <b class="af-paid-amt">${rupee(mPaid)} दिया</b>` : ''}</div></div>${score == null ? '' : `<div class="am-score ${score >= 85 ? 'hi' : score >= 60 ? 'mid' : 'lo'}">${score}<small>स्कोर · Score</small></div>`}</div>
+    return `<div class="item am-card"><div class="item-top"><div><div class="item-name"><span class="row-sno">${idx + 1}</span>${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)}${mPaid > 0 ? ` · <b class="af-paid-amt">${rupee(mPaid)} दिया</b>` : ''}</div></div>${score == null ? '' : `<div class="am-score ${score >= 85 ? 'hi' : score >= 60 ? 'mid' : 'lo'}">${score}<small>स्कोर · Score</small></div>`}</div>
       <div class="am-counts"><span class="in">✅ ${n('present')}<small>हाज़िर</small></span><span class="half">🌗 ${n('half')}<small>आधा</small></span><span class="out">❌ ${n('absent')}<small>नहीं आए</small></span><span class="leave">🏖️ ${n('paid_leave')}<small>छुट्टी</small></span><span class="late">⏰ ${late}<small>देर</small></span><span>➕ ${ot}<small>OT घंटे</small></span></div>
       <div class="am-cal"><em>र</em><em>सो</em><em>मं</em><em>बु</em><em>गु</em><em>शु</em><em>श</em>${cells}</div></div>`;
   }).join('');
@@ -1062,8 +1145,9 @@ function renderCashOrdersList() {
     listEl.innerHTML = `<div class="cbo-empty">${q ? 'कोई मिलता ऑर्डर नहीं मिला। नया ऑर्डर बनाने के लिए ऊपर “➕ नया ऑर्डर / बिक्री” दबाएँ।' : 'कोई बाक़ी ऑर्डर नहीं है। “➕ नया ऑर्डर / बिक्री” चुनें।'}</div>`;
     return;
   }
-  listEl.innerHTML = rows.slice(0, 40).map((o) => `
+  listEl.innerHTML = rows.slice(0, 40).map((o, idx) => `
     <button type="button" class="cbo-item" data-cbord="${o.id}">
+      <span class="row-sno sm">${idx + 1}</span>
       <span class="cbo-item-l">
         <b>#${esc(o.order_number)} · ${esc(o.customer_name)}</b>
         <small>${esc(o.itemsText)}${o.phone ? ` · 📱 ${esc(o.phone)}` : ''}</small>
@@ -1347,7 +1431,7 @@ async function loadCash() {
   box.innerHTML = Object.entries(days).map(([d, list]) => {
     const di = list.filter((r) => r.direction === 'in').reduce((x, r) => x + Number(r.amount), 0), dout = list.filter((r) => r.direction === 'out').reduce((x, r) => x + Number(r.amount), 0);
     return `<details class="cb-day"><summary class="cb-day-head"><div class="cb-day-l"><b>📅 ${d === todayISO() ? 'आज · ' : ''}${hiDate(d)}</b><small>${dayName(d)} · ${list.length} एंट्री</small></div><span class="cb-day-r"><span class="amt-in">+${rupee(di)}</span><span class="amt-out">−${rupee(dout)}</span></span></summary><div class="cb-day-body">
-      ${list.map((r) => `<div class="cb-row ${r.direction}"><span class="cb-arrow">${r.direction === 'in' ? '⬇️' : '⬆️'}</span><div class="cb-what"><b>${esc(r.category)}</b><small>${MODE_ICON[r.mode] || ''} ${MODE[r.mode] || r.mode}${r.party ? ' · ' + esc(r.party) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div><div class="cb-amt"><div class="${r.direction === 'in' ? 'amt-in' : 'amt-out'}">${r.direction === 'in' ? '+' : '−'}${rupee(r.amount)}</div>${(r.worker_payment_id || r.order_id) && !isOwner() ? `<small>${r.worker_payment_id ? 'मज़दूरी से' : 'ऑर्डर से'}</small>` : `<button type="button" class="del" data-del="${r.id}" data-cat="${esc(r.category)}">🗑 हटाएँ</button>`}</div></div>`).join('')}</div></details>`;
+      ${list.map((r, rIdx) => `<div class="cb-row ${r.direction}"><span class="row-sno sm">${rIdx + 1}</span><span class="cb-arrow">${r.direction === 'in' ? '⬇️' : '⬆️'}</span><div class="cb-what"><b>${esc(r.category)}</b><small>${MODE_ICON[r.mode] || ''} ${MODE[r.mode] || r.mode}${r.party ? ' · ' + esc(r.party) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div><div class="cb-amt"><div class="${r.direction === 'in' ? 'amt-in' : 'amt-out'}">${r.direction === 'in' ? '+' : '−'}${rupee(r.amount)}</div>${(r.worker_payment_id || r.order_id) && !isOwner() ? `<small>${r.worker_payment_id ? 'मज़दूरी से' : 'ऑर्डर से'}</small>` : `<button type="button" class="del" data-del="${r.id}" data-cat="${esc(r.category)}">🗑 हटाएँ</button>`}</div></div>`).join('')}</div></details>`;
   }).join('');
   box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (isOwner()) return ownerDelete('shop_cashbook', b.dataset.del, b.dataset.cat, loadCash);
@@ -1519,7 +1603,7 @@ async function loadWages() {
   if (!list.length) {
     box.innerHTML = '<div class="empty">चुनी हुई तारीख़ में कोई कारीगर या हिसाब नहीं मिला।<br><small>No workers or records in this date filter.</small></div>';
   } else {
-    box.innerHTML = list.map((w) => {
+    box.innerHTML = list.map((w, wIdx) => {
       const due = w.due;
       const cls = due > 0 ? 'pos' : due === 0 ? 'zero' : 'neg';
       const dueText = due > 0 ? `देना बाक़ी ${rupee(due)}<small>Remaining to pay</small>` : due === 0 ? 'हिसाब पूरा ✓<small>Settled</small>' : `ज़्यादा दिया ${rupee(-due)}<small>Overpaid</small>`;
@@ -1529,14 +1613,14 @@ async function loadWages() {
       const attByDay = Object.fromEntries(w.days.map((d) => [d.date, d]));
       const allDates = [...new Set([...w.days.map((d) => d.date), ...w.payments.map((p) => p.paid_on)])].sort().reverse();
       const detailsHtml = allDates.length ? `<details class="wage-details"><summary>📅 तारीख़वार विवरण (${allDates.length} दिन) <small>Date-wise details</small></summary>
-        <table class="wage-day-table"><thead><tr><th>तारीख़</th><th>हाज़िरी</th><th class="r">कमाई</th><th class="r">दिया</th></tr></thead><tbody>
-        ${allDates.map((d) => {
+        <table class="wage-day-table"><thead><tr><th>#</th><th>तारीख़</th><th>हाज़िरी</th><th class="r">कमाई</th><th class="r">दिया</th></tr></thead><tbody>
+        ${allDates.map((d, dIdx) => {
           const a = attByDay[d]; const pd = payByDay[d] || 0;
-          return `<tr><td>${hiDate(d)}</td><td>${a ? `${ATT_LABEL[a.status] || a.status}${a.ot ? ` +${a.ot}घं` : ''}` : '—'}</td><td class="r">${a ? rupee(a.earned) : '—'}</td><td class="r">${pd ? `<b class="bulk-row__paid">${rupee(pd)}</b>` : '—'}</td></tr>`;
+          return `<tr><td>${dIdx + 1}</td><td>${hiDate(d)}</td><td>${a ? `${ATT_LABEL[a.status] || a.status}${a.ot ? ` +${a.ot}घं` : ''}` : '—'}</td><td class="r">${a ? rupee(a.earned) : '—'}</td><td class="r">${pd ? `<b class="bulk-row__paid">${rupee(pd)}</b>` : '—'}</td></tr>`;
         }).join('')}
         </tbody></table></details>` : '';
 
-      return `<div class="item wage-item"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · दिया ${rupee(w.total_paid)}</div></div><div class="wage-peek ${cls}"><b>${peekMain}</b><small>कमाई ${rupee(w.earned)}</small></div></div>
+      return `<div class="item wage-item"><div class="item-top"><div><div class="item-name"><span class="row-sno">${wIdx + 1}</span>${esc(w.name)}</div><div class="item-sub">${esc(w.work_type)} · दिया ${rupee(w.total_paid)}</div></div><div class="wage-peek ${cls}"><b>${peekMain}</b><small>कमाई ${rupee(w.earned)}</small></div></div>
         <div class="wage-head"><div class="due ${cls}">${dueText}</div><div class="wage-base">रोज़ की मज़दूरी<small>Daily wage</small><b>${rupee(w.daily_wage)}</b></div></div>
         <div class="wage-grid"><div>✅ पूरे दिन<small>Full days</small><b>${w.full_days}</b></div><div>🌗 आधे दिन<small>Half days</small><b>${w.half_days}</b></div><div>🏖️ छुट्टी · ⏱ OT<small>Leave · overtime</small><b>${w.leave_days} · ${Number(w.ot_hours)}घं</b></div><div>💰 कमाई<small>Earned</small><b>${rupee(w.earned)}</b></div><div>⏩ एडवांस<small>Advance</small><b>${rupee(w.advance)}</b></div><div>💵 कुल दिया<small>Paid</small><b>${rupee(w.total_paid)}</b></div></div>
         ${w.bonus ? `<div class="item-sub" style="margin-top:6px">🎁 बोनस / Bonus: <b>${rupee(w.bonus)}</b></div>` : ''}
@@ -1553,8 +1637,8 @@ async function loadWages() {
   if (from !== to && dateEntries.length) {
     dateSec.hidden = false;
     $('#wage-date-box').innerHTML = `<div class="card" style="padding:10px"><table class="wage-day-table wage-date-table">
-      <thead><tr><th>तारीख़ / Date</th><th class="r">हाज़िर</th><th class="r">कमाई / Earned</th><th class="r">भुगतान / Paid</th></tr></thead>
-      <tbody>${dateEntries.map((d) => `<tr data-pick-day="${d.date}"><td><b>${hiDate(d.date)}</b> <small>${DAY_HI[new Date(d.date + 'T00:00').getDay()]}</small></td><td class="r">${d.present}${d.half ? ` + ${d.half}½` : ''}</td><td class="r">${rupee(d.earned)}</td><td class="r"><b class="bulk-row__paid">${rupee(d.paid)}</b></td></tr>`).join('')}</tbody>
+      <thead><tr><th>#</th><th>तारीख़ / Date</th><th class="r">हाज़िर</th><th class="r">कमाई / Earned</th><th class="r">भुगतान / Paid</th></tr></thead>
+      <tbody>${dateEntries.map((d, dIdx) => `<tr data-pick-day="${d.date}"><td>${dIdx + 1}</td><td><b>${hiDate(d.date)}</b> <small>${DAY_HI[new Date(d.date + 'T00:00').getDay()]}</small></td><td class="r">${d.present}${d.half ? ` + ${d.half}½` : ''}</td><td class="r">${rupee(d.earned)}</td><td class="r"><b class="bulk-row__paid">${rupee(d.paid)}</b></td></tr>`).join('')}</tbody>
     </table></div>`;
     $('#wage-date-box').querySelectorAll('[data-pick-day]').forEach((tr) => tr.addEventListener('click', () => {
       wageMode = 'day';
@@ -1593,7 +1677,7 @@ async function loadWages() {
           <span class="pay-day-sum">${rupee(g.total)}</span>
         </summary>
         <div class="pay-day-body">
-          ${g.items.map(({ p, idx }) => `<div class="item pay-row-item" data-nofold data-pworker="${p.worker_id}"><div class="item-top"><div><div class="item-name">${esc(name(p.worker_id))} · ${KIND[p.kind] || p.kind}</div><div class="item-sub">${hiDate(p.paid_on)} · ${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || p.mode}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div style="text-align:right"><div class="amt-out">${rupee(p.amount)}</div><button type="button" class="del edit" data-editpay="${idx}">✏️ ठीक करें</button> <button type="button" class="del" data-delpay="${p.id}">🗑 हटाएँ</button></div></div></div>`).join('')}
+          ${g.items.map(({ p, idx }, pIdx) => `<div class="item pay-row-item" data-nofold data-pworker="${p.worker_id}"><div class="item-top"><div><div class="item-name"><span class="row-sno sm">${pIdx + 1}</span>${esc(name(p.worker_id))} · ${KIND[p.kind] || p.kind}</div><div class="item-sub">${hiDate(p.paid_on)} · ${MODE_ICON[p.mode] || ''} ${MODE[p.mode] || p.mode}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div style="text-align:right"><div class="amt-out">${rupee(p.amount)}</div><button type="button" class="del edit" data-editpay="${idx}">✏️ ठीक करें</button> <button type="button" class="del" data-delpay="${p.id}">🗑 हटाएँ</button></div></div></div>`).join('')}
         </div>
       </details>`;
     }).join('');
@@ -1650,7 +1734,7 @@ async function refreshBulkContext(preserveValues = false) {
     bulkDayEarned[w.id] = a ? Math.round(wageForAtt(a, w.daily_wage)) : 0;
   });
 
-  rowsBox.innerHTML = activeList.map((w) => {
+  rowsBox.innerHTML = activeList.map((w, bIdx) => {
     const a = attMap[w.id];
     const dayEarn = bulkDayEarned[w.id] || 0;
     const paidToday = bulkDayPaid[w.id] || 0;
@@ -1658,7 +1742,7 @@ async function refreshBulkContext(preserveValues = false) {
     const attText = a ? `${ATT_LABEL[a.status] || a.status}${a.overtime_hours ? ` +${Number(a.overtime_hours)}घं` : ''} (${rupee(dayEarn)})` : 'हाज़िरी नहीं लगी';
     return `<div class="bulk-row${prev[w.id] ? ' has-val' : ''}">
       <div class="bulk-row__info">
-        <div class="bulk-row__name">${esc(w.name)}</div>
+        <div class="bulk-row__name"><span class="row-sno sm">${bIdx + 1}</span>${esc(w.name)}</div>
         <div class="bulk-row__meta">${esc(w.work_type || '')} · ${rupee(w.daily_wage)}/दिन · ${attText}</div>
         <div class="bulk-row__meta">${due > 0 ? `<span class="bulk-row__due">बाक़ी ${rupee(due)}</span>` : 'बाक़ी ₹0'}${paidToday ? ` · <span class="bulk-row__paid">${hiDate(date)} को दिया ${rupee(paidToday)}</span>` : ''}</div>
       </div>
@@ -1787,6 +1871,15 @@ function setupForms() {
     $('#att-day-view').hidden = b.dataset.v !== 'day'; $('#att-month-view').hidden = b.dataset.v !== 'month';
     b.dataset.v === 'day' ? loadAttendance() : loadAttMonth();
   }));
+  $('#att-wage-analytics')?.addEventListener('click', () => {
+    getAnalyticsMod().openWageAnalytics({ period: 'month', date: $('#att-date')?.value || todayISO(), focusPaid: false });
+  });
+  $('#att-check-wages')?.addEventListener('click', () => {
+    getAnalyticsMod().openWageAnalytics({ period: 'day', date: $('#att-date')?.value || todayISO(), focusPaid: true });
+  });
+  $('#ord-analytics-open')?.addEventListener('click', () => {
+    getAnalyticsMod().openOrderAnalytics({ period: 'all' });
+  });
   $('#cash-month').addEventListener('change', loadCash);
   $('#wage-day').value = todayISO();
   $('#wage-from').value = shiftISO(-6);
@@ -2103,11 +2196,11 @@ async function loadWork() {
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const rows = (data || []).filter((o) => o.status !== 'out_for_delivery');
   if (!rows.length) { box.innerHTML = '<div class="empty">✅ अभी कोई सामान बनाना बाक़ी नहीं।<br><small>Nothing to make right now.</small></div>'; return; }
-  box.innerHTML = rows.map((o) => {
+  box.innerHTML = rows.map((o, oIdx) => {
     const st = STEP[o.status] || STEP.received; const at = WORK_STEPS.indexOf(o.status);
     const items = (o.items || []).map((i) => `<li><b>${esc(i.name)}</b> × ${Number(i.qty) || 1}${i.size || i.dims ? ` <span class="chip">📐 ${esc(i.size || i.dims)}</span>` : ''}</li>`).join('');
     return `<div class="item">
-      <div class="item-top"><div><div class="item-name">#${esc(o.order_number)}</div><div class="item-sub">${esc(o.customer || '')} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span></div>
+      <div class="item-top"><div><div class="item-name"><span class="row-sno">${oIdx + 1}</span>#${esc(o.order_number)}</div><div class="item-sub">${esc(o.customer || '')} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span></div>
       <ul class="note">${items}</ul>
       ${o.notes ? `<p class="note">📝 ${esc(o.notes).slice(0, 300)}</p>` : ''}
       <div class="work-steps">${WORK_STEPS.map((k, i) => `<button type="button" data-wo="${o.id}" data-st="${k}" class="${o.status === k ? 'is-on' : i < at ? 'done' : ''}">${STEP[k][1]} ${STEP[k][2]}<small>${STEP[k][3]}</small></button>`).join('')}</div>
@@ -2135,9 +2228,9 @@ async function loadWatt() {
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const list = data?.workers || [];
   if (!list.length) { box.innerHTML = '<div class="empty">अभी कोई कारीगर नहीं जुड़ा। कंपनी से जुड़वाएँ।<br><small>No workers yet. Ask the company to add them.</small></div>'; $('#watt-summary').innerHTML = ''; return; }
-  box.innerHTML = list.map((w) => {
+  box.innerHTML = list.map((w, idx) => {
     const b = (s, label) => `<button type="button" data-ww="${w.id}" data-s="${s}" class="${w.status === s ? 'is-on' : ''}">${label}</button>`;
-    return attFold('watt', w, { status: w.status, check_in: w.in, check_out: w.out, overtime_hours: w.overtime }, ws, esc(w.work_type || ''), `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div>${inoutHtml(w.id, w, ws)}`);
+    return attFold('watt', w, { status: w.status, check_in: w.in, check_out: w.out, overtime_hours: w.overtime }, ws, esc(w.work_type || ''), `<div class="att-btns">${b('present', '<span class="ic">✅</span>हाज़िर<small>Present</small>')}${b('half', '<span class="ic">🌗</span>आधा दिन<small>Half day</small>')}${b('absent', '<span class="ic">❌</span>नहीं आया<small>Absent</small>')}${b('paid_leave', '<span class="ic">🏖️</span>छुट्टी<small>Leave</small>')}</div>${inoutHtml(w.id, w, ws)}`, idx + 1);
   }).join('');
   bindFold(box, 'watt');
   box.querySelectorAll('[data-undo-att]').forEach((b) => b.addEventListener('click', async () => {
@@ -2416,9 +2509,9 @@ async function loadBills() {
   const n = groups.todo.length; $('#c-btodo').textContent = n || ''; $('#c-btodo').hidden = !n;
   const rows = groups[billSeg];
   if (!rows.length) { box.innerHTML = `<div class="empty">${billSeg === 'todo' ? '✅ कोई बिल बनाना बाक़ी नहीं।<br><small>No bills to make.</small>' : 'कुछ नहीं।<br><small>Nothing here.</small>'}</div>`; return; }
-  box.innerHTML = rows.map((o) => {
+  box.innerHTML = rows.map((o, bIdx) => {
     const made = o.bill_status === 'approved', bal = Math.max(0, Number(o.total) - Number(o.paid));
-    return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)}${made ? ' · 🧾 ' + esc(o.invoice_number) : o.bill_status === 'pending' ? ' · ⏳ ग्राहक ने बिल माँगा / Customer asked' : ''}</div></div><div class="amt">${rupee(o.total)}</div></div>
+    return `<div class="item"><div class="item-top"><div><div class="item-name"><span class="row-sno">${bIdx + 1}</span>${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)}${made ? ' · 🧾 ' + esc(o.invoice_number) : o.bill_status === 'pending' ? ' · ⏳ ग्राहक ने बिल माँगा / Customer asked' : ''}</div></div><div class="amt">${rupee(o.total)}</div></div>
       <div class="item-sub">${ago(o.created_at)}${o.approved_at ? ` · 🧾 बिल ${new Date(o.approved_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</div>
       <div class="item-sub">💰 मिला / Paid ${rupee(o.paid)}${bal > 0.009 ? ` · बाक़ी / Balance <b>${rupee(bal)}</b>` : ' ✓'} · ${o.email ? '📧 ' + esc(o.email) : '📧 ईमेल नहीं — WhatsApp से भेजें / No email: send on WhatsApp'}</div>
       <div class="row-btns">
@@ -3221,7 +3314,7 @@ async function loadCusts() {
   if (error) { $('#cu-list').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const rows = data.rows || []; const st = data.stats || {};
   $('#cu-count').textContent = `कुल ग्राहक ${st.all || 0} · मोबाइल वाले ${st.phone || 0} · ख़रीदार ${st.buyers || 0} — दिख रहे ${rows.length} / Total ${st.all || 0}`;
-  $('#cu-list').innerHTML = rows.length ? rows.map((r, i) => `<div class="item cu-item ${r.allow_promo ? '' : 'off'}"><div class="item-top"><div><div class="item-name">${esc(r.name || r.phone || r.email)}</div>
+  $('#cu-list').innerHTML = rows.length ? rows.map((r, i) => `<div class="item cu-item ${r.allow_promo ? '' : 'off'}"><div class="item-top"><div><div class="item-name"><span class="row-sno">${i + 1}</span>${esc(r.name || r.phone || r.email)}</div>
       <div class="item-sub">${[r.phone && '📱 ' + esc(r.phone), r.city && '📍 ' + esc(r.city), r.email && '📧 ' + esc(r.email)].filter(Boolean).join(' · ')}</div>
       <div class="item-sub">${r.orders ? `🛒 ${r.orders} ऑर्डर · ${rupee(r.spent)}` : r.enquiries ? `📝 पूछताछ${(r.interests || []).length ? ': ' + esc(r.interests.join(', ')) : ''}` : 'अभी ऑर्डर नहीं'}${(r.tags || []).map((t) => ` · 🏷️ ${esc(t)}`).join('')}${r.allow_promo ? '' : ' · 🚫 संपर्क न करें'}</div>
       ${r.note ? `<div class="item-sub">📝 ${esc(r.note)}</div>` : ''}</div></div>
@@ -3266,7 +3359,7 @@ async function loadSync() {
   if (error) { $('#sy-list').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const rows = data || [];
   $('#sy-count').textContent = `${count ?? rows.length} संपर्क${(count || 0) > rows.length ? ` — पहले ${rows.length} दिख रहे, खोजकर ढूँढें` : ''} / ${count ?? rows.length} contacts`;
-  $('#sy-list').innerHTML = rows.length ? rows.map((r, i) => `<div class="item sy-item ${r.made_customer ? 'made' : ''}"><div class="item-top"><div><div class="item-name">${esc(r.name || r.phone || r.email)}</div>
+  $('#sy-list').innerHTML = rows.length ? rows.map((r, i) => `<div class="item sy-item ${r.made_customer ? 'made' : ''}"><div class="item-top"><div><div class="item-name"><span class="row-sno">${i + 1}</span>${esc(r.name || r.phone || r.email)}</div>
       <div class="item-sub">${[r.phone && '📱 ' + esc(r.phone), r.email && '📧 ' + esc(r.email)].filter(Boolean).join(' · ')} · ${r.source === 'file' ? '📁' : '📲'} ${new Date(r.synced_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div></div>
       ${r.made_customer ? '<span class="pill ok">✓ ग्राहक</span>' : `<button type="button" class="btn btn-soft small" data-mk="${i}">➕<small>ग्राहक बनाएँ</small></button>`}</div></div>`).join('')
     : '<div class="empty">अभी कोई संपर्क सिंक नहीं हुआ।<br><small>No synced contacts yet.</small></div>';
@@ -3359,10 +3452,10 @@ async function loadDayWork() {
   const order = (w) => { const a = amap[w.id]; return a ? (a.status === 'present' ? 0 : a.status === 'half' ? 1 : 3) : 2; };
   const box = $('#dw-list');
   if (!active.length) { box.innerHTML = '<div class="empty">👥 पहले कारीगर जोड़ें।<br><small>Add workers first.</small></div>'; }
-  else box.innerHTML = active.sort((a, b) => order(a) - order(b)).map((w) => {
+  else box.innerHTML = active.sort((a, b) => order(a) - order(b)).map((w, wIdx) => {
     const a = amap[w.id]; const mine = L.filter((l) => l.worker_id === w.id); const done = TD.filter((t) => t.worker_id === w.id);
     const time = a?.check_in ? ` · ⏱ ${a.check_in.slice(0, 5)}${a.check_out ? '–' + a.check_out.slice(0, 5) : ''}` : '';
-    return `<div class="item dw-w ${a ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name">${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')} · ${a ? ST[a.status] : '⏳ हाज़िरी नहीं लगी'}${time}</div></div><b class="dw-n">${mine.length + done.length}</b></div>
+    return `<div class="item dw-w ${a ? 'st-' + a.status : 'st-none'}"><div class="item-top"><div><div class="item-name"><span class="row-sno">${wIdx + 1}</span>${esc(w.name)}</div><div class="item-sub">${esc(w.work_type || '')} · ${a ? ST[a.status] : '⏳ हाज़िरी नहीं लगी'}${time}</div></div><b class="dw-n">${mine.length + done.length}</b></div>
       <ul class="dw-jobs">${done.map((t) => `<li class="task">📋 ${esc(t.title)}${t.orders?.order_number ? ` <small>#${esc(t.orders.order_number)}</small>` : ''}${t.completion_note ? ` <small>— ${esc(t.completion_note)}</small>` : ''} <small>✓ सौंपा काम पूरा</small></li>`).join('')}${mine.map((l) => `<li>🔨 ${esc(l.work)}${l.qty ? ` <b>× ${esc(l.qty)}</b>` : ''}<button type="button" class="del" data-dwdel="${l.id}" aria-label="हटाएँ">✖</button></li>`).join('')}${!done.length && !mine.length ? '<li class="none">अभी कुछ नहीं लिखा · Nothing yet</li>' : ''}</ul>
       <form class="dw-add" data-w="${w.id}"><input name="work" maxlength="300" placeholder="क्या काम किया? जैसे: पलंग का ढाँचा" autocomplete="off" list="dw-sugg"><input name="qty" maxlength="60" placeholder="कितना" autocomplete="off"><button type="submit">➕<small>जोड़ें</small></button></form></div>`;
   }).join('');
@@ -3416,8 +3509,8 @@ async function loadTasks() {
   const { data, error } = await q;
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const name = (id) => workers.find((w) => w.id === id)?.name || '—';
-  box.innerHTML = (data || []).map((t) => { const late = t.due_date && t.status !== 'done' && t.due_date < todayISO(); return `<div class="item">
-    <div class="item-top"><div><div class="item-name">${esc(t.title)}</div><div class="item-sub">👷 ${esc(name(t.worker_id))}${t.orders ? ' · 🛒 #' + esc(t.orders.order_number) : ''}</div></div><span class="pill ${t.status === 'done' ? 'ok' : late ? 'warn' : ''}">${TSTAT[t.status][0]} ${TSTAT[t.status][1]}</span></div>
+  box.innerHTML = (data || []).map((t, tIdx) => { const late = t.due_date && t.status !== 'done' && t.due_date < todayISO(); return `<div class="item">
+    <div class="item-top"><div><div class="item-name"><span class="row-sno">${tIdx + 1}</span>${esc(t.title)}</div><div class="item-sub">👷 ${esc(name(t.worker_id))}${t.orders ? ' · 🛒 #' + esc(t.orders.order_number) : ''}</div></div><span class="pill ${t.status === 'done' ? 'ok' : late ? 'warn' : ''}">${TSTAT[t.status][0]} ${TSTAT[t.status][1]}</span></div>
     ${t.details ? `<p class="note">${esc(t.details)}</p>` : ''}
     <div class="item-sub">📅 सौंपा / Assigned ${dtt(t.assigned_at)}${t.due_date ? ` · ⏳ कब तक / Due ${hiDate(t.due_date)}${late ? ' <span class="late">देर / Late</span>' : ''}` : ''}${t.started_at ? ` · ▶ ${dtt(t.started_at)}` : ''}${t.completed_at ? ` · ✅ ${dtt(t.completed_at)}` : ''}</div>
     ${t.completion_note ? `<div class="item-sub">📝 ${esc(t.completion_note)}</div>` : ''}
@@ -3514,8 +3607,8 @@ async function loadMyTasks() {
   if (!data.linked) { box.innerHTML = '<div class="empty">आपका खाता किसी कारीगर से जुड़ा नहीं है। कंपनी से “कारीगर” में आपका ईमेल जुड़वाएँ।<br><small>Your login is not linked to a worker yet. Ask the company to add your email in Workers.</small></div>'; return; }
   const all = data.tasks || []; const n = all.filter((t) => t.status === 'new').length; $('#c-mtnew').textContent = n || ''; $('#c-mtnew').hidden = !n;
   const rows = all.filter((t) => t.status === mtSeg);
-  box.innerHTML = rows.map((t) => { const late = t.due_date && t.status !== 'done' && t.due_date < todayISO(); return `<div class="item">
-    <div class="item-top"><div><div class="item-name">${esc(t.title)}</div><div class="item-sub">${t.order_number ? `🛒 #${esc(t.order_number)} · ${esc(t.customer || '')}` : ''}</div></div><span class="pill ${late ? 'warn' : ''}">${TSTAT[t.status][0]} ${TSTAT[t.status][1]}</span></div>
+  box.innerHTML = rows.map((t, tIdx) => { const late = t.due_date && t.status !== 'done' && t.due_date < todayISO(); return `<div class="item">
+    <div class="item-top"><div><div class="item-name"><span class="row-sno">${tIdx + 1}</span>${esc(t.title)}</div><div class="item-sub">${t.order_number ? `🛒 #${esc(t.order_number)} · ${esc(t.customer || '')}` : ''}</div></div><span class="pill ${late ? 'warn' : ''}">${TSTAT[t.status][0]} ${TSTAT[t.status][1]}</span></div>
     ${(t.items || []).length ? `<ul class="note">${t.items.map((i) => `<li><b>${esc(i.name)}</b> × ${i.qty}${i.size ? ` <span class="chip">📐 ${esc(i.size)}</span>` : ''}</li>`).join('')}</ul>` : ''}
     ${t.details ? `<p class="note">📝 ${esc(t.details)}</p>` : ''}
     <div class="item-sub">📅 मिला / Given ${dtt(t.assigned_at)}${t.due_date ? ` · ⏳ कब तक / Due <b>${hiDate(t.due_date)}</b>${late ? ' <span class="late">देर हो रही / Late</span>' : ''}` : ''}${t.started_at ? ` · ▶ ${dtt(t.started_at)}` : ''}${t.completed_at ? ` · ✅ ${dtt(t.completed_at)}` : ''}</div>
@@ -3552,9 +3645,9 @@ async function loadMyEarn() {
       <div>⏩ एडवांस<small> Advance</small><b>${rupee(m.advance)}</b></div><div>💵 मिला<small> Paid</small><b>${rupee(m.paid)}</b></div><div>${due >= 0 ? '📌 मिलना बाक़ी<small> To get</small>' : '➖ ज़्यादा मिला<small> Extra paid</small>'}<b>${rupee(Math.abs(due))}</b></div></div>
     ${Number(m.bonus) ? `<p class="hint">🎁 बोनस / Bonus: ${rupee(m.bonus)}</p>` : ''}</div>
     <h2>📅 हाज़िरी <small class="en">Attendance</small></h2>
-    <div class="list">${(data.days || []).map((d) => `<div class="item"><div class="item-top"><div><div class="item-name">${hiDate(d.date)} · ${dayName(d.date)}</div><div class="item-sub">${{ present: '✅ हाज़िर', half: '🌗 आधा दिन', absent: '❌ नहीं आए', paid_leave: '🏖️ छुट्टी' }[d.status] || d.status}${Number(d.ot) ? ` · ⏱ OT ${Number(d.ot)} घं` : ''}</div></div>
+    <div class="list">${(data.days || []).map((d, dIdx) => `<div class="item"><div class="item-top"><div><div class="item-name"><span class="row-sno sm">${dIdx + 1}</span>${hiDate(d.date)} · ${dayName(d.date)}</div><div class="item-sub">${{ present: '✅ हाज़िर', half: '🌗 आधा दिन', absent: '❌ नहीं आए', paid_leave: '🏖️ छुट्टी' }[d.status] || d.status}${Number(d.ot) ? ` · ⏱ OT ${Number(d.ot)} घं` : ''}</div></div>
       <div style="text-align:right">${d.in ? `🕘 ${d.in}` : ''}${d.out ? ` → 🕕 ${d.out}` : ''}<br>${d.in ? (d.late ? '<span class="late">देर से / Late</span>' : '<span class="ontime">समय पर / On time</span>') : ''}</div></div></div>`).join('') || '<div class="empty">इस महीने कोई हाज़िरी नहीं।<br><small>No attendance this month.</small></div>'}</div>
-    ${(m.payments || []).length ? `<h2>💵 मिले पैसे <small class="en">Money received</small></h2><div class="list">${m.payments.map((p) => `<div class="item"><div class="item-top"><div><div class="item-name">${KIND[p.kind] || p.kind}</div><div class="item-sub">📅 ${hiDate(p.date)} · ${MODE[p.mode] || p.mode}</div></div><div class="amt">${rupee(p.amount)}</div></div></div>`).join('')}</div>` : ''}`;
+    ${(m.payments || []).length ? `<h2>💵 मिले पैसे <small class="en">Money received</small></h2><div class="list">${m.payments.map((p, pIdx) => `<div class="item"><div class="item-top"><div><div class="item-name"><span class="row-sno sm">${pIdx + 1}</span>${KIND[p.kind] || p.kind}</div><div class="item-sub">📅 ${hiDate(p.date)} · ${MODE[p.mode] || p.mode}</div></div><div class="amt">${rupee(p.amount)}</div></div></div>`).join('')}</div>` : ''}`;
 }
 $('#me-month').addEventListener('change', loadMyEarn);
 
@@ -3590,8 +3683,8 @@ async function loadRemind() {
   const { data, error } = await q;
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const who = (id) => { if (id === me) return 'मैं / Me'; const p = (remPeople || []).find((x) => x.id === id); return p ? (p.name || p.email) : '—'; };
-  box.innerHTML = (data || []).map((r) => `<div class="item ${remSeg === 'due' ? 'rem-due' : ''}">
-    <div class="item-top"><div><div class="item-name">⏰ ${esc(r.title)}</div><div class="item-sub">🕘 ${remWhen(r.remind_at)} ${REP[r.repeat] ? '· ' + REP[r.repeat] : ''}</div></div></div>
+  box.innerHTML = (data || []).map((r, rIdx) => `<div class="item ${remSeg === 'due' ? 'rem-due' : ''}">
+    <div class="item-top"><div><div class="item-name"><span class="row-sno">${rIdx + 1}</span>⏰ ${esc(r.title)}</div><div class="item-sub">🕘 ${remWhen(r.remind_at)} ${REP[r.repeat] ? '· ' + REP[r.repeat] : ''}</div></div></div>
     ${r.note ? `<p class="note">🗒️ ${esc(r.note)}</p>` : ''}
     <div class="item-sub">👤 ${r.for_user === r.created_by ? esc(who(r.for_user)) : `${esc(who(r.created_by))} → ${esc(who(r.for_user))}`}${r.orders ? ` · 🛒 #${esc(r.orders.order_number)} ${esc(r.orders.customer_name)}` : ''}${r.work_assignments ? ` · 🔨 ${esc(r.work_assignments.title)}` : ''}${r.done_at ? ` · ✅ ${remWhen(r.done_at)}` : ''}</div>
     <div class="row-btns">
@@ -3822,7 +3915,7 @@ function renderInvBuy(box) {
       <p class="hint">🚨 अभी = ऑर्डर के लिए माल कम है या ख़त्म · ⏳ जल्दी = आने के दिनों में कम से कम से नीचे चला जाएगा। मात्रा में चल रहे ऑर्डर, रोज़ की खपत और आने के दिन जुड़े हैं। <span class="en">Quantity covers open orders, daily use during delivery days and the minimum stock.</span></p></div>
     ${['A', 'B', 'C'].map((g) => { const its = list.filter((i) => i.abc === g); if (!its.length) return '';
       return `<h2 class="sub inv-g inv-g${g}">${INV_ABC[g][0]} <small class="en">${INV_ABC[g][1]} · ~${rupee(its.reduce((t, i) => t + (Number(i.est_cost) || 0), 0))}</small></h2>
-      <div class="list">${its.map((i) => `<div class="item inv-item ${i.status}"><div class="item-top"><div><div class="item-name">${INV_CAT[i.category] || ''} ${esc(i.name)}</div>
+      <div class="list">${its.map((i, idx) => `<div class="item inv-item ${i.status}"><div class="item-top"><div><div class="item-name"><span class="row-sno">${idx + 1}</span>${INV_CAT[i.category] || ''} ${esc(i.name)}</div>
           <div class="item-sub">स्टॉक ${qn(i.stock)} ${esc(i.unit)}${Number(i.reserved) ? ` · ऑर्डर के लिए ${qn(i.reserved)}` : ''} · कम से कम ${qn(i.min_stock)}${Number(i.avg_daily) ? ` · रोज़ ~${qn(i.avg_daily)}` : ''} · ${i.lead_days} दिन में आता</div>
           <div class="item-sub"><b>मँगाएँ ${qn(i.suggest)} ${esc(i.unit)}</b>${i.est_cost ? ` · ~${rupee(i.est_cost)} (₹${qn(i.unit_cost)}/${esc(i.unit)})` : ''}${i.supplier ? ` · 🏪 ${esc(i.supplier)}` : ''}</div></div>${invStatusPill(i)}</div>
         <div class="row-btns"><button type="button" class="btn btn-main small" data-invin="${i.id}">⬇️ माल आ गया<small>Received</small></button></div></div>`).join('')}</div>`; }).join('')}`;
@@ -3832,9 +3925,9 @@ function renderInvBuy(box) {
 function renderInvStock(box) {
   box.innerHTML = `${inv.stock_value != null ? `<p class="hint">स्टॉक की कुल क़ीमत ~${rupee(inv.stock_value)} <span class="en">Stock value</span></p>` : ''}
     ${['A', 'B', 'C'].map((g) => { const its = inv.items.filter((i) => i.abc === g); if (!its.length) return '';
-      return `<h2 class="sub inv-g inv-g${g}">${INV_ABC[g][0]} <small class="en">${INV_ABC[g][1]} · ${its.length}</small></h2><div class="list">${its.map((i) => {
+      return `<h2 class="sub inv-g inv-g${g}">${INV_ABC[g][0]} <small class="en">${INV_ABC[g][1]} · ${its.length}</small></h2><div class="list">${its.map((i, idx) => {
         const pct = Math.max(4, Math.min(100, (Number(i.stock) / Math.max(Number(i.min_stock) * 2, Number(i.reserved) + Number(i.min_stock), 1)) * 100));
-        return `<div class="item inv-item ${i.status}"><div class="item-top"><div><div class="item-name">${INV_CAT[i.category] || ''} ${esc(i.name)}</div>
+        return `<div class="item inv-item ${i.status}"><div class="item-top"><div><div class="item-name"><span class="row-sno">${idx + 1}</span>${INV_CAT[i.category] || ''} ${esc(i.name)}</div>
           <div class="item-sub"><b>${qn(i.stock)} ${esc(i.unit)}</b>${Number(i.reserved) ? ` · ऑर्डर के लिए ${qn(i.reserved)} · बचा ${qn(i.available)}` : ''}${Number(i.avg_daily) ? ` · रोज़ ~${qn(i.avg_daily)}${i.days_left != null ? ` · ~${qn(i.days_left)} दिन चलेगा` : ''}` : ''}</div>
           ${i.abc_hint && i.abc_hint !== i.abc ? `<div class="item-sub">💡 पिछले 90 दिन की खपत से सुझाव: ग्रुप ${i.abc_hint} <span class="en">(suggested by usage value)</span></div>` : ''}</div>${invStatusPill(i)}</div>
           <div class="inv-bar"><i style="width:${pct}%"></i><em style="left:${Math.min(100, (Number(i.min_stock) / Math.max(Number(i.min_stock) * 2, Number(i.reserved) + Number(i.min_stock), 1)) * 100)}%"></em></div>
@@ -3859,7 +3952,7 @@ async function renderInvLog(box) {
   const ss = Object.values(sum);
   $('#il-sum').innerHTML = ss.length ? `<div class="card"><h2 class="sub">कुल <small class="en">Totals for these dates</small></h2>${ss.map((s) => `<p class="inv-sumrow"><span>${esc(s.name)}</span><span class="in">+${qn(s.in)}</span><span class="out">−${qn(s.out)}</span><small>${esc(s.unit)}</small></p>`).join('')}
       ${canInv() ? `<p class="hint">ख़रीद का कुल: ${rupee(ss.reduce((t, s) => t + s.val, 0))} <span class="en">Purchases value</span></p>` : ''}</div>` : '';
-  $('#il-list').innerHTML = rows.length ? rows.map((m) => `<div class="item"><div class="item-top"><div><div class="item-name">${INV_KIND[m.kind][0]} · ${esc(m.item)}</div>
+  $('#il-list').innerHTML = rows.length ? rows.map((m, idx) => `<div class="item"><div class="item-top"><div><div class="item-name"><span class="row-sno sm">${idx + 1}</span>${INV_KIND[m.kind][0]} · ${esc(m.item)}</div>
       <div class="item-sub">${hiDate(m.date)}${m.order_number ? ' · #' + esc(m.order_number) : ''}${m.by ? ' · ' + esc(m.by) : ''}${m.note ? ' · ' + esc(m.note) : ''}${m.cash ? ' · 💰 हिसाब में' : ''}</div></div>
       <div class="inv-delta"><b class="${m.delta > 0 ? 'in' : 'out'}">${m.delta > 0 ? '+' : '−'}${qn(Math.abs(m.delta))} ${esc(m.unit)}</b>${m.value ? `<small>${rupee(m.value)}</small>` : ''}</div></div>
       ${m.mine || isOwner() ? `<div class="row-btns"><button type="button" class="btn btn-soft small" data-undo="${m.id}">↩️ ग़लत था, हटाएँ<small>Undo</small></button></div>` : ''}</div>`).join('')
@@ -3876,7 +3969,7 @@ async function renderInvRecipes(box) {
   invRecipes = data || [];
   box.innerHTML = `<p class="hint">हर फ़र्नीचर में कितना माल लगता है, यहाँ लिखें। नया ऑर्डर आते ही उतना माल उस ऑर्डर के लिए गिना जाता है और कम हो तो 🔔 याद आती है — अंदाज़े के ख़र्च के साथ। <span class="en">Set what each furniture type uses; new orders reserve it and raise buy alerts with estimated cost.</span></p>
     <button type="button" class="btn btn-main" id="inv-recipe-new">➕ नया फ़र्नीचर जोड़ें<small>New recipe</small></button>
-    <div class="list">${invRecipes.length ? invRecipes.map((r, k) => `<div class="item ${r.is_active ? '' : 'off'}"><div class="item-top"><div><div class="item-name">🧩 ${esc(r.name)}</div>
+    <div class="list">${invRecipes.length ? invRecipes.map((r, k) => `<div class="item ${r.is_active ? '' : 'off'}"><div class="item-top"><div><div class="item-name"><span class="row-sno">${k + 1}</span>🧩 ${esc(r.name)}</div>
         <div class="item-sub">🔎 ${r.keywords.map(esc).join(', ')}</div>
         <div class="item-sub">${r.lines.map((l) => `${esc(l.item)} ${qn(l.qty)} ${esc(l.unit)}`).join(' · ')}</div></div><button type="button" class="btn btn-soft small" data-redit="${k}">✏️<small>बदलें</small></button></div></div>`).join('')
       : '<div class="empty">अभी कुछ नहीं। जैसे: “डबल बेड” — पहचान शब्द “पलंग, बेड” — प्लाई 40 sqft, कब्ज़ा 8, पॉलिश 2 L।</div>'}</div>`;

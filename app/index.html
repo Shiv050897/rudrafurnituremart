@@ -11,12 +11,15 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=42">
+<link rel="stylesheet" href="app.css?v=43">
 </head>
 <body>
 <header class="bar">
-  <button type="button" class="menu-btn" id="menu-open" aria-label="मेनू खोलें / Open menu" aria-controls="side" aria-expanded="false">☰<small>मेनू</small></button>
-  <a class="brand" href="#home" data-go="home"><span class="mark">R</span><span><b>रुद्र मैनेजमेंट</b><small>Rudra Management</small></span></a>
+  <div class="bar-left">
+    <button type="button" class="menu-btn" id="menu-open" aria-label="मेनू खोलें / Open menu" aria-controls="side" aria-expanded="false">☰<small>मेनू</small></button>
+    <button type="button" class="back-btn" id="nav-back" hidden aria-label="वापस जाएँ / Go back">←<small>वापस</small></button>
+    <a class="brand" href="#home" data-go="home"><span class="mark">R</span><span><b>रुद्र मैनेजमेंट</b><small>Rudra Management</small></span></a>
+  </div>
   <nav class="bar-links"><button type="button" class="bell" id="bell" data-go="remind" aria-label="रिमाइंडर / Reminders" hidden>🔔<b id="bell-n" hidden></b></button><span id="net" class="net" hidden>📵 इंटरनेट नहीं <small>Offline</small></span><button type="button" id="install" class="install" hidden>📲 ऐप डालें <small>Install</small></button></nav>
 </header>
 
@@ -154,7 +157,13 @@
 
   <!-- Orders -->
   <section class="panel" id="tab-orders" hidden>
-    <div class="head"><h1>ऑर्डर और ग्राहक <small class="en">Orders &amp; customers</small></h1><button type="button" class="btn btn-soft small" id="orders-refresh">🔄 ताज़ा <small>Refresh</small></button></div>
+    <div class="head">
+      <h1>ऑर्डर और ग्राहक <small class="en">Orders &amp; customers</small></h1>
+      <div class="head-actions">
+        <button type="button" class="btn btn-main small" id="ord-analytics-open">📊 एनालिटिक्स <small>Order analytics</small></button>
+        <button type="button" class="btn btn-soft small" id="orders-refresh">🔄 ताज़ा <small>Refresh</small></button>
+      </div>
+    </div>
     <button type="button" class="btn btn-main ord-new-btn" data-go="order">➕ नया ऑर्डर / बिल<small>New order → payment → bill → share</small></button>
     <div class="toggle seg" id="orders-seg" role="group" aria-label="कौन सी सूची">
       <button type="button" data-seg="pay" class="is-on">💳 पैसे जाँचें<small>Payments</small><b class="count" id="c-pay"></b></button>
@@ -830,7 +839,13 @@
 
   <!-- Attendance -->
   <section class="panel" id="tab-att" hidden>
-    <div class="head"><h1>✅ हाज़िरी <small class="en">Attendance</small></h1></div>
+    <div class="head">
+      <h1>✅ हाज़िरी <small class="en">Attendance</small></h1>
+      <div class="head-actions">
+        <button type="button" class="btn btn-soft small" id="att-check-wages">💵 दिए पैसे <small>Wages paid</small></button>
+        <button type="button" class="btn btn-main small" id="att-wage-analytics">📊 मज़दूरी एनालिटिक्स <small>Wage analytics</small></button>
+      </div>
+    </div>
     <div class="toggle seg" id="att-view" role="group">
       <button type="button" data-v="day" class="is-on">📅 एक दिन<small>Mark a day</small></button>
       <button type="button" data-v="month">📊 महीने की रिपोर्ट<small>Month report</small></button>
@@ -1205,7 +1220,53 @@
   </form>
 </div>
 
+<div class="sheet an-sheet" id="wage-analytics-sheet" hidden>
+  <div class="sheet-card an-card" role="dialog" aria-modal="true" aria-labelledby="wa-title">
+    <div class="an-head">
+      <div>
+        <h2 id="wa-title">📊 मज़दूरी एनालिटिक्स <small class="en">Wage Analytics &amp; Paid Summary</small></h2>
+        <p class="an-sub" id="wa-sub"></p>
+      </div>
+      <button type="button" class="btn btn-soft small" id="wa-close">✖ बंद <small>Close</small></button>
+    </div>
+    <div class="an-controls">
+      <div class="toggle seg an-seg" role="group" aria-label="अवधि चुनें">
+        <button type="button" data-wap="month" class="is-on">📅 महीना<small>This month</small></button>
+        <button type="button" data-wap="day">📆 चुनी तारीख़<small>Selected date</small></button>
+        <button type="button" data-wap="today">⚡ आज<small>Today</small></button>
+        <button type="button" data-wap="30d">🗓️ 30 दिन<small>Last 30d</small></button>
+      </div>
+      <select id="wa-worker" class="an-select" aria-label="कारीगर फ़िल्टर"><option value="">👷 सभी कारीगर · All workers</option></select>
+    </div>
+    <div class="an-body" id="wa-body"></div>
+    <div class="an-foot">
+      <button type="button" class="btn btn-main btn-big" id="wa-open-full">👷 पूरा मज़दूरी पेज खोलें <small>Open Full Wages Page</small></button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet an-sheet" id="ord-analytics-sheet" hidden>
+  <div class="sheet-card an-card" role="dialog" aria-modal="true" aria-labelledby="oa-title">
+    <div class="an-head">
+      <div>
+        <h2 id="oa-title">📊 ऑर्डर एनालिटिक्स <small class="en">Complete Order Analytics &amp; Summary</small></h2>
+        <p class="an-sub" id="oa-sub"></p>
+      </div>
+      <button type="button" class="btn btn-soft small" id="oa-close">✖ बंद <small>Close</small></button>
+    </div>
+    <div class="an-controls">
+      <div class="toggle seg an-seg" role="group" aria-label="ऑर्डर अवधि">
+        <button type="button" data-oap="all" class="is-on">📦 सभी<small>All</small></button>
+        <button type="button" data-oap="month">📅 इस महीने<small>This month</small></button>
+        <button type="button" data-oap="today">⚡ आज<small>Today</small></button>
+        <button type="button" data-oap="30d">🗓️ 30 दिन<small>Last 30d</small></button>
+      </div>
+    </div>
+    <div class="an-body" id="oa-body"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=54"></script>
+<script type="module" src="app.js?v=55"></script>
 </body>
 </html>
