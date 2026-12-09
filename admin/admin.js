@@ -228,23 +228,56 @@ function buildAdminOrderWaBillLink(order){
  return cleanPh?'https://wa.me/91'+cleanPh+'?text='+encodeURIComponent(text):'https://wa.me/?text='+encodeURIComponent(text);
 }
 
+const ADMIN_DL_RE=/\[DEADLINE:(\d{4}-\d{2}-\d{2})\]/;
+function adminExtractDeadline(o){const m=String(o?.internal_notes||'').match(ADMIN_DL_RE);return m?m[1]:'';}
+function adminStripDeadline(t){return String(t||'').replace(/\s*\[DEADLINE:\d{4}-\d{2}-\d{2}\]\s*/g,' ').replace(/\s{2,}/g,' ').trim();}
+function adminUpsertDeadline(t,dl){const clean=adminStripDeadline(t);const v=/^\d{4}-\d{2}-\d{2}$/.test(String(dl||'').trim())?String(dl).trim():'';if(!v)return clean||null;return clean?clean+'\n[DEADLINE:'+v+']':'[DEADLINE:'+v+']';}
+function adminTodayISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+
+async function syncAdminOrderPaymentStatus(orderId){
+ const [{data:ord},{data:subs}]=await Promise.all([
+  supabase.from('orders').select('total').eq('id',orderId).maybeSingle(),
+  supabase.from('customer_payment_submissions').select('amount,status').eq('order_id',orderId)
+ ]);
+ if(!ord)return null;
+ const total=Number(ord.total||0);
+ const paid=(subs||[]).filter(p=>p.status==='verified').reduce((s,p)=>s+Number(p.amount||0),0);
+ const nextSt=(total>0&&paid>=total-0.01)?'paid':(paid>0.009?'partial':'pending');
+ await supabase.from('orders').update({payment_status:nextSt}).eq('id',orderId);
+ return {paid,total,balance:Math.max(0,total-paid),payment_status:nextSt};
+}
+
 async function loadOrders(){
  const root=$('#order-list');root.textContent='Loading orders…';
  try{
- const {data,error}=await supabase.from('orders').select('id,order_number,customer_name,phone,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,payment_method,payment_status,status,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size),customer_payment_submissions(amount,status)').order('created_at',{ascending:false}).limit(100);
+ const {data,error}=await supabase.from('orders').select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,payment_method,payment_status,status,notes,internal_notes,created_at,order_items(id,product_name,quantity,unit_price,line_total,selected_size),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)').order('created_at',{ascending:false}).limit(100);
  if(error){root.textContent='Could not load orders: '+error.message;return;}
  root.replaceChildren();
  if(!data?.length){const p=document.createElement('p');p.className='subtle';p.textContent='No orders received yet.';root.append(p);return;}
  const statuses=['received','confirmed','design_approved','manufacturing','finishing','ready_for_delivery','out_for_delivery','delivered'];
  data.forEach(order=>{
   const row=document.createElement('article');row.className='inquiry-row order-row';
-  const info=document.createElement('div');const title=document.createElement('h3');title.textContent=order.order_number+' · '+order.customer_name;
+  const verifiedPays=(order.customer_payment_submissions||[]).filter(p=>p.status==='verified');
+  const paidSum=verifiedPays.reduce((s,p)=>s+Number(p.amount||0),0);
+  const balSum=Math.max(0,Number(order.total||0)-paidSum);
+  const info=document.createElement('div');
+  const title=document.createElement('h3');title.textContent=order.order_number+' · '+order.customer_name;
   const items=document.createElement('p');items.textContent=(order.order_items||[]).map(i=>i.product_name+' × '+i.quantity).join(' · ');
-  const address=document.createElement('p');address.textContent=order.address_line+', '+order.city+', '+order.state+' - '+order.pincode;
-  const total=document.createElement('p');total.textContent='Total: '+money(order.total,'fixed')+' · '+String(order.payment_method||'').toUpperCase()+' · Payment: '+hiStatus(order.payment_status||'pending');
-  const date=document.createElement('small');date.textContent=new Date(order.created_at).toLocaleString('en-IN');
+  const address=document.createElement('p');address.textContent=[order.address_line,order.city,order.state,order.pincode].filter(Boolean).join(', ');
+  const total=document.createElement('p');
+  const syncTotalLine=()=>{total.textContent='Total: '+money(order.total,'fixed')+' · Paid: '+money(paidSum,'fixed')+' · Due: '+money(balSum,'fixed')+(verifiedPays.length?' ('+verifiedPays.length+' inst.)':'')+' · '+hiStatus(order.payment_status||'pending');};
+  syncTotalLine();
+  const dlStr=adminExtractDeadline(order);
+  const date=document.createElement('small');
+  date.textContent='📅 '+new Date(order.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})+(dlStr?' · ⏰ Deadline: '+dlStr:'');
   info.append(title,items,address,total,date);
   const controls=document.createElement('div');controls.className='inquiry-controls';
+  const editBtn=document.createElement('button');
+  editBtn.type='button';
+  editBtn.className='primary-btn aoe-open-btn';
+  editBtn.textContent='✏️ Edit Order & Installments';
+  editBtn.title='Full admin authority: edit order date, items, customer details, installments & payment dates';
+  editBtn.addEventListener('click',()=>openAdminOrderEditor(order.id));
   const waBill=document.createElement('a');
   waBill.className='primary-btn';
   waBill.style.cssText='background:#15803D;color:#fff;text-decoration:none;display:inline-flex;align-items:center;gap:6px';
@@ -254,8 +287,9 @@ async function loadOrders(){
   waBill.title='Send complete order bill with current status directly on WhatsApp';
   const syncWaBill=()=>{waBill.href=buildAdminOrderWaBillLink(order);};
   syncWaBill();
+  controls.append(editBtn);
   if(order.status==='cancelled'){
-   const badge=document.createElement('span');badge.className='secondary-btn';badge.style.color='#B91C1C';badge.style.borderColor='#FCA5A5';badge.textContent='❌ रद्द / Cancelled (Locked)';
+   const badge=document.createElement('span');badge.className='secondary-btn';badge.style.color='#B91C1C';badge.style.borderColor='#FCA5A5';badge.textContent='❌ रद्द / Cancelled';
    controls.append(badge);
   }else{
    const status=document.createElement('select');statuses.forEach(v=>status.add(new Option(hiStatus(v),v)));status.value=statuses.includes(order.status)?order.status:'received';
@@ -275,7 +309,7 @@ async function loadOrders(){
    const prev=order.payment_status||'pending';
    const {error}=await supabase.from('orders').update({payment_status:payment.value}).eq('id',order.id);
    if(error){payment.value=prev;showAdminToast('Could not update payment status: '+error.message,true);}
-   else{order.payment_status=payment.value;syncWaBill();total.textContent='Total: '+money(order.total,'fixed')+' · '+String(order.payment_method||'').toUpperCase()+' · Payment: '+hiStatus(payment.value);showAdminToast('Payment status updated');}
+   else{order.payment_status=payment.value;syncWaBill();syncTotalLine();showAdminToast('Payment status updated');}
   });
   const call=document.createElement('a');call.href='tel:'+order.phone;call.textContent='Call';call.className='secondary-btn';
   const wa=document.createElement('a');wa.href='https://wa.me/91'+order.phone+'?text='+encodeURIComponent('Hello '+order.customer_name+', regarding your Rudra Furniture Mart order '+order.order_number+'.');wa.target='_blank';wa.rel='noopener';wa.textContent='WhatsApp';wa.className='secondary-btn';
@@ -289,6 +323,407 @@ async function loadOrders(){
   row.append(info,controls);root.append(row);
  });
  }catch(error){root.textContent='Order loading failed: '+(error?.message||String(error));}
+}
+
+async function openAdminOrderEditor(orderId){
+ let dlg=document.getElementById('admin-order-editor-modal');
+ if(!dlg){
+  dlg=document.createElement('div');
+  dlg.id='admin-order-editor-modal';
+  dlg.className='aoe-backdrop';
+  dlg.innerHTML=`<div class="aoe-card" role="dialog" aria-modal="true" aria-labelledby="aoe-heading">
+   <div class="aoe-head">
+    <div>
+     <div class="kicker">👑 ADMIN FULL AUTHORITY · ORDER &amp; INSTALLMENT EDITOR</div>
+     <h2 id="aoe-heading">Edit Order</h2>
+     <p id="aoe-sub" class="subtle" style="margin:2px 0 0"></p>
+    </div>
+    <button type="button" id="aoe-close" class="secondary-btn">✖ Close</button>
+   </div>
+   <div class="aoe-body">
+    <form id="aoe-order-form" class="aoe-section">
+     <input type="hidden" name="order_id">
+     <h3>📅 Order Date, Deadline &amp; Status</h3>
+     <div class="aoe-grid-4">
+      <label>📅 ऑर्डर तारीख़ / Order Date<input name="order_date" type="date" required></label>
+      <label>⏰ डेडलाइन / Deadline<input name="deadline" type="date"></label>
+      <label>📌 ऑर्डर स्थिति / Order Status<select name="status">
+       <option value="received">ऑर्डर मिला / Received</option>
+       <option value="confirmed">पक्का / Confirmed</option>
+       <option value="design_approved">डिज़ाइन तय / Design Approved</option>
+       <option value="manufacturing">बन रहा है / Manufacturing</option>
+       <option value="finishing">फ़िनिशिंग / Finishing</option>
+       <option value="ready_for_delivery">तैयार / Ready for Delivery</option>
+       <option value="out_for_delivery">रास्ते में / Out for Delivery</option>
+       <option value="delivered">पहुँच गया / Delivered</option>
+       <option value="cancelled">रद्द / Cancelled</option>
+      </select></label>
+      <label>💳 भुगतान स्थिति / Payment Status<select name="payment_status">
+       <option value="pending">पैसे बाक़ी / Pending</option>
+       <option value="partial">आधे पैसे / Partial</option>
+       <option value="paid">पैसे मिले / Paid</option>
+       <option value="failed">फ़ेल / Failed</option>
+       <option value="refunded">वापस / Refunded</option>
+      </select></label>
+     </div>
+
+     <h3>👤 Customer Details</h3>
+     <div class="aoe-grid-3">
+      <label>नाम / Name *<input name="customer_name" required maxlength="140"></label>
+      <label>मोबाइल / Phone<input name="phone" maxlength="20"></label>
+      <label>ईमेल / Email<input name="email" type="email" maxlength="160"></label>
+     </div>
+     <div class="aoe-grid-3">
+      <label class="aoe-span-2">पता / Address<input name="address_line" maxlength="260"></label>
+      <label>शहर / City<input name="city" maxlength="80"></label>
+     </div>
+     <div class="aoe-grid-3">
+      <label>राज्य / State<input name="state" maxlength="80"></label>
+      <label>पिन कोड / Pincode<input name="pincode" maxlength="12"></label>
+      <label>भुगतान तरीका / Method<select name="payment_method">
+       <option value="store">Store / Counter</option>
+       <option value="upi">UPI</option>
+       <option value="cash">Cash</option>
+       <option value="cod">COD</option>
+      </select></label>
+     </div>
+
+     <div class="aoe-sec-row">
+      <h3>🛋️ Ordered Items &amp; Pricing</h3>
+      <button type="button" id="aoe-add-item" class="secondary-btn">➕ Add Item</button>
+     </div>
+     <div id="aoe-items-box" class="aoe-items-box"></div>
+     <div class="aoe-grid-3">
+      <label>🚚 डिलीवरी चार्ज ₹ / Delivery<input name="delivery_charge" type="number" min="0" step="1" value="0"></label>
+      <label>🏷️ छूट ₹ / Discount<input name="discount" type="number" min="0" step="1" value="0"></label>
+      <div class="aoe-totals-pill" id="aoe-totals-live">Subtotal ₹0 · Total ₹0</div>
+     </div>
+
+     <h3>📝 Notes</h3>
+     <div class="aoe-grid-2">
+      <label>ऑर्डर नोट / Order Note<textarea name="notes" rows="2" maxlength="500"></textarea></label>
+      <label>वर्कशॉप / अंदरूनी नोट / Internal Note<textarea name="internal_notes" rows="2" maxlength="500"></textarea></label>
+     </div>
+     <div class="aoe-form-foot">
+      <p id="aoe-order-msg" class="aoe-msg" role="status"></p>
+      <button type="submit" id="aoe-save-order" class="primary-btn">✔ Save Order Changes</button>
+     </div>
+    </form>
+
+    <div class="aoe-section">
+     <div class="aoe-sec-row">
+      <h3>💳 Installments &amp; Payments (Edit Date, Amount, Mode, UTR, Status)</h3>
+      <span id="aoe-pay-ledger" class="aoe-ledger-badge"></span>
+     </div>
+     <div id="aoe-inst-list" class="aoe-inst-list"></div>
+     <form id="aoe-add-inst-form" class="aoe-add-inst">
+      <div class="aoe-add-inst-title">➕ नई किस्त जोड़ें / Add New Installment (with any date)</div>
+      <div class="aoe-grid-4">
+       <label>📅 तारीख़ / Date<input name="paid_date" type="date" required></label>
+       <label>💰 रक़म ₹ / Amount<input name="amount" type="number" min="1" step="any" required placeholder="₹"></label>
+       <label>💳 माध्यम / Mode<select name="mode"><option value="cash">💵 Cash</option><option value="upi">📱 UPI</option></select></label>
+       <label>🔢 UTR / Ref<input name="ref" maxlength="120" placeholder="Optional"></label>
+      </div>
+      <div class="aoe-form-foot">
+       <p id="aoe-inst-msg" class="aoe-msg" role="status"></p>
+       <button type="submit" id="aoe-add-inst-btn" class="primary-btn">➕ Add Installment</button>
+      </div>
+     </form>
+    </div>
+
+    <div class="aoe-danger-zone">
+     <div>
+      <strong>🗑️ Admin Danger Zone</strong>
+      <small>Move this order to the 90-day recycle bin (recoverable from Recycle Bin).</small>
+     </div>
+     <button type="button" id="aoe-delete-order" class="secondary-btn aoe-del-btn">🗑️ Delete Order</button>
+    </div>
+   </div>
+  </div>`;
+  document.body.append(dlg);
+  dlg.querySelector('#aoe-close').addEventListener('click',()=>{dlg.hidden=true;});
+  dlg.addEventListener('click',(ev)=>{if(ev.target===dlg)dlg.hidden=true;});
+  document.addEventListener('keydown',(ev)=>{if(ev.key==='Escape'&&!dlg.hidden)dlg.hidden=true;});
+ }
+
+ const loadIntoModal=async()=>{
+  const {data:ord,error}=await supabase
+   .from('orders')
+   .select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,payment_method,payment_status,status,notes,internal_notes,created_at,order_items(id,product_name,quantity,unit_price,line_total,selected_size),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)')
+   .eq('id',orderId)
+   .maybeSingle();
+  if(error||!ord){showAdminToast('Could not load order: '+(error?.message||'Not found'),true);return;}
+
+  const f=dlg.querySelector('#aoe-order-form');
+  dlg.querySelector('#aoe-heading').textContent='Order #'+ord.order_number+' · '+ord.customer_name;
+  dlg.querySelector('#aoe-sub').textContent='Created '+new Date(ord.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})+' · Full Admin Control';
+  dlg.querySelector('#aoe-order-msg').textContent='';
+  dlg.querySelector('#aoe-inst-msg').textContent='';
+
+  f.order_id.value=ord.id;
+  f.order_date.value=String(ord.created_at||adminTodayISO()).slice(0,10);
+  f.deadline.value=adminExtractDeadline(ord);
+  f.status.value=ord.status||'received';
+  f.payment_status.value=ord.payment_status||'pending';
+  f.customer_name.value=ord.customer_name||'';
+  f.phone.value=ord.phone||'';
+  f.email.value=ord.email||'';
+  f.address_line.value=ord.address_line||'';
+  f.city.value=ord.city||'';
+  f.state.value=ord.state||'';
+  f.pincode.value=ord.pincode||'';
+  f.payment_method.value=['store','upi','cash','cod'].includes(ord.payment_method)?ord.payment_method:'store';
+  f.delivery_charge.value=Math.round(Number(ord.delivery_charge)||0);
+  f.discount.value=Math.round(Number(ord.discount)||0);
+  f.notes.value=ord.notes||'';
+  f.internal_notes.value=adminStripDeadline(ord.internal_notes);
+
+  const origPayStatus=ord.payment_status||'pending';
+  const itemsBox=dlg.querySelector('#aoe-items-box');
+  itemsBox.replaceChildren();
+  const recalcTotals=()=>{
+   const rows=[...itemsBox.querySelectorAll('.aoe-item-row')];
+   let sub=0;
+   rows.forEach(r=>{
+    const q=Math.max(1,Number(r.querySelector('[data-af="qty"]').value)||1);
+    const rate=Math.max(0,Number(r.querySelector('[data-af="rate"]').value)||0);
+    const lt=Math.round(q*rate*100)/100;
+    sub+=lt;
+    r.querySelector('.aoe-line-tot').textContent=money(lt,'fixed');
+   });
+   const deliv=Math.max(0,Number(f.delivery_charge.value)||0);
+   const disc=Math.max(0,Number(f.discount.value)||0);
+   const grand=Math.max(0,sub+deliv-disc);
+   const verifiedPaid=(ord.customer_payment_submissions||[]).filter(p=>p.status==='verified').reduce((s,p)=>s+Number(p.amount||0),0);
+   const bal=Math.max(0,grand-verifiedPaid);
+   dlg.querySelector('#aoe-totals-live').innerHTML='Subtotal <b>'+money(sub,'fixed')+'</b> · Total <b>'+money(grand,'fixed')+'</b><br><small>Paid '+money(verifiedPaid,'fixed')+' · Due '+money(bal,'fixed')+'</small>';
+   return {sub,deliv,disc,grand};
+  };
+  const addItemRow=(it={})=>{
+   const r=document.createElement('div');
+   r.className='aoe-item-row';
+   r.innerHTML=`<input data-af="name" placeholder="Product name *" maxlength="160" value="${escapeHtml(it.product_name||'')}">
+    <input data-af="size" placeholder="Size / spec" maxlength="120" value="${escapeHtml(it.selected_size||'')}">
+    <input data-af="qty" type="number" min="1" step="1" value="${Number(it.quantity)||1}" aria-label="Qty">
+    <input data-af="rate" type="number" min="0" step="1" value="${Math.round(Number(it.unit_price)||0)}" aria-label="Rate">
+    <span class="aoe-line-tot">₹0</span>
+    <button type="button" class="secondary-btn aoe-rm-item" title="Remove item">✖</button>`;
+   r.querySelectorAll('input').forEach(inp=>inp.addEventListener('input',recalcTotals));
+   r.querySelector('.aoe-rm-item').addEventListener('click',()=>{r.remove();if(!itemsBox.children.length)addItemRow();recalcTotals();});
+   itemsBox.append(r);
+   recalcTotals();
+  };
+  const existingItems=Array.isArray(ord.order_items)&&ord.order_items.length?ord.order_items:[{}];
+  existingItems.forEach(addItemRow);
+  f.delivery_charge.oninput=recalcTotals;
+  f.discount.oninput=recalcTotals;
+  dlg.querySelector('#aoe-add-item').onclick=()=>addItemRow();
+
+  f.onsubmit=async(ev)=>{
+   ev.preventDefault();
+   const msgEl=dlg.querySelector('#aoe-order-msg');
+   const btn=dlg.querySelector('#aoe-save-order');
+   msgEl.textContent='';
+   const name=f.customer_name.value.trim();
+   if(!name){msgEl.textContent='Customer name is required.';f.customer_name.focus();return;}
+   const dateVal=(f.order_date.value||'').trim().slice(0,10);
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)){msgEl.textContent='Valid order date is required.';f.order_date.focus();return;}
+   const collectedItems=[...itemsBox.querySelectorAll('.aoe-item-row')].map(r=>({
+    product_name:r.querySelector('[data-af="name"]').value.trim(),
+    selected_size:r.querySelector('[data-af="size"]').value.trim()||null,
+    quantity:Math.max(1,Math.round(Number(r.querySelector('[data-af="qty"]').value)||1)),
+    unit_price:Math.max(0,Number(r.querySelector('[data-af="rate"]').value)||0),
+   })).filter(x=>x.product_name);
+   if(!collectedItems.length){msgEl.textContent='Add at least one item with a name.';return;}
+   const {sub,deliv,disc,grand}=recalcTotals();
+   const patch={
+    created_at:dateVal+'T12:00:00+05:30',
+    status:f.status.value,
+    payment_status:f.payment_status.value,
+    customer_name:name,
+    phone:f.phone.value.trim(),
+    email:f.email.value.trim()||null,
+    address_line:f.address_line.value.trim()||'Shop counter sale',
+    city:f.city.value.trim()||'Jaunpur',
+    state:f.state.value.trim()||'Uttar Pradesh',
+    pincode:f.pincode.value.trim()||'222125',
+    payment_method:f.payment_method.value,
+    subtotal:sub,
+    delivery_charge:deliv,
+    discount:disc,
+    total:grand,
+    notes:f.notes.value.trim()||null,
+    internal_notes:adminUpsertDeadline(f.internal_notes.value,f.deadline.value),
+   };
+   btn.disabled=true;btn.textContent='Saving…';
+   const {error:uErr}=await supabase.from('orders').update(patch).eq('id',ord.id);
+   if(uErr){btn.disabled=false;btn.textContent='✔ Save Order Changes';msgEl.textContent='Order update failed: '+uErr.message;return;}
+   const {error:dErr}=await supabase.from('order_items').delete().eq('order_id',ord.id);
+   if(!dErr){
+    const insRows=collectedItems.map(x=>({
+     order_id:ord.id,
+     product_id:null,
+     product_name:x.product_name.slice(0,160),
+     selected_size:x.selected_size?x.selected_size.slice(0,120):null,
+     quantity:x.quantity,
+     unit_price:x.unit_price,
+     line_total:Math.round(x.quantity*x.unit_price*100)/100,
+    }));
+    const {error:iErr}=await supabase.from('order_items').insert(insRows);
+    if(iErr){btn.disabled=false;btn.textContent='✔ Save Order Changes';msgEl.textContent='Items update failed: '+iErr.message;return;}
+   }
+   if(f.payment_status.value===origPayStatus){
+    await syncAdminOrderPaymentStatus(ord.id);
+   }
+   btn.disabled=false;btn.textContent='✔ Save Order Changes';
+   showAdminToast('✅ Order #'+ord.order_number+' updated ✓');
+   await Promise.all([loadIntoModal(),loadOrders()]);
+  };
+
+  // Render Installments section
+  const allSubs=(ord.customer_payment_submissions||[])
+   .filter(p=>p.status!=='rejected')
+   .sort((a,b)=>String(a.verified_at||a.submitted_at||'').localeCompare(String(b.verified_at||b.submitted_at||'')));
+  const paidVer=allSubs.filter(p=>p.status==='verified').reduce((s,p)=>s+Number(p.amount||0),0);
+  const dueBal=Math.max(0,Number(ord.total||0)-paidVer);
+  dlg.querySelector('#aoe-pay-ledger').textContent='Total '+money(ord.total,'fixed')+' · Paid '+money(paidVer,'fixed')+' · Due '+money(dueBal,'fixed');
+
+  const instList=dlg.querySelector('#aoe-inst-list');
+  instList.replaceChildren();
+  if(!allSubs.length){
+   const empty=document.createElement('p');empty.className='subtle';empty.textContent='No installments recorded yet. Use the form below to add one.';
+   instList.append(empty);
+  }else{
+   allSubs.forEach((p,idx)=>{
+    const curDate=String(p.verified_at||p.submitted_at||adminTodayISO()).slice(0,10);
+    const curAmt=Number(p.amount||0);
+    const curMode=p.mode==='upi'?'upi':'cash';
+    const curStatus=p.status||'verified';
+    const row=document.createElement('div');
+    row.className='aoe-inst-row';
+    row.innerHTML=`<div class="aoe-inst-tag">#${idx+1}</div>
+     <input data-pi="date" type="date" value="${escapeHtml(curDate)}" aria-label="Installment date">
+     <input data-pi="amount" type="number" min="1" step="any" value="${curAmt}" aria-label="Amount">
+     <select data-pi="mode" aria-label="Mode"><option value="cash"${curMode==='cash'?' selected':''}>💵 Cash</option><option value="upi"${curMode==='upi'?' selected':''}>📱 UPI</option></select>
+     <input data-pi="ref" maxlength="120" placeholder="UTR / Note" value="${escapeHtml(p.transaction_reference||'')}" aria-label="Reference">
+     <select data-pi="status" aria-label="Status"><option value="verified"${curStatus==='verified'?' selected':''}>✅ Verified</option><option value="pending"${curStatus==='pending'?' selected':''}>⏳ Pending</option></select>
+     <div class="aoe-inst-btns">
+      <button type="button" class="primary-btn aoe-inst-save">💾 Save</button>
+      ${curStatus==='verified'?'<button type="button" class="secondary-btn aoe-inst-rev">↩️ Reverse</button>':''}
+      <button type="button" class="secondary-btn aoe-inst-del" title="Delete installment">🗑️</button>
+     </div>`;
+    row.querySelector('.aoe-inst-save').addEventListener('click',async(ev)=>{
+     const b=ev.currentTarget;
+     const newDate=(row.querySelector('[data-pi="date"]').value||'').trim().slice(0,10);
+     const newAmt=Number(row.querySelector('[data-pi="amount"]').value);
+     const newMode=row.querySelector('[data-pi="mode"]').value==='upi'?'upi':'cash';
+     const newRef=row.querySelector('[data-pi="ref"]').value.trim()||null;
+     const newStatus=row.querySelector('[data-pi="status"]').value==='pending'?'pending':'verified';
+     if(!/^\d{4}-\d{2}-\d{2}$/.test(newDate)||!(newAmt>0)){showAdminToast('Enter valid installment date and amount',true);return;}
+     b.disabled=true;b.textContent='…';
+     const isoTs=newDate+'T12:00:00+05:30';
+     const up={amount:newAmt,mode:newMode,transaction_reference:newRef,status:newStatus,submitted_at:isoTs};
+     if(newStatus==='verified')up.verified_at=isoTs;
+     const {error:pErr}=await supabase.from('customer_payment_submissions').update(up).eq('id',p.id);
+     if(pErr){b.disabled=false;b.textContent='💾 Save';showAdminToast('Installment update failed: '+pErr.message,true);return;}
+     try{
+      const {data:cbRows}=await supabase.from('shop_cashbook').select('id,mode').eq('direction','in').eq('amount',curAmt).eq('entry_date',curDate).order('created_at',{ascending:false}).limit(5);
+      const match=(cbRows||[]).find(r=>r.mode===curMode)||(cbRows||[])[0];
+      if(match?.id){await supabase.from('shop_cashbook').update({entry_date:newDate,amount:newAmt,mode:newMode}).eq('id',match.id);}
+     }catch{}
+     await syncAdminOrderPaymentStatus(ord.id);
+     b.disabled=false;b.textContent='💾 Save';
+     showAdminToast('✅ Installment #'+String(idx+1)+' updated ('+newDate+' · '+money(newAmt,'fixed')+')');
+     await Promise.all([loadIntoModal(),loadOrders()]);
+    });
+    row.querySelector('.aoe-inst-rev')?.addEventListener('click',async(ev)=>{
+     const reason=prompt('Reverse payment of '+money(curAmt,'fixed')+'?\nEnter reason:');
+     if(reason===null)return;
+     if(!reason.trim()){showAdminToast('Reason is required',true);return;}
+     const b=ev.currentTarget;b.disabled=true;
+     const {data:rData,error:rErr}=await supabase.rpc('reverse_payment',{p_id:p.id,p_reason:reason.trim()});
+     b.disabled=false;
+     if(rErr||!rData?.ok){showAdminToast(rErr?rErr.message:(rData?.message||'Reverse failed'),true);return;}
+     showAdminToast('↩️ Payment reversed ✓');
+     await Promise.all([loadIntoModal(),loadOrders()]);
+    });
+    row.querySelector('.aoe-inst-del').addEventListener('click',async(ev)=>{
+     if(!confirm('Delete installment #'+String(idx+1)+' ('+money(curAmt,'fixed')+' on '+curDate+') permanently?'))return;
+     const b=ev.currentTarget;b.disabled=true;
+     const {error:delErr}=await supabase.from('customer_payment_submissions').delete().eq('id',p.id);
+     b.disabled=false;
+     if(delErr){showAdminToast('Delete failed: '+delErr.message,true);return;}
+     await syncAdminOrderPaymentStatus(ord.id);
+     showAdminToast('🗑️ Installment deleted ✓');
+     await Promise.all([loadIntoModal(),loadOrders()]);
+    });
+    instList.append(row);
+   });
+  }
+
+  // Add New Installment form
+  const addF=dlg.querySelector('#aoe-add-inst-form');
+  addF.reset();
+  addF.paid_date.value=adminTodayISO();
+  addF.onsubmit=async(ev)=>{
+   ev.preventDefault();
+   const msgEl=dlg.querySelector('#aoe-inst-msg');
+   const btn=dlg.querySelector('#aoe-add-inst-btn');
+   msgEl.textContent='';
+   const paidDate=(addF.paid_date.value||adminTodayISO()).slice(0,10);
+   const amt=Number(addF.amount.value);
+   const mode=addF.mode.value==='upi'?'upi':'cash';
+   const ref=addF.ref.value.trim()||null;
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(paidDate)||!(amt>0)){msgEl.textContent='Enter a valid date and amount.';return;}
+   btn.disabled=true;btn.textContent='Adding…';
+   const {data:rp,error:rpErr}=await supabase.rpc('record_payment',{p_order_id:ord.id,p_amount:amt,p_mode:mode,p_ref:ref});
+   if(!rpErr&&rp?.ok){
+    if(paidDate!==adminTodayISO()){
+     const isoTs=paidDate+'T12:00:00+05:30';
+     let payId=rp.payment_id||rp.id||null;
+     if(!payId){
+      const {data:latest}=await supabase.from('customer_payment_submissions').select('id').eq('order_id',ord.id).eq('status','verified').eq('amount',amt).order('submitted_at',{ascending:false}).limit(1).maybeSingle();
+      payId=latest?.id||null;
+     }
+     if(payId){await supabase.from('customer_payment_submissions').update({submitted_at:isoTs,verified_at:isoTs}).eq('id',payId);}
+     const {data:cb}=await supabase.from('shop_cashbook').select('id').eq('direction','in').eq('amount',amt).eq('entry_date',adminTodayISO()).order('created_at',{ascending:false}).limit(1).maybeSingle();
+     if(cb?.id){await supabase.from('shop_cashbook').update({entry_date:paidDate}).eq('id',cb.id);}
+    }
+   }else{
+    // Direct admin insert fallback
+    const isoTs=paidDate+'T12:00:00+05:30';
+    const {error:insErr}=await supabase.from('customer_payment_submissions').insert({
+     order_id:ord.id,
+     phone:ord.phone||'',
+     amount:amt,
+     mode,
+     transaction_reference:ref,
+     status:'verified',
+     submitted_at:isoTs,
+     verified_at:isoTs,
+    });
+    if(insErr){btn.disabled=false;btn.textContent='➕ Add Installment';msgEl.textContent='Could not add installment: '+insErr.message;return;}
+    await syncAdminOrderPaymentStatus(ord.id);
+   }
+   btn.disabled=false;btn.textContent='➕ Add Installment';
+   showAdminToast('✅ Installment added ('+paidDate+' · '+money(amt,'fixed')+')');
+   await Promise.all([loadIntoModal(),loadOrders()]);
+  };
+
+  // Delete Order button (moves to 90-day bin)
+  dlg.querySelector('#aoe-delete-order').onclick=async()=>{
+   if(!confirm('Move Order #'+ord.order_number+' ('+ord.customer_name+') to the 90-day Recycle Bin?'))return;
+   const {data:dr,error:dErr}=await supabase.rpc('owner_delete',{p_table:'orders',p_id:ord.id});
+   if(dErr||!dr?.ok){showAdminToast(dErr?dErr.message:(dr?.message||'Delete failed'),true);return;}
+   dlg.hidden=true;
+   showAdminToast('🗑️ Order #'+ord.order_number+' moved to Recycle Bin');
+   loadOrders();
+  };
+
+  dlg.hidden=false;
+ };
+
+ await loadIntoModal();
 }
 function showAdminToast(text,isErr=false){
  let el=document.getElementById('admin-toast-bar');

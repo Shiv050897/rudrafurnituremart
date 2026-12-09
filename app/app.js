@@ -494,6 +494,227 @@ async function recordOrderInstallment(orderId, { amount, mode = 'cash', ref = ''
   return { data, error: null };
 }
 
+// Recalculate and sync orders.payment_status after any installment or order total edit
+async function syncOrderPaymentStatus(orderId) {
+  if (!orderId) return;
+  const [{ data: ord }, { data: subs }] = await Promise.all([
+    supabase.from('orders').select('total,status').eq('id', orderId).maybeSingle(),
+    supabase.from('customer_payment_submissions').select('amount,status').eq('order_id', orderId),
+  ]);
+  if (!ord) return;
+  const total = Number(ord.total || 0);
+  const paid = (subs || []).filter((p) => p.status === 'verified').reduce((s, p) => s + Number(p.amount || 0), 0);
+  const nextPayStatus = (total > 0 && paid >= total - 0.01) ? 'paid' : (paid > 0.009 ? 'partial' : 'pending');
+  await supabase.from('orders').update({ payment_status: nextPayStatus }).eq('id', orderId);
+  const hit = ordersCache.find((x) => x.id === orderId);
+  if (hit) hit.payment_status = nextPayStatus;
+}
+
+// Update an order's date (created_at) directly — available to Manager and Admin
+async function saveOrderDateOnly(orderId, newDateIso) {
+  const cleanDate = String(newDateIso || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    return { error: { message: 'सही तारीख़ चुनें / Pick a valid date' } };
+  }
+  const isoTs = `${cleanDate}T12:00:00+05:30`;
+  const { error } = await supabase.from('orders').update({ created_at: isoTs }).eq('id', orderId);
+  if (error) return { error };
+  const hit = ordersCache.find((x) => x.id === orderId);
+  if (hit) hit.created_at = isoTs;
+  return { error: null, created_at: isoTs };
+}
+
+// Update an existing installment (date, amount, mode, UTR/ref, and Admin status) + sync shop_cashbook & orders.payment_status
+async function saveEditedInstallment({ payId, orderId, paidDate, amount, mode, ref, status, oldDate, oldAmount, oldMode, oldStatus }) {
+  const cleanDate = String(paidDate || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    return { error: { message: 'सही तारीख़ चुनें / Enter a valid date' } };
+  }
+  const numAmt = Number(amount);
+  if (!(numAmt > 0)) {
+    return { error: { message: 'सही रक़म लिखें / Enter a valid amount' } };
+  }
+  const cleanMode = mode === 'upi' ? 'upi' : 'cash';
+  const cleanRef = String(ref || '').trim() || null;
+  const targetStatus = (isOwner() && ['verified', 'pending'].includes(status)) ? status : (oldStatus || 'verified');
+  const isoTs = `${cleanDate}T12:00:00+05:30`;
+  const patch = {
+    amount: numAmt,
+    mode: cleanMode,
+    transaction_reference: cleanRef,
+    submitted_at: isoTs,
+  };
+  if (targetStatus === 'verified') {
+    patch.verified_at = isoTs;
+  }
+  if (isOwner() && ['verified', 'pending'].includes(status)) {
+    patch.status = status;
+  }
+  const { error } = await supabase
+    .from('customer_payment_submissions')
+    .update(patch)
+    .eq('id', payId);
+  if (error) return { error };
+
+  // Sync matching shop_cashbook entry (best-effort)
+  try {
+    const prevDate = String(oldDate || '').slice(0, 10);
+    const prevAmt = Number(oldAmount || 0);
+    if (prevDate && prevAmt > 0) {
+      let q = supabase
+        .from('shop_cashbook')
+        .select('id,mode')
+        .eq('direction', 'in')
+        .eq('amount', prevAmt)
+        .eq('entry_date', prevDate)
+        .order('created_at', { ascending: false })
+        .limit(5);
+      const { data: cbRows } = await q;
+      const match = (cbRows || []).find((r) => !oldMode || r.mode === oldMode) || (cbRows || [])[0];
+      if (match?.id) {
+        await supabase
+          .from('shop_cashbook')
+          .update({ entry_date: cleanDate, amount: numAmt, mode: cleanMode })
+          .eq('id', match.id);
+      }
+    }
+  } catch { /* non-blocking cashbook sync */ }
+
+  await syncOrderPaymentStatus(orderId);
+  return { error: null };
+}
+
+// Installment Edit Sheet controller
+let _oieAfterFn = null;
+function setOieMode(mode) {
+  const clean = mode === 'upi' ? 'upi' : 'cash';
+  $('#oie-mode-seg')?.querySelectorAll('[data-oiem]').forEach((b) => {
+    b.classList.toggle('is-on', b.dataset.oiem === clean);
+  });
+}
+function getOieMode() {
+  return $('#oie-mode-seg [data-oiem].is-on')?.dataset.oiem || 'cash';
+}
+function openInstallmentEditSheet(inst, orderId, orderNo, afterFn) {
+  const sheet = $('#ord-inst-edit-sheet');
+  const form = $('#ord-inst-edit-form');
+  if (!sheet || !form || !inst) return;
+  _oieAfterFn = afterFn || null;
+  form.reset();
+  msg('#oie-msg', '');
+  const curDate = String(inst.verified_at || inst.submitted_at || todayISO()).slice(0, 10);
+  const curMode = inst.mode === 'upi' ? 'upi' : 'cash';
+  const curStatus = inst.status || 'verified';
+  form.pay_id.value = inst.id;
+  form.order_id.value = orderId;
+  form.old_date.value = curDate;
+  form.old_amount.value = String(Number(inst.amount || 0));
+  form.old_mode.value = curMode;
+  form.old_status.value = curStatus;
+  form.paid_date.value = curDate;
+  form.amount.value = String(Number(inst.amount || 0));
+  form.ref.value = inst.transaction_reference || '';
+  setOieMode(curMode);
+  const subEl = $('#oie-sub');
+  if (subEl) {
+    subEl.textContent = `${orderNo ? `ऑर्डर #${orderNo} · ` : ''}${rupee(inst.amount)} (${hiDate(curDate)})`;
+  }
+  const adminRow = $('#oie-admin-row');
+  if (adminRow) {
+    const canAdmin = isOwner();
+    adminRow.hidden = !canAdmin;
+    if (canAdmin && form.status) form.status.value = curStatus === 'pending' ? 'pending' : 'verified';
+    const revBtn = $('#oie-reverse-btn');
+    if (revBtn) revBtn.hidden = !canAdmin || curStatus !== 'verified';
+  }
+  sheet.hidden = false;
+  setTimeout(() => form.paid_date?.focus(), 40);
+}
+$('#oie-mode-seg')?.querySelectorAll('[data-oiem]').forEach((b) => b.addEventListener('click', () => setOieMode(b.dataset.oiem)));
+$('#oie-cancel')?.addEventListener('click', () => { $('#ord-inst-edit-sheet').hidden = true; });
+$('#ord-inst-edit-sheet')?.addEventListener('click', (ev) => { if (ev.target === ev.currentTarget) ev.currentTarget.hidden = true; });
+$('#oie-reverse-btn')?.addEventListener('click', async () => {
+  if (!isOwner()) return;
+  const f = $('#ord-inst-edit-form');
+  const payId = f?.pay_id?.value;
+  const amt = Number(f?.old_amount?.value || 0);
+  if (!payId) return;
+  const reason = prompt(`${rupee(amt)} की किस्त वापस (रद्द) करें?\nकारण लिखें / Write the reason:`);
+  if (reason === null) return;
+  if (!reason.trim()) { msg('#oie-msg', 'कारण लिखना ज़रूरी है / Reason is required.'); return; }
+  const btn = $('#oie-reverse-btn'); btn.disabled = true;
+  const { data, error } = await supabase.rpc('reverse_payment', { p_id: payId, p_reason: reason.trim() });
+  btn.disabled = false;
+  if (error || !data?.ok) { msg('#oie-msg', error ? friendly(error) : (data?.message || 'नहीं हुआ')); return; }
+  $('#ord-inst-edit-sheet').hidden = true;
+  toast(`↩️ किस्त वापस हुई · बाक़ी ${rupee(data.balance)}`);
+  if (typeof _oieAfterFn === 'function') await _oieAfterFn();
+});
+$('#ord-inst-edit-form')?.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const btn = $('#oie-save');
+  msg('#oie-msg', '');
+  const paidDate = (f.paid_date.value || '').trim();
+  const amount = Number(f.amount.value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidDate)) { msg('#oie-msg', 'कृपया किस्त की तारीख़ चुनें।'); f.paid_date.focus(); return; }
+  if (!(amount > 0)) { msg('#oie-msg', 'कृपया सही रक़म लिखें।'); f.amount.focus(); return; }
+  btn.disabled = true;
+  const res = await saveEditedInstallment({
+    payId: f.pay_id.value,
+    orderId: f.order_id.value,
+    paidDate,
+    amount,
+    mode: getOieMode(),
+    ref: f.ref.value,
+    status: isOwner() ? f.status?.value : f.old_status.value,
+    oldDate: f.old_date.value,
+    oldAmount: Number(f.old_amount.value || 0),
+    oldMode: f.old_mode.value,
+    oldStatus: f.old_status.value,
+  });
+  btn.disabled = false;
+  if (res.error) { msg('#oie-msg', friendly(res.error)); return; }
+  $('#ord-inst-edit-sheet').hidden = true;
+  toast(`✅ किस्त अपडेट हुई (${hiDate(paidDate)} · ${rupee(amount)})`);
+  if (typeof _oieAfterFn === 'function') await _oieAfterFn();
+});
+
+// Quick Order Date Edit Sheet controller
+let _odeAfterFn = null;
+function openOrderDateEditSheet(orderId, orderNo, currentDateIso, afterFn) {
+  const sheet = $('#ord-date-edit-sheet');
+  const form = $('#ord-date-edit-form');
+  if (!sheet || !form || !orderId) return;
+  _odeAfterFn = afterFn || null;
+  form.reset();
+  msg('#ode-msg', '');
+  const curDate = String(currentDateIso || todayISO()).slice(0, 10);
+  form.order_id.value = orderId;
+  form.order_date.value = curDate;
+  const sub = $('#ode-sub');
+  if (sub) sub.textContent = `${orderNo ? `ऑर्डर #${orderNo} · ` : ''}वर्तमान तारीख़: ${hiDate(curDate)}`;
+  sheet.hidden = false;
+  setTimeout(() => form.order_date?.focus(), 40);
+}
+$('#ode-cancel')?.addEventListener('click', () => { $('#ord-date-edit-sheet').hidden = true; });
+$('#ord-date-edit-sheet')?.addEventListener('click', (ev) => { if (ev.target === ev.currentTarget) ev.currentTarget.hidden = true; });
+$('#ord-date-edit-form')?.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const btn = $('#ode-save');
+  msg('#ode-msg', '');
+  const dt = (f.order_date.value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) { msg('#ode-msg', 'सही ऑर्डर तारीख़ चुनें।'); f.order_date.focus(); return; }
+  btn.disabled = true;
+  const res = await saveOrderDateOnly(f.order_id.value, dt);
+  btn.disabled = false;
+  if (res.error) { msg('#ode-msg', friendly(res.error)); return; }
+  $('#ord-date-edit-sheet').hidden = true;
+  toast(`✅ ऑर्डर तारीख़ अपडेट हुई: ${hiDate(dt)}`);
+  if (typeof _odeAfterFn === 'function') await _odeAfterFn();
+});
+
 // ---------- Order deadline helpers (persisted cleanly in orders.internal_notes) ----------
 const DEADLINE_RE = /\[DEADLINE:(\d{4}-\d{2}-\d{2})\]/;
 function extractOrderDeadline(o) {
@@ -767,7 +988,7 @@ function renderOrders(rows, searchTerm = '') {
     const instHtml = verifiedPays.length
       ? `<details class="ord-inst-mini"><summary>💳 किस्तें (${verifiedPays.length} · ${rupee(paidSoFar)}) <small>Installments</small></summary><ul>${verifiedPays.map((p, k) => {
           const dt = fullDateDay(p.verified_at || p.submitted_at);
-          return `<li><span>#${k + 1} · 📅 ${dt.date}${dt.hiDay ? ` (${dt.hiDay})` : ''} · ${MODE[p.mode] || p.mode}${p.transaction_reference ? ` · ${esc(p.transaction_reference)}` : ''}</span><b>${rupee(p.amount)}</b></li>`;
+          return `<li><span>#${k + 1} · 📅 ${dt.date}${dt.hiDay ? ` (${dt.hiDay})` : ''} · ${MODE[p.mode] || p.mode}${p.transaction_reference ? ` · ${esc(p.transaction_reference)}` : ''}</span><span class="ord-inst-mini-r"><b>${rupee(p.amount)}</b><button type="button" class="ord-inst-mini-edit" data-edit-inst="${p.id}" data-oid="${o.id}" title="किस्त बदलें / Edit installment">✏️</button></span></li>`;
         }).join('')}</ul></details>`
       : '';
     const linkedPrj = getProjectsMod().getProjectForOrder(o.id);
@@ -804,7 +1025,8 @@ function renderOrders(rows, searchTerm = '') {
         <div class="ord-exp-meta">
           <div class="ord-exp-id-row">
             <span class="ord-uid-pill">🆔 #${esc(o.order_number)}</span>
-            <span class="ord-exp-sub">${o.city ? `${esc(o.city)} · ` : ''}${ago(o.created_at)}</span>
+            <button type="button" class="ord-date-chip-btn" data-edit-odate="${o.id}" title="ऑर्डर तारीख़ बदलें / Edit order date">📅 ${hiDate(String(o.created_at || '').slice(0, 10))} ✏️</button>
+            ${o.city ? `<span class="ord-exp-sub">${esc(o.city)}</span>` : ''}
           </div>
           <div class="ord-exp-badges">
             <span class="ord-stage-tag">${st[1]} ${st[2]} <small>${st[3]}</small></span>
@@ -940,6 +1162,17 @@ function renderOrders(rows, searchTerm = '') {
     }
   });
   box.querySelectorAll('[data-edit-ord]').forEach((b) => b.addEventListener('click', () => editOrder(b.dataset.editOrd, { expandEdit: true })));
+  box.querySelectorAll('[data-edit-odate]').forEach((b) => b.addEventListener('click', () => {
+    const ordRow = rowById.get(b.dataset.editOdate);
+    if (!ordRow) return;
+    openOrderDateEditSheet(ordRow.id, ordRow.order_number, String(ordRow.created_at || '').slice(0, 10), () => loadOrders());
+  }));
+  box.querySelectorAll('[data-edit-inst]').forEach((b) => b.addEventListener('click', () => {
+    const ordRow = rowById.get(b.dataset.oid);
+    const inst = (ordRow?.customer_payment_submissions || []).find((p) => p.id === b.dataset.editInst);
+    if (!ordRow || !inst) return;
+    openInstallmentEditSheet(inst, ordRow.id, ordRow.order_number, () => loadOrders());
+  }));
   bindRemindButtons(box);
   box.querySelectorAll('[data-cancel-ord]').forEach((b) => b.addEventListener('click', () => openCancelSheet(b.dataset)));
   box.querySelectorAll('[data-reverse]').forEach((b) => b.addEventListener('click', async () => {
@@ -4410,6 +4643,7 @@ const STAGE_HI = {
   cancelled: '❌ रद्द (Cancelled)',
 };
 let ordOrigStatus = '';
+let ordOrigDate = '';
 let ordSubmitting = false;
 function setOrdStage(v) {
   const f = $('#ord-form');
@@ -4714,6 +4948,7 @@ function renderOrdInstHistory(orderId, subs) {
   if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
   const verified = list.filter((p) => p.status === 'verified');
   const vSum = verified.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const byId = new Map(list.map((p) => [p.id, p]));
   box.hidden = false;
   let k = 0;
   box.innerHTML = `<div class="ord-inst-hist">
@@ -4729,11 +4964,19 @@ function renderOrdInstHistory(orderId, subs) {
         </div>
         <div class="ord-inst-hamt">
           <b>${rupee(p.amount)}</b>
-          ${isVer && isOwner() ? `<button type="button" class="del" data-ordrev="${p.id}" data-amt="${rupee(p.amount)}">↩️ वापस</button>` : ''}
+          <div class="ord-inst-hacts">
+            <button type="button" class="del is-edit" data-ord-edit-inst="${p.id}">✏️ बदलें</button>
+            ${isVer && isOwner() ? `<button type="button" class="del" data-ordrev="${p.id}" data-amt="${rupee(p.amount)}">↩️ वापस</button>` : ''}
+          </div>
         </div>
       </div>`;
     }).join('')}
   </div>`;
+  box.querySelectorAll('[data-ord-edit-inst]').forEach((b) => b.addEventListener('click', () => {
+    const inst = byId.get(b.dataset.ordEditInst);
+    if (!inst) return;
+    openInstallmentEditSheet(inst, orderId, ordCurrentNumber, () => editOrder(orderId, { expandEdit: true }));
+  }));
   box.querySelectorAll('[data-ordrev]').forEach((b) => b.addEventListener('click', async () => {
     const reason = prompt(`${b.dataset.amt} की किस्त वापस (रद्द) करें?\nकारण लिखें / Write the reason:`);
     if (reason === null) return;
@@ -4741,7 +4984,7 @@ function renderOrdInstHistory(orderId, subs) {
     const { data, error } = await supabase.rpc('reverse_payment', { p_id: b.dataset.ordrev, p_reason: reason.trim() });
     if (error || !data?.ok) { toast(error ? friendly(error) : (data?.message || 'नहीं हुआ')); return; }
     toast(`↩️ किस्त वापस हुई · बाक़ी ${rupee(data.balance)}`);
-    editOrder(orderId);
+    editOrder(orderId, { expandEdit: true });
   }));
 }
 
@@ -4802,7 +5045,10 @@ function renderOrderSummaryView(o, extra, subs, upi, invoiceNo = '') {
 
       <div class="os-meta-grid">
         <div class="os-meta-box">
-          <span>📅 ऑर्डर तारीख़ · Order Date</span>
+          <div class="os-meta-box-head">
+            <span>📅 ऑर्डर तारीख़ · Order Date</span>
+            <button type="button" class="os-date-edit-btn" id="ord-sum-edit-date">✏️ तारीख़ बदलें</button>
+          </div>
           <b>${dt.date}${dt.hiDay ? ` (${dt.hiDay})` : ''}</b>
           ${dt.enDay ? `<small>${dt.enDay}</small>` : ''}
         </div>
@@ -4884,7 +5130,10 @@ function renderOrderSummaryView(o, extra, subs, upi, invoiceNo = '') {
           return `<div class="os-inst-card">
             <div class="os-inst-top">
               <b>${isVer ? `किस्त #${k + 1} · Installment #${k + 1}` : '⏳ जाँच बाक़ी · Pending Verification'}</b>
-              <span class="os-inst-amt">${rupee(p.amount)}</span>
+              <div class="os-inst-head-r">
+                <span class="os-inst-amt">${rupee(p.amount)}</span>
+                <button type="button" class="os-inst-edit-btn" data-sum-edit-inst="${p.id}">✏️ बदलें</button>
+              </div>
             </div>
             <div class="os-inst-details">
               <span>📅 ${pdt.date}${pdt.hiDay ? ` (${pdt.hiDay})` : ''}${pdt.enDay ? ` · ${pdt.enDay}` : ''}</span>
@@ -4934,10 +5183,19 @@ function renderOrderSummaryView(o, extra, subs, upi, invoiceNo = '') {
     </div>
   </div>`;
 
+  const subMap = new Map(validSubs.map((p) => [p.id, p]));
   $('#os-copy-id')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(o.order_number || ''); toast(`📋 कॉपी हुआ: #${o.order_number}`); }
     catch { toast(`#${o.order_number}`); }
   });
+  $('#ord-sum-edit-date')?.addEventListener('click', () => {
+    openOrderDateEditSheet(o.id, o.order_number, String(o.created_at || '').slice(0, 10), () => editOrder(o.id, { expandEdit: false }));
+  });
+  box.querySelectorAll('[data-sum-edit-inst]').forEach((b) => b.addEventListener('click', () => {
+    const inst = subMap.get(b.dataset.sumEditInst);
+    if (!inst) return;
+    openInstallmentEditSheet(inst, o.id, o.order_number, () => editOrder(o.id, { expandEdit: false }));
+  }));
   $('#ord-sum-wa-pdf')?.addEventListener('click', (ev) => sendBillPdfOnWhatsApp(o.id, ev.currentTarget));
   $('#ord-sum-dl-pdf')?.addEventListener('click', async (ev) => {
     const b = ev.currentTarget; const old = b.innerHTML; b.disabled = true; b.innerHTML = '⏳ PDF बन रहा…';
@@ -5017,8 +5275,10 @@ async function openOrderForm() {
   if (f.note) f.note.value = extra.notes || '';
   if (f.deadline) f.deadline.value = extractOrderDeadline(extra);
   if (f.internal_notes) f.internal_notes.value = stripDeadlineTag(extra.internal_notes);
-  if (f.delivery) { f.delivery.value = Number(extra.delivery_charge) || ''; f.delivery.disabled = !!o.billed; }
-  f.date.value = String(o.created_at).slice(0, 10); f.date.disabled = true;
+  const lockBilled = !!o.billed && !isOwner();
+  if (f.delivery) { f.delivery.value = Number(extra.delivery_charge) || ''; f.delivery.disabled = lockBilled; }
+  f.date.value = String(o.created_at).slice(0, 10); f.date.disabled = false; f.date.removeAttribute('max');
+  ordOrigDate = f.date.value;
   ordOrigStatus = extra.status || '';
   setOrdStage(extra.status || 'received');
 
@@ -5044,13 +5304,15 @@ async function openOrderForm() {
   renderOrdInstHistory(o.id, subs);
   if ($('#ord-paid-before')) {
     $('#ord-paid-before').hidden = false;
-    $('#ord-paid-before').innerHTML = o.billed
-      ? '🧾 बिल बन चुका है — सामान नहीं बदलेगा, लेकिन किस्तें, ग्राहक विवरण, स्थिति और नोट अपडेट कर सकते हैं। <span class="en">Bill made: items locked, but you can add installments &amp; edit details.</span>'
-      : `पहले मिला / Paid so far: <b>${rupee(ordPaidBefore)}</b> · बाक़ी / Remaining: <b>${rupee(bal)}</b>`;
+    $('#ord-paid-before').innerHTML = o.billed && isOwner()
+      ? '👑 एडमिन पूर्ण अधिकार — बिल बन चुका है, फिर भी आप ऑर्डर तारीख़, सामान, दाम, किस्तें और सभी विवरण बदल सकते हैं। <span class="en">Admin full authority: edit order date, items, prices, installments &amp; all details.</span>'
+      : o.billed
+        ? '🧾 बिल बन चुका है — सामान नहीं बदलेगा, लेकिन ऑर्डर तारीख़, किस्तें, ग्राहक विवरण, स्थिति और नोट अपडेट कर सकते हैं। <span class="en">Bill made: items locked, but you can edit order date, installments &amp; details.</span>'
+        : `पहले मिला / Paid so far: <b>${rupee(ordPaidBefore)}</b> · बाक़ी / Remaining: <b>${rupee(bal)}</b>`;
   }
 
   (o.items || []).forEach((it) => ordItemRow(it)); if (!(o.items || []).length) ordItemRow();
-  if (o.billed) {
+  if (lockBilled) {
     document.querySelectorAll('#ord-items input, #ord-items button, #ord-add, #ord-item-chips button').forEach((x) => { x.disabled = true; });
   }
   ordBilled = !!o.billed; ordOfferOldRender(o);
@@ -5171,7 +5433,7 @@ $('#ord-uid-copy')?.addEventListener('click', async () => {
 
 // 1-tap furniture quick-chips: fills empty item row or adds a new one, then jumps right to Price ₹
 $('#ord-item-chips')?.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
-  if (ordBilled) return;
+  if (ordBilled && !isOwner()) return;
   const rows = [...document.querySelectorAll('#ord-items .ord-item')];
   let target = rows.find((r) => !r.querySelector('[data-f="name"]').value.trim() && !r.querySelector('[data-f="rate"]').value.trim());
   if (target) target.querySelector('[data-f="name"]').value = b.dataset.preset;
@@ -5487,21 +5749,78 @@ $('#ord-form').addEventListener('submit', async (e) => {
       if (Object.keys(extraPatch).length) await supabase.from('orders').update(extraPatch).eq('id', orderId);
     }
   } else {
-    res = await updateOrderWithOptionalPhone({ orderId, cust, items: document.querySelector('#ord-items input:disabled') ? null : items });
-    if (!res.error && res.data?.ok && offers) res = await supabase.rpc('staff_apply_offers', { p_order: orderId, p_offers: offers });
-    if (!res.error && res.data?.ok) {
-      const extraPatch = {
+    const newDateIso = (f.date.value || '').trim().slice(0, 10);
+    const itemsDisabled = !!document.querySelector('#ord-items input:disabled');
+    const adminDirectUpdateOrder = async () => {
+      const cleanPhoneDirect = validPhone10(cust.phone);
+      const ordPatch = {
+        customer_name: cust.name,
+        phone: cleanPhoneDirect,
+        email: cust.email || null,
+        address_line: cust.address || 'दुकान से ख़रीद · Shop counter sale',
         city: cust.city || 'Jaunpur',
         pincode: cust.pincode || '222125',
         notes: f.note?.value.trim() || null,
         internal_notes: upsertDeadlineTag(f.internal_notes?.value || '', f.deadline?.value || ''),
+        subtotal: sub,
+        delivery_charge: deliv,
+        discount: disc,
+        total,
       };
-      // Only update status when order wasn't cancelled and user actually chose a different valid non-cancelled stage
-      if (ordOrigStatus !== 'cancelled' && f.status.value && f.status.value !== 'cancelled' && f.status.value !== ordOrigStatus) {
-        extraPatch.status = f.status.value;
+      if (newDateIso && /^\d{4}-\d{2}-\d{2}$/.test(newDateIso) && newDateIso !== ordOrigDate) {
+        ordPatch.created_at = `${newDateIso}T12:00:00+05:30`;
       }
-      if (!ordBilled) { extraPatch.delivery_charge = deliv; extraPatch.total = total; }
-      await supabase.from('orders').update(extraPatch).eq('id', orderId);
+      if (ordOrigStatus !== 'cancelled' && f.status.value && f.status.value !== 'cancelled' && f.status.value !== ordOrigStatus) {
+        ordPatch.status = f.status.value;
+      }
+      const { error: uErr } = await supabase.from('orders').update(ordPatch).eq('id', orderId);
+      if (uErr) return { data: null, error: uErr };
+      if (!itemsDisabled && items.length) {
+        const { error: dErr } = await supabase.from('order_items').delete().eq('order_id', orderId);
+        if (dErr) return { data: null, error: dErr };
+        const rowsToIns = items.map((x) => ({
+          order_id: orderId,
+          product_id: null,
+          product_name: String(x.name || '').slice(0, 160),
+          unit_price: Number(x.rate),
+          quantity: Math.round(Number(x.qty)),
+          line_total: Math.round(Number(x.qty) * Number(x.rate) * 100) / 100,
+          selected_size: x.size ? String(x.size).slice(0, 120) : null,
+        }));
+        const { error: iErr } = await supabase.from('order_items').insert(rowsToIns);
+        if (iErr) return { data: null, error: iErr };
+      }
+      await syncOrderPaymentStatus(orderId);
+      return { data: { ok: true, order_id: orderId }, error: null };
+    };
+
+    if (isOwner() && ordBilled) {
+      res = await adminDirectUpdateOrder();
+    } else {
+      res = await updateOrderWithOptionalPhone({ orderId, cust, items: itemsDisabled ? null : items });
+      if ((res.error || !res.data?.ok) && isOwner()) {
+        res = await adminDirectUpdateOrder();
+      } else {
+        if (!res.error && res.data?.ok && offers) res = await supabase.rpc('staff_apply_offers', { p_order: orderId, p_offers: offers });
+        if (!res.error && res.data?.ok) {
+          const extraPatch = {
+            city: cust.city || 'Jaunpur',
+            pincode: cust.pincode || '222125',
+            notes: f.note?.value.trim() || null,
+            internal_notes: upsertDeadlineTag(f.internal_notes?.value || '', f.deadline?.value || ''),
+          };
+          if (newDateIso && /^\d{4}-\d{2}-\d{2}$/.test(newDateIso) && newDateIso !== ordOrigDate) {
+            extraPatch.created_at = `${newDateIso}T12:00:00+05:30`;
+          }
+          // Only update status when order wasn't cancelled and user actually chose a different valid non-cancelled stage
+          if (ordOrigStatus !== 'cancelled' && f.status.value && f.status.value !== 'cancelled' && f.status.value !== ordOrigStatus) {
+            extraPatch.status = f.status.value;
+          }
+          if (!ordBilled || isOwner()) { extraPatch.delivery_charge = deliv; extraPatch.total = total; }
+          await supabase.from('orders').update(extraPatch).eq('id', orderId);
+          await syncOrderPaymentStatus(orderId);
+        }
+      }
     }
   }
 

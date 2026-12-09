@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=54">
+<link rel="stylesheet" href="app.css?v=55">
 </head>
 <body>
 <header class="bar">
@@ -280,7 +280,7 @@
       <div class="card ob-card" id="ob-cust">
         <div class="ob-card-head">
           <h2><span class="ob-n">1</span> 🙋 ग्राहक <small class="en">Customer</small></h2>
-          <label class="ob-inline-date">📅 <input name="date" type="date" aria-label="ऑर्डर की तारीख़"></label>
+          <label class="ob-inline-date">📅 ऑर्डर तारीख़ <input name="date" type="date" aria-label="ऑर्डर की तारीख़"></label>
         </div>
         <div class="ob-grid2">
           <label class="ob-fld">नाम * <small>Name</small><input name="name" maxlength="120" autocomplete="off" enterkeyhint="next" placeholder="जैसे: रमेश यादव"></label>
@@ -1417,7 +1417,62 @@
   </form>
 </div>
 
+<!-- Installment Edit Sheet (Manager & Admin: edit date, amount, mode, UTR; Admin: status/reverse) -->
+<div class="sheet" id="ord-inst-edit-sheet" hidden>
+  <form class="sheet-card form" id="ord-inst-edit-form" novalidate>
+    <h2 id="oie-title">✏️ किस्त विवरण बदलें <small class="en">Edit installment</small></h2>
+    <p class="hint" id="oie-sub" style="margin:2px 0 8px"></p>
+    <input type="hidden" name="pay_id">
+    <input type="hidden" name="order_id">
+    <input type="hidden" name="old_date">
+    <input type="hidden" name="old_amount">
+    <input type="hidden" name="old_mode">
+    <input type="hidden" name="old_status">
+    <div class="row">
+      <label>📅 किस्त की तारीख़ <small>Installment date</small><input name="paid_date" type="date" required></label>
+      <label>💰 रक़म ₹ <small>Amount</small><input name="amount" class="amount" type="number" inputmode="numeric" min="1" step="any" required></label>
+    </div>
+    <div>
+      <span class="hint" style="display:block;margin-bottom:6px">💳 भुगतान माध्यम <small>Mode</small></span>
+      <div class="toggle" id="oie-mode-seg" role="group" aria-label="भुगतान माध्यम">
+        <button type="button" data-oiem="cash" class="is-on">💵 नकद<small>Cash</small></button>
+        <button type="button" data-oiem="upi">📱 UPI / ऑनलाइन<small>UPI / Online</small></button>
+      </div>
+    </div>
+    <label>🔢 UTR / संदर्भ / नोट <small>Reference / note (optional)</small><input name="ref" maxlength="120" autocomplete="off" placeholder="जैसे: नकद मिला / UPI UTR नं."></label>
+    <div id="oie-admin-row" class="oie-admin-box" hidden>
+      <label>👑 स्थिति (एडमिन अधिकार) <small>Status (Admin only)</small>
+        <select name="status">
+          <option value="verified">✅ पक्का / Verified</option>
+          <option value="pending">⏳ जाँच बाक़ी / Pending</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-soft small btn-danger-soft" id="oie-reverse-btn">↩️ यह किस्त वापस / रद्द करें<small>Reverse installment (Admin)</small></button>
+    </div>
+    <div class="row-btns">
+      <button class="btn btn-main btn-big" type="submit" id="oie-save">✔ किस्त अपडेट करें <small>Save installment</small></button>
+      <button class="btn btn-soft" type="button" id="oie-cancel">✖ बंद <small>Cancel</small></button>
+    </div>
+    <p class="msg" id="oie-msg" role="status"></p>
+  </form>
+</div>
+
+<!-- Quick Order Date Edit Sheet (Manager & Admin) -->
+<div class="sheet" id="ord-date-edit-sheet" hidden>
+  <form class="sheet-card form" id="ord-date-edit-form" novalidate>
+    <h2>📅 ऑर्डर की तारीख़ बदलें <small class="en">Edit order date</small></h2>
+    <p class="hint" id="ode-sub" style="margin:2px 0 8px"></p>
+    <input type="hidden" name="order_id">
+    <label>📅 नई ऑर्डर तारीख़ <small>New order date</small><input name="order_date" type="date" required></label>
+    <div class="row-btns">
+      <button class="btn btn-main btn-big" type="submit" id="ode-save">✔ तारीख़ सेव करें <small>Save date</small></button>
+      <button class="btn btn-soft" type="button" id="ode-cancel">✖ बंद <small>Cancel</small></button>
+    </div>
+    <p class="msg" id="ode-msg" role="status"></p>
+  </form>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=64"></script>
+<script type="module" src="app.js?v=65"></script>
 </body>
 </html>

@@ -1854,6 +1854,18 @@ input,select,textarea{font-size:18px!important}
 .wp-month-grid b{font-size:14.5px;color:var(--walnut)}
 @media(max-width:480px){.wp-month-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-
-
-
+/* ================= Order Date & Installment Edit Controls (Manager + Admin) ================= */
+.ord-date-chip-btn{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:8px;border:1px solid #DFC59A;background:#FFFBF0;color:var(--walnut);font-size:12.5px;font-weight:800;cursor:pointer;line-height:1.25;transition:background .14s,border-color .14s}
+.ord-date-chip-btn:hover{background:#F5E8CE;border-color:var(--gold)}
+.ord-inst-mini-r{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+.ord-inst-mini-edit{border:1px solid #DFC59A;background:#FFFBF0;color:var(--walnut);border-radius:7px;padding:2px 7px;font-size:12px;font-weight:800;cursor:pointer;line-height:1.2}
+.ord-inst-mini-edit:hover{background:#F5E8CE;border-color:var(--gold)}
+.os-meta-box-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.os-date-edit-btn,.os-inst-edit-btn{border:1px solid #DFC59A;background:#FFFDF7;color:var(--walnut);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:800;cursor:pointer;line-height:1.2;white-space:nowrap;transition:background .14s,border-color .14s}
+.os-date-edit-btn:hover,.os-inst-edit-btn:hover{background:#F5E8CE;border-color:var(--gold)}
+.os-inst-head-r{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.ord-inst-hacts{display:flex;align-items:center;gap:5px;justify-content:flex-end;margin-top:4px}
+.ord-inst-hacts .del.is-edit{background:#FFFBF0;border-color:#DFC59A;color:var(--walnut)}
+.ord-inst-hacts .del.is-edit:hover{background:#F5E8CE}
+.oie-admin-box{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:#FFF8EB;border:1.5px dashed #D8B26E}
+.oie-admin-box label{margin:0}
