@@ -1198,11 +1198,8 @@ input,select,textarea{font-size:18px!important}
 .pill.err{background:#FEE2E2;color:#B91C1C;border-color:#FCA5A5}
 .ord-prj-chip{display:inline-flex;align-items:center;gap:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-weight:800;color:#fff;background:var(--walnut);border:0;border-radius:8px;padding:3px 8px;cursor:pointer}
 
-/* ================= Global Back Button, Serial Numbering & Analytics Sheets ================= */
+/* ================= Serial Numbering & Analytics Sheets ================= */
 .bar-left{display:flex;align-items:center;gap:8px;min-width:0}
-.back-btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;min-height:40px;padding:3px 10px;border-radius:12px;border:1.5px solid rgba(235,203,140,.75);background:rgba(255,243,220,.14);color:#FFF3DC;font-weight:800;font-size:18px;line-height:1;cursor:pointer;flex:0 0 auto;transition:background .15s ease,transform .12s ease}
-.back-btn small{display:block;font-size:10px;font-weight:700;color:var(--gold-l);line-height:1.1;margin-top:1px}
-.back-btn:hover,.back-btn:active{background:rgba(235,203,140,.28);transform:scale(.97)}
 
 .head-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
 .head-actions .btn.small{min-height:40px;padding:5px 11px;font-size:13.5px;flex-direction:column;line-height:1.15}

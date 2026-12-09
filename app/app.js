@@ -76,7 +76,9 @@ async function start() {
   if (!started) { started = true; setupForms(); }
   if (myRole !== 'senior_carpenter') await loadWorkers();
   $('#bell').hidden = false; startReminderWatch();
-  showTab((location.hash || (myRole === 'senior_carpenter' ? '#work' : '#home')).slice(1));
+  const initialTab = (location.hash || (myRole === 'senior_carpenter' ? '#work' : '#home')).slice(1);
+  initBackTrap(initialTab);
+  showTab(initialTab);
 }
 function lock(text) { document.body.classList.remove('signed-in'); closeMenu(); $('#locked-msg').textContent = text; $('#locked').hidden = false; $('#app').hidden = true; }
 $('#login-form').addEventListener('submit', async (e) => {
@@ -107,7 +109,7 @@ document.querySelectorAll('#logout, [data-logout]').forEach((b) => b.addEventLis
 supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
 
 // ---------- side menu (all functions) ----------
-function openMenu() { $('#side').classList.add('open'); $('#side-scrim').hidden = false; $('#menu-open').setAttribute('aria-expanded', 'true'); }
+function openMenu() { pushBackStep('menu'); $('#side').classList.add('open'); $('#side-scrim').hidden = false; $('#menu-open').setAttribute('aria-expanded', 'true'); }
 function closeMenu() { $('#side')?.classList.remove('open'); if ($('#side-scrim')) $('#side-scrim').hidden = true; $('#menu-open')?.setAttribute('aria-expanded', 'false'); }
 $('#menu-open').addEventListener('click', openMenu);
 $('#menu-close').addEventListener('click', closeMenu);
@@ -164,52 +166,147 @@ const UNDER_MORE = ['projects', 'plan', 'inv', 'refer', 'sync', 'custs', 'daywor
 const CARP_TABS = ['projects', 'work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'inv', 'plan', 'more'];
 const navStack = [];
 let currentTab = null;
+let backTrapArmed = false;
+let handlingPopBack = false;
+let lastExitPromptAt = 0;
 const defaultHomeTab = () => (myRole === 'senior_carpenter' ? 'work' : 'home');
-function syncBackBtn() {
-  const btn = $('#nav-back');
-  if (!btn) return;
-  const home = defaultHomeTab();
-  const inPrjWorkspace = currentTab === 'projects' && $('#prj-workspace') && !$('#prj-workspace').hidden;
-  btn.hidden = !currentTab || (currentTab === home && !inPrjWorkspace && navStack.length === 0);
+
+function guardUrl(tab) {
+  return location.pathname + location.search + '#' + (tab || currentTab || defaultHomeTab());
 }
+function pushBackStep(kind, tab) {
+  if (!backTrapArmed || $('#app')?.hidden || handlingPopBack) return;
+  try {
+    const t = tab || currentTab || defaultHomeTab();
+    history.pushState({ rfmGuard: true, kind, tab: t, ts: Date.now() }, '', guardUrl(t));
+  } catch { /* ignore history restrictions */ }
+}
+function initBackTrap(initialTab) {
+  if (backTrapArmed) return;
+  backTrapArmed = true;
+  try {
+    const tab = initialTab || defaultHomeTab();
+    history.replaceState({ rfmRoot: true }, '', location.pathname + location.search);
+    history.pushState({ rfmGuard: true, kind: 'init', tab }, '', guardUrl(tab));
+  } catch { /* ignore history restrictions */ }
+}
+function ensureBackGuard() {
+  if (!backTrapArmed || $('#app')?.hidden) return;
+  try {
+    if (!history.state?.rfmGuard) {
+      history.pushState({ rfmGuard: true, kind: 'gesture', tab: currentTab || defaultHomeTab() }, '', guardUrl());
+    }
+  } catch { /* ignore */ }
+}
+// Arm guard on user gestures so Android Chrome always honours hardware Back even on the first screen
+document.addEventListener('pointerdown', ensureBackGuard, { passive: true, capture: true });
+
+// Automatically push a real gestured history entry whenever any .sheet modal or #prj-workspace opens
+const modalBackObserver = new MutationObserver((mutations) => {
+  for (const m of mutations) {
+    if (m.type === 'attributes' && m.attributeName === 'hidden') {
+      const el = m.target;
+      if (!el.hidden) pushBackStep('overlay');
+    }
+  }
+});
+document.querySelectorAll('.sheet, #prj-workspace').forEach((el) => {
+  modalBackObserver.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+});
+
+function closeAnyOpenSheet() {
+  if (_analyticsMod?.closeAny?.()) return true;
+  const openSheets = [...document.querySelectorAll('.sheet:not([hidden])')];
+  if (openSheets.length) {
+    openSheets[openSheets.length - 1].hidden = true;
+    return true;
+  }
+  return false;
+}
+
 function goBack() {
-  if (_analyticsMod?.closeAny?.()) return;
+  if (closeAnyOpenSheet()) return true;
+  if ($('#side')?.classList.contains('open')) {
+    closeMenu();
+    return true;
+  }
   if (currentTab === 'projects' && $('#prj-workspace') && !$('#prj-workspace').hidden) {
     $('#prj-ws-back')?.click();
-    syncBackBtn();
-    return;
+    return true;
   }
   const home = defaultHomeTab();
   while (navStack.length) {
     const prev = navStack.pop();
     if (prev && prev !== currentTab) {
       showTab(prev, { fromBack: true });
-      return;
+      return true;
     }
   }
-  if (currentTab !== home) showTab(home, { fromBack: true });
+  if (currentTab && currentTab !== home) {
+    showTab(home, { fromBack: true });
+    return true;
+  }
+  return false;
 }
-$('#nav-back')?.addEventListener('click', goBack);
+
+window.addEventListener('popstate', () => {
+  if (!backTrapArmed || $('#app')?.hidden) return;
+  handlingPopBack = true;
+  setTimeout(() => { handlingPopBack = false; }, 60);
+
+  const navigatedBack = goBack();
+  if (navigatedBack) {
+    lastExitPromptAt = 0;
+    // Keep at least one guard state above rfmRoot so the next Back press stays inside the app
+    if (!history.state?.rfmGuard) {
+      try { history.pushState({ rfmGuard: true, kind: 'rearm', tab: currentTab || defaultHomeTab() }, '', guardUrl()); } catch { /* ignore */ }
+    }
+    return;
+  }
+
+  // Already on Home with nothing open: require a quick second Back press to exit the PWA
+  const now = Date.now();
+  if (now - lastExitPromptAt < 2500) {
+    lastExitPromptAt = 0;
+    backTrapArmed = false;
+    history.back();
+    return;
+  }
+  lastExitPromptAt = now;
+  toast('बाहर जाने के लिए फिर से Back दबाएँ · Press Back again to exit');
+  try { history.pushState({ rfmGuard: true, kind: 'exit-guard', tab: currentTab || defaultHomeTab() }, '', guardUrl()); } catch { /* ignore */ }
+});
+
+function syncBackBtn() { /* Hardware mobile Back button handles navigation */ }
 
 function showTab(name, { fromBack = false } = {}) {
   const home = defaultHomeTab();
   if (!document.getElementById('tab-' + name)) name = home;
   if (myRole === 'senior_carpenter' && !CARP_TABS.includes(name)) name = 'work';
   if (!isOwner() && ['history', 'bin', 'gst', 'accounts'].includes(name)) name = 'more';
-  if (!fromBack && currentTab && currentTab !== name) {
-    if (navStack[navStack.length - 1] !== currentTab) {
-      navStack.push(currentTab);
+  const prevTab = currentTab;
+  if (!fromBack && prevTab && prevTab !== name) {
+    if (navStack[navStack.length - 1] !== prevTab) {
+      navStack.push(prevTab);
       if (navStack.length > 30) navStack.shift();
     }
   }
   if (name === home) navStack.length = 0;
   currentTab = name;
+  lastExitPromptAt = 0;
   const tab = UNDER_MORE.includes(name) ? 'more' : name;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === tab));
-  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  try {
+    if (!fromBack && prevTab && prevTab !== name) {
+      pushBackStep('tab', name);
+    } else if (backTrapArmed && !history.state?.rfmGuard) {
+      history.pushState({ rfmGuard: true, kind: 'tab', tab: name }, '', guardUrl(name));
+    } else if (location.hash !== '#' + name) {
+      history.replaceState({ rfmGuard: true, kind: 'tab', tab: name }, '', guardUrl(name));
+    }
+  } catch { /* ignore */ }
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
   document.querySelectorAll('#side [data-go]').forEach((b) => b.classList.toggle('is-on', b.dataset.go === name && (name !== 'orders' || b.dataset.seg === ordSeg) && !b.dataset.team));
-  syncBackBtn();
   loaders[name]?.();
   window.scrollTo({ top: 0 });
 }
@@ -674,7 +771,7 @@ $('#orders-search')?.addEventListener('input', () => {
   clearTimeout(ordSearchTimer);
   ordSearchTimer = setTimeout(applyOrdersView, 220);
 });
-window.addEventListener('hashchange', () => { if (!$('#app').hidden) showTab(location.hash.slice(1)); });
+window.addEventListener('hashchange', () => { if (!handlingPopBack && !$('#app').hidden && location.hash) showTab(location.hash.slice(1)); });
 
 // ---------- team logins (owner only) ----------
 let teamUi = null;

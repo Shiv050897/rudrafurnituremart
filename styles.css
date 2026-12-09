@@ -1716,3 +1716,257 @@ small[lang="en"], .en { color: var(--muted); font-weight: 500; }
   .pdp-heart { top: 12px; right: 12px; width: 40px; height: 40px; }
 }
 
+/* ==========================================================================
+   Standalone Full Product Page (/product.html), Enlarged Stage & Colorful Title
+   ========================================================================== */
+.product__photo-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}
+.product__title-link {
+  color: inherit;
+  text-decoration: none;
+}
+.product__title-link:hover {
+  color: var(--gold-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+a.product__detail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.pdp-standalone-body {
+  background: #FFFFFF;
+  color: #22201E;
+}
+.pdp-site-header {
+  position: relative;
+  z-index: 40;
+}
+.pdp-header-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.pdp-header-link {
+  color: #F4E6CE;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+}
+.pdp-header-link:hover { color: var(--gold-light); }
+.pdp-header-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 15px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #E5C17C 0%, #C69546 100%);
+  color: #1E120A;
+  font-weight: 800;
+  font-size: 14.5px;
+  text-decoration: none;
+}
+.pdp-header-cta:hover { filter: brightness(1.06); }
+
+.pdp-page {
+  min-height: 75vh;
+  background: #FFFFFF;
+}
+.pdp-topbar--page {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  max-width: 100%;
+  padding: 12px 32px;
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom: 1px solid #EAE3D7;
+}
+a.pdp-topbar__back,
+a.pdp-crumb-btn,
+a.pdp-text-btn,
+a.pdp-pill-outline,
+a.pdp-mini-card,
+a.pdp-also-card {
+  text-decoration: none;
+}
+a.pdp-pill-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pdp-body--page {
+  max-width: 1420px;
+  padding: 28px 32px 64px;
+}
+.pdp-layout--page {
+  grid-template-columns: minmax(0, 1.62fr) minmax(360px, 460px);
+  gap: 44px;
+}
+
+/* Bigger, commanding product photo stage */
+.pdp-stage--large {
+  background: linear-gradient(180deg, #FAF7F1 0%, #F2ECE1 100%);
+  border: 1px solid #E7DFD2;
+  border-radius: 16px;
+  padding: 10px;
+}
+.pdp-stage--large .pdp-stage__img {
+  width: 100%;
+  height: clamp(460px, 74vh, 760px);
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 10px;
+  background: transparent;
+}
+.pdp-stage--large.is-portrait .pdp-stage__img {
+  height: clamp(540px, 80vh, 840px);
+}
+.pdp-stage--large.is-landscape .pdp-stage__img {
+  height: clamp(420px, 66vh, 680px);
+}
+.pdp-layout--page .pdp-thumbs {
+  max-height: 740px;
+}
+.pdp-layout--page .pdp-thumb {
+  width: 76px;
+  height: 76px;
+}
+.pdp-layout--page .pdp-gallery {
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 16px;
+}
+.pdp-layout--page .pdp-gallery--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Stylish Colorful Product Title Treatment */
+.pdp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #0F5D6B;
+  margin-bottom: -4px;
+}
+.pdp-eyebrow__star {
+  color: #D97706;
+  font-size: 15px;
+}
+.pdp-title--stylish {
+  font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(30px, 2.8vw, 42px);
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1.16;
+  letter-spacing: -0.01em;
+  background: linear-gradient(118deg, #7C1D18 0%, #C2410C 34%, #D97706 66%, #9A3412 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(194, 65, 12, 0.12));
+  padding-bottom: 4px;
+}
+.pdp-title-accent {
+  width: 96px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #B91C1C 0%, #EA580C 48%, #EAB308 100%);
+  margin: -4px 0 4px;
+}
+
+.pdp-loading {
+  min-height: 55vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #5C554D;
+  font-size: 16px;
+  font-weight: 600;
+}
+.pdp-loading__spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid #E8DFD1;
+  border-top-color: #B84A14;
+  animation: pdpSpin 0.8s linear infinite;
+}
+@keyframes pdpSpin { to { transform: rotate(360deg); } }
+
+.pdp-not-found {
+  max-width: 520px;
+  margin: 72px auto;
+  padding: 28px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pdp-not-found h1 {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  color: #2B1B12;
+}
+.pdp-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 200;
+  padding: 11px 22px;
+  border-radius: 999px;
+  background: #22201E;
+  color: #FFF7E8;
+  font-size: 14.5px;
+  font-weight: 700;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+@media (max-width: 1120px) {
+  .pdp-layout--page {
+    grid-template-columns: minmax(0, 1.35fr) minmax(320px, 400px);
+    gap: 28px;
+  }
+}
+@media (max-width: 900px) {
+  .pdp-topbar--page { padding: 10px 16px; }
+  .pdp-body--page { padding: 16px 16px 48px; }
+  .pdp-layout--page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .pdp-layout--page .pdp-gallery {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .pdp-stage--large { padding: 6px; }
+  .pdp-stage--large .pdp-stage__img,
+  .pdp-stage--large.is-portrait .pdp-stage__img,
+  .pdp-stage--large.is-landscape .pdp-stage__img {
+    height: clamp(360px, 78vw, 560px);
+    max-height: 75vh;
+  }
+  .pdp-title--stylish { font-size: clamp(27px, 7vw, 35px); }
+}
+@media (max-width: 680px) {
+  .pdp-header-link { display: none; }
+  .pdp-stage--large .pdp-stage__img,
+  .pdp-stage--large.is-portrait .pdp-stage__img {
+    height: clamp(340px, 92vw, 520px);
+  }
+}
+
+

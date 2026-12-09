@@ -86,7 +86,7 @@ function makeAccordion(title, openDefault, bodyNodes, el) {
   return details;
 }
 
-export function renderProductDetailPage({ root, panel, product, allProducts = [], reviews = [], deps }) {
+export function renderProductDetailPage({ root, panel, product, allProducts = [], reviews = [], pageMode = false, deps }) {
   const {
     el,
     hindiType,
@@ -97,6 +97,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     productWaText,
     sharePublicProduct,
     openProductDetail,
+    productPageHref,
     openPhotoZoom,
     addToCart,
     openQuickPay,
@@ -119,20 +120,24 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     ? (reviews.reduce((sum, r) => sum + Number(r.overall_rating || 5), 0) / reviewCount)
     : 5.0;
 
-  // --- Sticky Top Bar (Back + Breadcrumb + Share + Close) ---
-  const topbar = el('div', { class: 'pdp-topbar' }, [
-    el('button', {
-      type: 'button',
-      class: 'pdp-topbar__back',
-      onclick: () => closeLayer('product-modal')
-    }, [svgEl(ICONS.back), el('span', { text: 'वापस · Back' })]),
+  // --- Breadcrumb & Utility Bar ---
+  const topbar = el('div', { class: 'pdp-topbar' + (pageMode ? ' pdp-topbar--page' : '') }, [
+    pageMode
+      ? el('a', { class: 'pdp-topbar__back', href: '/#products' }, [svgEl(ICONS.back), el('span', { text: 'सभी फ़र्नीचर · All Furniture' })])
+      : el('button', {
+          type: 'button',
+          class: 'pdp-topbar__back',
+          onclick: () => closeLayer('product-modal')
+        }, [svgEl(ICONS.back), el('span', { text: 'वापस · Back' })]),
     el('nav', { class: 'pdp-breadcrumb', 'aria-label': 'Breadcrumb' }, [
-      el('button', {
-        type: 'button',
-        class: 'pdp-crumb-btn',
-        text: 'होम',
-        onclick: () => closeLayer('product-modal')
-      }),
+      pageMode
+        ? el('a', { class: 'pdp-crumb-btn', href: '/', text: 'होम' })
+        : el('button', {
+            type: 'button',
+            class: 'pdp-crumb-btn',
+            text: 'होम',
+            onclick: () => closeLayer('product-modal')
+          }),
       el('span', { class: 'pdp-crumb-sep', text: '›', 'aria-hidden': 'true' }),
       el('span', { class: 'pdp-crumb-mid', text: roomLabel }),
       el('span', { class: 'pdp-crumb-sep', text: '›', 'aria-hidden': 'true' }),
@@ -144,14 +149,16 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
         class: 'pdp-topbar__share',
         'aria-label': 'शेयर करें (Share product)',
         onclick: () => sharePublicProduct(product)
-      }, [svgEl(ICONS.share), el('span', { text: 'शेयर' })]),
-      el('button', {
-        type: 'button',
-        class: 'pdp-topbar__close',
-        'aria-label': 'बंद करें',
-        text: '×',
-        onclick: () => closeLayer('product-modal')
-      })
+      }, [svgEl(ICONS.share), el('span', { text: 'शेयर करें' })]),
+      pageMode
+        ? null
+        : el('button', {
+            type: 'button',
+            class: 'pdp-topbar__close',
+            'aria-label': 'बंद करें',
+            text: '×',
+            onclick: () => closeLayer('product-modal')
+          })
     ])
   ]);
 
@@ -165,12 +172,20 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
 
   if (photos.length) {
     const thumbRail = el('div', { class: 'pdp-thumbs', role: 'tablist', 'aria-label': 'Product photos' });
-    const stage = el('div', { class: 'pdp-stage' });
+    const stage = el('div', { class: 'pdp-stage pdp-stage--large' });
     const mainImg = el('img', {
       class: 'pdp-stage__img',
       src: photos[0],
       alt: product.name + ' main photograph'
     });
+    const syncOrientation = () => {
+      if (!mainImg.naturalWidth || !mainImg.naturalHeight) return;
+      const ratio = mainImg.naturalWidth / mainImg.naturalHeight;
+      stage.classList.toggle('is-portrait', ratio < 0.92);
+      stage.classList.toggle('is-landscape', ratio >= 1.15);
+    };
+    mainImg.addEventListener('load', syncOrientation);
+    if (mainImg.complete) syncOrientation();
 
     const syncActive = (nextIdx) => {
       activeIdx = (nextIdx + photos.length) % photos.length;
@@ -421,25 +436,30 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     if (panel) panel.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const makeRelatedCard = (item, cardClass, imgClass, children) => {
+    if (pageMode && typeof productPageHref === 'function') {
+      return el('a', { class: cardClass, href: productPageHref(item) }, children);
+    }
+    return el('button', { type: 'button', class: cardClass, onclick: () => openRelated(item) }, children);
+  };
+
   const moreSection = el('section', { class: 'pdp-more-shop' }, [
     el('div', { class: 'pdp-sec-head' }, [
       el('h3', { class: 'pdp-sec-title', text: 'शोरूम से और डिज़ाइन · More from this shop' }),
-      el('button', {
-        type: 'button',
-        class: 'pdp-text-btn',
-        text: 'शोरूम देखें · Visit shop',
-        onclick: () => {
-          closeLayer('product-modal');
-          document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
-        }
-      })
+      pageMode
+        ? el('a', { class: 'pdp-text-btn', href: '/#products', text: 'शोरूम देखें · Visit shop' })
+        : el('button', {
+            type: 'button',
+            class: 'pdp-text-btn',
+            text: 'शोरूम देखें · Visit shop',
+            onclick: () => {
+              closeLayer('product-modal');
+              document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
+            }
+          })
     ]),
     el('div', { class: 'pdp-more-grid' }, moreList.map((item) =>
-      el('button', {
-        type: 'button',
-        class: 'pdp-mini-card',
-        onclick: () => openRelated(item)
-      }, [
+      makeRelatedCard(item, 'pdp-mini-card', 'pdp-mini-card__img', [
         el('div', { class: 'pdp-mini-card__img' }, [
           item.image
             ? el('img', { src: item.image, alt: item.name, loading: 'lazy' })
@@ -451,14 +471,20 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     ))
   ]);
 
-  // --- RIGHT COLUMN: Title, Price, Rating, Size Picker, Dark Pill CTA, Accordions ---
+  // --- RIGHT COLUMN: Stylish Colorful Title, Price, Rating, Size Picker, Dark Pill CTA, Accordions ---
   const rightCol = el('aside', { class: 'pdp-right' });
 
   const badgeText = product.badge
     ? (BADGE_HI[product.badge] || product.badge) + ' · ' + product.badge
     : 'ऑर्डर पर हाथ से तैयार · Handcrafted in Jaunpur';
 
-  const titleNode = el('h2', { id: 'detail-title', class: 'pdp-title', lang: 'en', text: product.name });
+  const eyebrowNode = el('div', { class: 'pdp-eyebrow' }, [
+    el('span', { class: 'pdp-eyebrow__star', text: '✦', 'aria-hidden': 'true' }),
+    el('span', { text: `${hindiType(product)} · ${roomLabel}` })
+  ]);
+  const titleTag = pageMode ? 'h1' : 'h2';
+  const titleNode = el(titleTag, { id: 'detail-title', class: 'pdp-title pdp-title--stylish', lang: 'en', text: product.name });
+  const titleAccent = el('div', { class: 'pdp-title-accent', 'aria-hidden': 'true' });
   const kickerNode = el('p', { class: 'pdp-kicker', text: badgeText });
 
   const priceBlock = el('div', { class: 'pdp-price-block' }, [
@@ -570,7 +596,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       type: 'button',
       class: 'pdp-sec-btn',
       text: '💳 जल्दी भुगतान',
-      onclick: () => { closeLayer('product-modal'); openQuickPay(product.name); }
+      onclick: () => { if (!pageMode) closeLayer('product-modal'); openQuickPay(product.name); }
     }),
     el('button', {
       type: 'button',
@@ -579,8 +605,8 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       onclick: () => {
         const chosen = sizeSelect.value;
         const custom = customInput.value.trim();
-        closeLayer('product-modal');
-        productEnquiry(product);
+        if (!pageMode) closeLayer('product-modal');
+        productEnquiry(product, chosen, custom);
         const details = document.querySelector('#quote-form textarea[name="details"]');
         if (details && (chosen || custom)) {
           details.value += (chosen ? '\nसाइज़ (Size): ' + chosen : '') + (custom ? '\nनाप (Custom): ' + custom : '');
@@ -688,7 +714,9 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
   ], el);
 
   rightCol.append(
+    eyebrowNode,
     titleNode,
+    titleAccent,
     kickerNode,
     priceBlock,
     makerRow,
@@ -707,7 +735,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
   // Assemble desktop 2-column grid (left column flows gallery -> reviews -> shop -> more from shop)
   leftCol.append(reviewCtaCard, shopCard, reviewsSection, moreSection);
 
-  const mainGrid = el('div', { class: 'pdp-layout' }, [leftCol, rightCol]);
+  const mainGrid = el('div', { class: 'pdp-layout' + (pageMode ? ' pdp-layout--page' : '') }, [leftCol, rightCol]);
 
   // --- FULL-WIDTH BOTTOM SECTION: "You may also like" (6-col desktop grid — matches screenshot 4) ---
   const remaining = others.filter(p => !usedMoreKeys.has(productKey(p)));
@@ -717,22 +745,20 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     ? el('section', { class: 'pdp-also-like' }, [
         el('div', { class: 'pdp-also-head' }, [
           el('h3', { class: 'pdp-also-title', text: 'आपको यह भी पसंद आ सकता है · You may also like' }),
-          el('button', {
-            type: 'button',
-            class: 'pdp-pill-outline',
-            text: 'और देखें · See more',
-            onclick: () => {
-              closeLayer('product-modal');
-              document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
-            }
-          })
+          pageMode
+            ? el('a', { class: 'pdp-pill-outline', href: '/#products', text: 'और देखें · See more' })
+            : el('button', {
+                type: 'button',
+                class: 'pdp-pill-outline',
+                text: 'और देखें · See more',
+                onclick: () => {
+                  closeLayer('product-modal');
+                  document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
+                }
+              })
         ]),
         el('div', { class: 'pdp-also-grid' }, alsoList.map((item) =>
-          el('button', {
-            type: 'button',
-            class: 'pdp-also-card',
-            onclick: () => openRelated(item)
-          }, [
+          makeRelatedCard(item, 'pdp-also-card', 'pdp-also-card__img', [
             el('div', { class: 'pdp-also-card__img' }, [
               item.image
                 ? el('img', { src: item.image, alt: item.name, loading: 'lazy' })
@@ -745,5 +771,5 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       ])
     : null;
 
-  root.append(topbar, el('div', { class: 'pdp-body' }, [mainGrid, alsoSection]));
+  root.append(topbar, el('div', { class: 'pdp-body' + (pageMode ? ' pdp-body--page' : '') }, [mainGrid, alsoSection]));
 }
