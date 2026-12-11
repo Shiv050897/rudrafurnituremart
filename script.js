@@ -81,6 +81,7 @@ async function loadStorefront(){
  try{const {data}=await supabase.from('site_settings').select('value').eq('key','storefront').maybeSingle();
   let v=data?.value;if(typeof v==='string'){try{v=JSON.parse(v);}catch{v=null;}}if(v&&typeof v==='object')Object.assign(STORE,v);}catch(e){}
  document.documentElement.classList.toggle('is-catalogue',isCatalogue());
+ const po=document.getElementById('pay-online-opt');if(po)po.hidden=!(STORE.online_pay===true&&cartOn());
 }
 const ROOM_HI={All:'सभी',Living:'बैठक',Bedroom:'बेडरूम',Dining:'डाइनिंग',Office:'ऑफिस',Kids:'बच्चों का',Doors:'दरवाज़े'};
 const ROOM_EN={All:'All',Living:'Living',Bedroom:'Bedroom',Dining:'Dining',Office:'Office',Kids:'Kids',Doors:'Doors'};
@@ -942,6 +943,7 @@ async function placeCodOrder(event){
  button.disabled=false;button.textContent='Place order';
  if(error){msg.textContent=error.message||'We could not place your order. Please check your details and try again.';return;}
  cart=[];saveCart();form.hidden=true;
+ if(method==='online'){payOnline(data,customer);return;}
  const success=document.getElementById('order-success');success.hidden=false;success.replaceChildren(el('div',{class:'order-success'},[
   el('div',{class:'order-success__mark',text:'✓'}),el('h3',{text:'Your order request is received!'}),
   el('p',{text:'Order number: '+data.order_number}),el('p',{text:'Order total: '+inr(data.total)}),
@@ -950,6 +952,40 @@ async function placeCodOrder(event){
   el('a',{class:'btn btn--green',href:'https://wa.me/919451713626?text='+encodeURIComponent('Hello Rudra Furniture Mart, I placed order '+data.order_number+'. Please confirm my order.'),target:'_blank',rel:'noopener',text:'Message us on WhatsApp'}),
   el('button',{class:'btn btn--outline',type:'button',text:'Continue shopping',onclick:()=>closeLayer('checkout-modal')})
  ]));
+}
+// ---- Razorpay online payment ----
+const PAY_FN='https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/razorpay';
+async function payFn(body){const r=await fetch(PAY_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json().catch(()=>({ok:false,message:'Network error'}));}
+function loadRzp(){return window.Razorpay?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://checkout.razorpay.com/v1/checkout.js';sc.onload=ok;sc.onerror=()=>no(new Error('Could not load Razorpay'));document.head.append(sc);});}
+function payScreen(order,customer,state,text){
+ const box=document.getElementById('order-success');box.hidden=false;
+ const ok=state==='paid';
+ box.replaceChildren(el('div',{class:'order-success'},[
+  el('div',{class:'order-success__mark',text:ok?'✓':state==='wait'?'⏳':'!'}),
+  el('h3',{text:ok?'भुगतान सफल! · Payment successful':state==='wait'?'भुगतान खुल रहा है… · Opening payment…':'ऑर्डर मिल गया — भुगतान बाक़ी · Order received, payment pending'}),
+  el('p',{text:'Order number: '+order.order_number}),el('p',{text:'Order total: '+inr(order.total)}),
+  text?el('p',{text}):null,
+  ok?el('p',{text:'बिल और रसीद (PDF) आपके ईमेल पर भेज दी गई है'+(customer.email?' ('+customer.email+')':'')+'। Bill and receipt have been emailed to you.'}):null,
+  !ok&&state!=='wait'?el('button',{class:'btn btn--green btn--lg',type:'button',text:'💳 अभी भुगतान करें · Pay now',onclick:()=>payOnline(order,customer)}):null,
+  el('a',{class:'btn btn--outline',href:'https://wa.me/919451713626?text='+encodeURIComponent('Hello Rudra Furniture Mart, my order '+order.order_number+(ok?' is paid online.':' — I need help with payment.')),target:'_blank',rel:'noopener',text:'WhatsApp'}),
+  el('button',{class:'btn btn--outline',type:'button',text:'Continue shopping',onclick:()=>closeLayer('checkout-modal')})
+ ].filter(Boolean)));
+}
+async function payOnline(order,customer){
+ payScreen(order,customer,'wait');
+ try{
+  await loadRzp();
+  const c=await payFn({action:'create',order_id:order.order_id,phone:customer.phone});
+  if(c.paid){payScreen(order,customer,'paid');return;}
+  if(!c.ok){payScreen(order,customer,'pending',c.message||'Could not start payment. Try again or pay on delivery.');return;}
+  const rz=new window.Razorpay({key:c.key_id,order_id:c.razorpay_order_id,amount:c.amount,currency:'INR',name:'Rudra Furniture Mart',description:'Order '+c.order_number,prefill:c.prefill,theme:{color:'#2B1B12'},
+   handler:async(resp)=>{payScreen(order,customer,'wait','भुगतान जाँचा जा रहा है… · Confirming payment…');
+    const v=await payFn({action:'verify',order_id:order.order_id,...resp});
+    if(v.ok)payScreen(order,customer,'paid');else payScreen(order,customer,'pending',(v.message||'Payment could not be confirmed')+' — अगर पैसे कट गए हैं तो चिंता न करें, हम जाँचकर पुष्टि करेंगे।');},
+   modal:{ondismiss:()=>payScreen(order,customer,'pending','भुगतान पूरा नहीं हुआ। दोबारा करें या WhatsApp करें। · Payment not completed.')}});
+  rz.on('payment.failed',(r)=>payScreen(order,customer,'pending','भुगतान नहीं हुआ: '+(r?.error?.description||'failed')));
+  rz.open();
+ }catch(e){payScreen(order,customer,'pending',e.message);}
 }
 function openPhotoZoom(photos,startIndex,productName,onIndexChange){
  if(!photos||!photos.length)return;

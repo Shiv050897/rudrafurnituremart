@@ -3,7 +3,7 @@
 import { sb } from './sb.js?v=1';
 const T = (en, hi) => `<span class="L-en">${en}</span><span class="L-hi">${hi}</span>`;
 const sec = document.getElementById('sec-storefront');
-const DEF = { home_mode: 'shop', show_prices: true, cart_enabled: true, catalogue_enabled: true };
+const DEF = { home_mode: 'shop', show_prices: true, cart_enabled: true, catalogue_enabled: true, online_pay: false };
 let cfg = { ...DEF };
 async function load() {
   const { data } = await sb.from('site_settings').select('value').eq('key', 'storefront').maybeSingle();
@@ -19,6 +19,7 @@ async function load() {
         <label><input type="radio" name="home_mode" value="catalogue" ${cfg.home_mode === 'catalogue' ? 'checked' : ''}> ${T('Catalogue only (no prices)', 'सिर्फ़ कैटलॉग (दाम नहीं)')}</label></div>
         ${tog('show_prices', 'Show prices', 'दाम दिखाएँ', 'Fixed-price products show their price')}
         ${tog('cart_enabled', 'Allow add to cart & online order', 'कार्ट और ऑनलाइन ऑर्डर चालू', 'Customers order directly (COD / UPI)')}
+        ${tog('online_pay', 'Razorpay online payment', 'Razorpay ऑनलाइन भुगतान', 'UPI / card / net banking at checkout; paid orders get the bill by email')}
         <p class="sf-note">✅ ${cart} / ${all.length} ${T('products can be ordered online. All products show on the home page; those with a fixed price get the price and Add to cart. To add a price: All products → edit → Price type “Fixed” and price.', 'प्रोडक्ट ऑनलाइन ऑर्डर हो सकते हैं। सारे प्रोडक्ट होम पेज पर दिखते हैं; जिनका पक्का दाम है उन पर दाम और कार्ट बटन आता है। दाम डालने के लिए: All products → बदलें → Price type “Fixed” और दाम।')}</p></div>
       <div class="sf-card"><h3>📖 ${T('Showroom catalogue', 'शोरूम कैटलॉग')}</h3><p class="subtle">rudrafurnituremart.com/catalogue/</p>
         ${tog('catalogue_enabled', 'Catalogue link on', 'कैटलॉग लिंक चालू', 'Pictures and details only — no prices, no cart. The team opens it from the Rudra Management app to show customers in the shop.')}
