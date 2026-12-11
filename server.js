@@ -155,6 +155,39 @@ app.post('/api/hero-media', express.raw({ type: '*/*', limit: '42mb' }), async (
 
 app.use(express.json({ limit: '64kb' }));
 
+// Same-origin proxy for Supabase team-admin Edge Function (avoids browser CORS blocks
+// when the app runs on domains other than rudrafurnituremart.com; auth & admin role
+// checks are still strictly enforced by Supabase using the caller's Bearer token).
+app.post('/api/team-admin', async (req, res) => {
+  const auth = String(req.headers.authorization || '').trim();
+  if (!/^Bearer\s+\S+/i.test(auth)) {
+    return res.status(401).json({ ok: false, message: 'लॉग इन करें · Login required' });
+  }
+  try {
+    const upstream = await fetch(`${SUPABASE_URL}/functions/v1/team-admin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: auth,
+        apikey: SUPABASE_KEY,
+        Origin: 'https://rudrafurnituremart.com',
+      },
+      body: JSON.stringify(req.body || {}),
+    });
+    const text = await upstream.text();
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = { ok: false, message: `Server returned HTTP ${upstream.status}` };
+    }
+    return res.status(upstream.status).json(payload);
+  } catch (err) {
+    console.error('team-admin proxy error:', err);
+    return res.status(502).json({ ok: false, message: 'सर्वर से संपर्क नहीं हो पाया · Could not reach team service' });
+  }
+});
+
 // Lightweight mirror for instant cross-device referral tracking on the Express server
 // (primary persistence lives in Supabase custom_inquiries / referral_leads + site_settings).
 const refLeadCache = new Map();

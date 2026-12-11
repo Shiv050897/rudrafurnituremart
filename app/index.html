@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=55">
+<link rel="stylesheet" href="app.css?v=56">
 </head>
 <body>
 <header class="bar">
@@ -65,6 +65,7 @@
     <button type="button" data-go="bills" class="only-mgr"><span class="ic">🧾</span><span><b>बिल बनाएँ / भेजें</b><small>Bills</small></span></button>
     <button type="button" data-go="recv" class="only-mgr"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
     <button type="button" data-go="cash" data-dir="out" class="only-mgr"><span class="ic">⬆️</span><span><b>पैसा गया</b><small>Money out</small></span></button>
+    <button type="button" data-go="khata" class="only-mgr"><span class="ic">📒</span><span><b>खाता / उधार बही</b><small>Person Khata · Dues &amp; Borrow</small></span></button>
     <button type="button" data-go="inv" class="only-mgr"><span class="ic">📦</span><span><b>स्टॉक / इन्वेंटरी</b><small>Inventory (A·B·C)</small></span><b class="side-n" id="side-inv-n" hidden></b></button>
   </div>
   <div class="side-group only-carp"><h3>वर्कशॉप <small>Workshop</small></h3>
@@ -138,6 +139,7 @@
       <button type="button" data-qa="out" data-go="cash" data-dir="out">⬆️<b>पैसा गया</b><small>Money out</small></button>
       <button type="button" data-qa="verify" data-go="orders" data-seg="pay">💳<b>पैसे जाँचें</b><small>Verify</small><i class="qa-badge" id="qa-pay" hidden></i></button>
       <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
+      <button type="button" data-qa="khata" data-go="khata">📒<b>खाता / उधार</b><small>Khata &amp; dues</small></button>
     </div>
     <h2 class="home-h">🏗️ प्रोजेक्ट, ऑर्डर और माल <small class="en">Projects, orders &amp; stock</small></h2>
     <div class="qa">
@@ -276,11 +278,19 @@
     <form class="form ob ob-fast" id="ord-form" novalidate>
       <input type="hidden" name="id">
 
-      <!-- 1. Customer (always open, compact 2-col top + optional address drawer) -->
+      <!-- 1. Customer (always open, compact 2-col top + existing customer ID picker + optional address drawer) -->
       <div class="card ob-card" id="ob-cust">
         <div class="ob-card-head">
           <h2><span class="ob-n">1</span> 🙋 ग्राहक <small class="en">Customer</small></h2>
           <label class="ob-inline-date">📅 ऑर्डर तारीख़ <input name="date" type="date" aria-label="ऑर्डर की तारीख़"></label>
+        </div>
+        <div class="ord-ec-box" id="ord-existing-cust-box">
+          <div class="ord-ec-head">
+            <span>🆔 <b>पुराने ग्राहक ID से नया ताज़ा ऑर्डर</b> <small>Create fresh order &amp; bill by existing Customer ID</small></span>
+          </div>
+          <input type="search" id="ord-ec-search" class="cu-search ord-ec-input" placeholder="🔎 Customer ID (RFM-C-...), Order ID (RFM-...), नाम या मोबाइल से चुनें" autocomplete="off">
+          <div id="ord-ec-results" class="ord-ec-results" hidden></div>
+          <div id="ord-ec-picked" class="ord-ec-picked" hidden></div>
         </div>
         <div class="ob-grid2">
           <label class="ob-fld">नाम * <small>Name</small><input name="name" maxlength="120" autocomplete="off" enterkeyhint="next" placeholder="जैसे: रमेश यादव"></label>
@@ -847,6 +857,7 @@
   <section class="panel" id="tab-more" hidden>
     <div class="head"><h1>और काम <small class="en">More</small></h1></div>
     <div class="big-tiles">
+      <button type="button" data-go="khata" class="only-mgr">📒<b>खाता / उधार बही</b><small>Person Khata · Dues &amp; Borrow</small></button>
       <button type="button" data-go="wage" class="only-mgr">👷<b>मज़दूरी</b><small>Wages</small></button>
       <button type="button" data-go="month" class="only-mgr">📊<b>महीने का हिसाब</b><small>Monthly summary</small></button>
       <button type="button" data-go="workers" class="only-mgr">👥<b>कारीगर</b><small>Workers</small></button>
@@ -930,7 +941,10 @@
   <section class="panel" id="tab-cash" hidden>
     <div class="head cash-head">
       <h1>💰 रोज़ का हिसाब <small class="en">Daily cash book</small></h1>
-      <button type="button" class="btn cash-wage-btn" data-go="wage">👷 मज़दूरी जोड़ें / देखें <small>Add / View Wages</small></button>
+      <div class="row-btns" style="margin:0">
+        <button type="button" class="btn btn-main small" data-go="khata">📒 खाता / उधार बही <small>Person Khata</small></button>
+        <button type="button" class="btn cash-wage-btn" data-go="wage">👷 मज़दूरी <small>Wages</small></button>
+      </div>
     </div>
     <details class="card dues" id="dues-box">
       <summary><h2>📒 बकाया <small class="en">Dues — we owe / owed to us</small></h2><span class="dues-peek" id="dues-peek"></span></summary>
@@ -951,6 +965,7 @@
         <p class="msg" id="due-msg" role="status"></p>
       </form>
       <div id="dues-list" class="list"></div>
+      <button type="button" class="btn btn-main kh-cash-link" data-go="khata">📒 पूरा व्यक्ति-वार खाता / उधार बही खोलें<small>Open Multi-Person Khata (Purchases, Installments &amp; Repeated Borrowing)</small></button>
     </details>
     <form id="cash-form" class="card cq" novalidate>
       <div class="cq-top">
@@ -1232,6 +1247,11 @@
     </div>
     <div id="worker-profile-view" class="wp-view" hidden></div>
   </section>
+
+  <!-- Multi-Person Khata / Dues, Purchases, Installments & Repeated Borrowing Ledger -->
+  <section class="panel" id="tab-khata" hidden>
+    <div id="khata-root"><div class="empty">⏳ खाता लोड हो रहा है…</div></div>
+  </section>
 </main>
 
 <div class="sheet" id="pay-sheet" hidden>
@@ -1473,6 +1493,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=65"></script>
+<script type="module" src="app.js?v=67"></script>
 </body>
 </html>

@@ -2,9 +2,36 @@
 // mountTeam(element, supabaseClient, { myEmail }) — add / remove logins, set passwords, change roles.
 // Everything goes through the "team-admin" function, which checks the caller is the owner.
 const FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/team-admin';
+const PROXY_FN = '/api/team-admin';
 const ROLE = { staff: ['👔', 'MD', 'MD'], senior_carpenter: ['🔨', 'सीनियर कारीगर', 'Senior carpenter'], admin: ['👑', 'एडमिन', 'Admin'] };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (t) => t ? new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+
+async function callTeamAdmin(supabase, body) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return { ok: false, message: 'दोबारा लॉग इन करें · Please log in again' };
+  const init = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+    body: JSON.stringify(body),
+  };
+  // Prefer same-origin proxy (works on all preview/deployed domains without CORS blocks)
+  try {
+    const r = await fetch(PROXY_FN, init);
+    if (r.status !== 404 && r.status !== 405) {
+      const data = await r.json().catch(() => null);
+      if (data && typeof data === 'object') return data;
+    }
+  } catch { /* fall back to direct Supabase Edge Function on static hosts */ }
+  try {
+    const r = await fetch(FN, init);
+    const data = await r.json().catch(() => null);
+    if (data && typeof data === 'object') return data;
+    return { ok: false, message: `सर्वर त्रुटि (${r.status}) · Server error` };
+  } catch {
+    return { ok: false, message: 'इंटरनेट देखें · Check internet' };
+  }
+}
 const CSS = `
 .rt-team{--ok:#15803D;--bad:#B42318;--ln:#E2D0B3;font-size:16px}
 .rt-team h3{margin:14px 0 6px;font-size:18px}.rt-team h3 small,.rt-team label small,.rt-team .sub{display:block;font-size:12.5px;font-weight:500;opacity:.75}
@@ -47,14 +74,7 @@ export function mountTeam(el, supabase, opts = {}) {
   const f = el.querySelector('[data-f=new]'), list = el.querySelector('[data-list]');
   const say = (node, t, ok) => { node.textContent = t; node.className = 'msg ' + (ok ? 'ok' : 'bad'); };
 
-  async function call(body) {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return { ok: false, message: 'दोबारा लॉग इन करें · Please log in again' };
-    try {
-      const r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify(body) });
-      return await r.json();
-    } catch { return { ok: false, message: 'इंटरनेट देखें · Check internet' }; }
-  }
+  const call = (body) => callTeamAdmin(supabase, body);
 
   function draw(team) {
     list.innerHTML = (team || []).map((m) => {
@@ -73,10 +93,16 @@ export function mountTeam(el, supabase, opts = {}) {
     }).join('') || '<p class="hint">अभी कोई नहीं · Nobody yet</p>';
   }
 
-  async function load() { const r = await call({ action: 'list' }); if (r.ok) draw(r.team); else list.innerHTML = `<p class="msg bad">${esc(r.message)}</p>`; }
+  async function load() {
+    list.innerHTML = '<p class="hint">लोड हो रहा है… Loading…</p>';
+    const r = await call({ action: 'list' });
+    if (r.ok) draw(r.team);
+    else list.innerHTML = `<p class="msg bad">${esc(r.message)}</p><button type="button" data-retry style="margin-top:8px">🔄 फिर कोशिश करें<small>Retry</small></button>`;
+  }
 
   el.addEventListener('click', async (e) => {
     const t = e.target.closest('button'); if (!t || !el.contains(t)) return;
+    if (t.hasAttribute('data-retry')) { load(); return; }
     const card = t.closest('.member'); const email = card?.dataset.email;
     if (t.hasAttribute('data-eye')) { const i = t.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; return; }
     if (t.dataset.role) { role = t.dataset.role; f.querySelectorAll('[data-role]').forEach((b) => b.classList.toggle('on', b === t)); return; }
@@ -138,12 +164,7 @@ export function mountAccounts(el, supabase, opts = {}) {
       </form></details>`;
   const list = el.querySelector('[data-list]'), more = el.querySelector('[data-more]'), cf = el.querySelector('[data-f=cust]');
   const say = (node, t, ok) => { node.textContent = t; node.className = 'msg ' + (ok ? 'ok' : 'bad'); };
-  async function call(body) {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return { ok: false, message: 'दोबारा लॉग इन करें · Please log in again' };
-    try { const r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify(body) }); return await r.json(); }
-    catch { return { ok: false, message: 'इंटरनेट देखें · Check internet' }; }
-  }
+  const call = (body) => callTeamAdmin(supabase, body);
   const card = (u) => {
     const team = u.role !== 'customer'; const r = ROLE[u.role] || ['🙋', 'ग्राहक', 'Customer']; const mine = u.email === me;
     return `<div class="member" data-email="${esc(u.email)}">
@@ -163,7 +184,7 @@ export function mountAccounts(el, supabase, opts = {}) {
   async function load(reset) {
     if (reset) { offset = 0; list.innerHTML = '<p class="hint">लोड हो रहा है… Loading…</p>'; }
     const r = await call({ action: 'users', q, offset });
-    if (!r.ok) { list.innerHTML = `<p class="msg bad">${esc(r.message)}</p>`; return; }
+    if (!r.ok) { list.innerHTML = `<p class="msg bad">${esc(r.message)}</p><button type="button" data-retry style="margin-top:8px">🔄 फिर कोशिश करें<small>Retry</small></button>`; return; }
     const html = r.users.map(card).join('');
     if (reset) list.innerHTML = html || '<p class="hint">कोई खाता नहीं मिला · No accounts found</p>'; else list.insertAdjacentHTML('beforeend', html);
     offset += r.users.length;
@@ -174,6 +195,7 @@ export function mountAccounts(el, supabase, opts = {}) {
   more.addEventListener('click', () => load(false));
   el.addEventListener('click', async (e) => {
     const t = e.target.closest('button'); if (!t || !el.contains(t)) return;
+    if (t.hasAttribute('data-retry')) { load(true); return; }
     if (t.hasAttribute('data-eye')) { const i = t.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; return; }
     const c = t.closest('.member'); if (!c) return; const email = c.dataset.email; const a = t.dataset.a;
     if (a === 'edit' || a === 'pw') { const b = c.querySelector(`[data-box="${a}"]`); b.hidden = !b.hidden; return; }
