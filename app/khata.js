@@ -1,7 +1,7 @@
 // Rudra Management — Customer ID helpers & Multi-Person Running Khata / Dues Ledger
-// Supports unlimited persons, repeated purchases, installments/payments, previous dues,
-// repeated borrowings with reasons, custom dates, running balance after every transaction,
-// cashbook sync, WhatsApp ledger share, and 1-tap fresh order + bill generation.
+// Supports unlimited persons, unlimited repeated purchases, installments/payments,
+// previous dues, and repeated borrowings with reasons & custom dates, running balance
+// after every transaction, cashbook sync, WhatsApp statement, and fresh order + bill flow.
 
 const KHATA_KEY = 'shop_khata_ledger_v1';
 const KHATA_CACHE = 'rfm-khata-cache-v1';
@@ -12,10 +12,10 @@ const MODE_HI = { cash: 'नकद', upi: 'UPI', bank: 'बैंक' };
 const MODE_IC = { cash: '💵', upi: '📱', bank: '🏦' };
 
 const ENTRY_TYPES = {
-  purchase: { ic: '🛒', hi: 'ख़रीद / सामान', en: 'Purchase', sign: 1, cls: 'is-purch', askReason: 'क्या सामान ख़रीदा? / Items purchased (e.g. पलंग 6x6, मेज़)' },
-  borrow:   { ic: '💸', hi: 'उधार / कर्ज़ लिया', en: 'Borrowed', sign: 1, cls: 'is-borrow', askReason: 'किस कारण / काम के लिए उधार लिया? / Reason for borrowing *' },
-  due:      { ic: '⏳', hi: 'बक़ाया जोड़ा', en: 'Due added', sign: 1, cls: 'is-due', askReason: 'किस बात का बक़ाया? / Details of due' },
-  payment:  { ic: '💵', hi: 'किस्त / पैसा मिला', en: 'Installment / Paid', sign: -1, cls: 'is-pay', askReason: 'UTR / नोट (वैकल्पिक) / Note or UTR (optional)' },
+  borrow:   { ic: '💸', hi: 'उधार / कर्ज़ लिया', short: 'उधार', en: 'Borrow', sign: 1, cls: 'is-borrow', askReason: 'किस कारण / काम के लिए उधार लिया? / Reason for borrowing *' },
+  purchase: { ic: '🛒', hi: 'ख़रीद / सामान लिया', short: 'ख़रीद', en: 'Purchase', sign: 1, cls: 'is-purch', askReason: 'क्या सामान ख़रीदा? / Items purchased (e.g. पलंग 6x6, मेज़)' },
+  payment:  { ic: '💵', hi: 'किस्त / पैसा मिला', short: 'किस्त', en: 'Installment / Paid', sign: -1, cls: 'is-pay', askReason: 'UTR / नोट (वैकल्पिक) / Note or UTR (optional)' },
+  due:      { ic: '⏳', hi: 'बक़ाया जोड़ा', short: 'बक़ाया', en: 'Due added', sign: 1, cls: 'is-due', askReason: 'किस बात का बक़ाया? / Details of due' },
 };
 
 function cleanPhone10(v) {
@@ -121,14 +121,16 @@ function computePersonStats(personId, entries) {
   let dues = 0;
   let paid = 0;
   let running = 0;
+  const typeCounts = { borrow: 0, purchase: 0, payment: 0, due: 0 };
   const rows = list.map((e) => {
     const meta = ENTRY_TYPES[e.type] || ENTRY_TYPES.due;
     if (e.type === 'purchase') purchased += e.amount;
     else if (e.type === 'borrow') borrowed += e.amount;
     else if (e.type === 'due') dues += e.amount;
     else if (e.type === 'payment') paid += e.amount;
+    typeCounts[e.type] = (typeCounts[e.type] || 0) + 1;
     running += meta.sign * e.amount;
-    return { ...e, running_after: running };
+    return { ...e, type_seq: typeCounts[e.type], running_after: running };
   });
   const lastDate = rows.length ? rows[rows.length - 1].date : '';
   return {
@@ -136,6 +138,7 @@ function computePersonStats(personId, entries) {
     borrowed,
     dues,
     paid,
+    typeCounts,
     totalDebit: purchased + borrowed + dues,
     balance: running,
     count: rows.length,
@@ -156,7 +159,7 @@ export function createKhataModule(ctx) {
   let filterMode = 'all'; // 'all' | 'due' | 'clear'
   let searchQuery = '';
   let sortNewestFirst = true;
-  let activeTxType = null; // null | 'payment' | 'purchase' | 'borrow' | 'due'
+  let activeTxType = null; // null | 'borrow' | 'payment' | 'purchase' | 'due'
   let editingEntryId = null;
   let editingPerson = false;
   let showAddPersonForm = false;
@@ -214,6 +217,38 @@ export function createKhataModule(ctx) {
     const d = new Date(iso + 'T12:00:00');
     const dow = isNaN(d.getTime()) ? '' : DAY_HI_SHORT[d.getDay()];
     return `${hiDate(iso)} ${iso.slice(0, 4)}${dow ? ` (${dow})` : ''}`;
+  }
+
+  function renderLinkedOrdersSlot(person) {
+    const slot = $('#kh-linked-orders-slot');
+    if (!slot || !person) return;
+    const linkedOrders = personOrdersCache.get(person.id) || [];
+    if (!linkedOrders.length) {
+      slot.innerHTML = '';
+      return;
+    }
+    slot.innerHTML = `
+      <details class="card kh-orders-fold">
+        <summary><b>🛒 इस ग्राहक के बिल / ऑर्डर (${linkedOrders.length})</b> <small>Past orders &amp; bills for ${esc(person.customer_id)}</small></summary>
+        <div class="kh-ord-list">
+          ${linkedOrders.map((o) => {
+            const oPaid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified').reduce((s, p) => s + Number(p.amount || 0), 0);
+            const oBal = Math.max(0, Number(o.total || 0) - oPaid);
+            const its = (o.order_items || []).map((i) => `${i.product_name} × ${i.quantity}`).join(', ');
+            return `<div class="kh-ord-row">
+              <div>
+                <b>🆔 #${esc(o.order_number)} · 📅 ${hiDate(String(o.created_at || '').slice(0, 10))}</b>
+                <small>${its ? esc(its) : 'ऑर्डर आइटम'}</small>
+                <small>कुल ${rupee(o.total)} · मिला ${rupee(oPaid)} · <b>${oBal > 0.009 ? `बाक़ी ${rupee(oBal)}` : '✅ पूरा'}</b></small>
+              </div>
+              <button type="button" class="btn btn-soft small" data-kh-open-ord="${o.id}">📋 खोलें</button>
+            </div>`;
+          }).join('')}
+        </div>
+      </details>`;
+    slot.querySelectorAll('[data-kh-open-ord]').forEach((b) => b.addEventListener('click', () => {
+      editOrder(b.dataset.khOpenOrd, { expandEdit: false });
+    }));
   }
 
   async function fetchLinkedOrdersForPerson(person) {
@@ -278,7 +313,7 @@ export function createKhataModule(ctx) {
     root.innerHTML = `
       <div class="head kh-head">
         <div>
-          <h1>📒 खाता / उधार बही <small class="en">Multi-Person Khata, Dues &amp; Borrowing</small></h1>
+          <h1>📒 खाता / उधार बही <small class="en">Multi-Person Khata, Dues &amp; Repeat Borrowing</small></h1>
         </div>
         <div class="head-actions">
           <button type="button" class="btn btn-soft small" id="kh-refresh">🔄 ताज़ा<small>Refresh</small></button>
@@ -294,8 +329,8 @@ export function createKhataModule(ctx) {
 
       <div class="kh-top-actions">
         <button type="button" class="btn btn-main kh-big-cta" id="kh-toggle-add">
-          <span>${showAddPersonForm ? '✖ फ़ॉर्म बंद करें' : '➕ नया व्यक्ति जोड़ें'}</span>
-          <small>${showAddPersonForm ? 'Close form' : 'Add unlimited persons'}</small>
+          <span>${showAddPersonForm ? '✖ फ़ॉर्म बंद करें' : '➕ नया व्यक्ति / उधार जोड़ें'}</span>
+          <small>${showAddPersonForm ? 'Close form' : 'Add person or new borrow'}</small>
         </button>
         <button type="button" class="btn btn-soft kh-big-cta" id="kh-toggle-import">
           <span>${showImportCustomerBox ? '✖ खोज बंद करें' : '🔎 पुराने ग्राहक से जोड़ें'}</span>
@@ -304,7 +339,7 @@ export function createKhataModule(ctx) {
       </div>
 
       <div class="card kh-form-card" id="kh-add-box" ${showAddPersonForm ? '' : 'hidden'}>
-        <h2>➕ नया व्यक्ति / खाता जोड़ें <small class="en">Add new person to Khata</small></h2>
+        <h2>➕ नया व्यक्ति या पुराने व्यक्ति का नया उधार जोड़ें <small class="en">Add new person (or append new borrow/purchase if already exists)</small></h2>
         <form id="kh-add-person-form" class="form" novalidate>
           <div class="ob-grid2">
             <label class="ob-fld">👤 पूरा नाम * <small>Full Name</small><input name="name" maxlength="120" required autocomplete="off" placeholder="जैसे: सुरेश यादव"></label>
@@ -316,24 +351,24 @@ export function createKhataModule(ctx) {
           </div>
           <label class="ob-fld">📝 नोट <small>Person note (optional)</small><input name="note" maxlength="240" autocomplete="off" placeholder="जैसे: पुराना ग्राहक / रिश्तेदार"></label>
           <div class="kh-open-bal-box">
-            <p class="kh-sub-lbl">💰 शुरुआती एंट्री (वैकल्पिक — चाहें तो अभी पहली ख़रीद / उधार / बक़ाया लिखें) <small>Optional opening entry with date</small></p>
+            <p class="kh-sub-lbl">💰 पहली एंट्री (उधार / ख़रीद / बक़ाया — खाता खुलने के बाद जितनी बार चाहें नया उधार, ख़रीद और किस्तें जोड़ सकते हैं) <small>First entry with date — unlimited repeat borrows &amp; installments inside profile</small></p>
             <div class="ob-grid2">
               <label class="ob-fld">प्रकार <small>Type</small>
                 <select name="open_type" class="recv-select">
-                  <option value="due">⏳ पुराना बक़ाया · Previous Due</option>
+                  <option value="borrow">💸 उधार / कर्ज़ लिया · Borrowed</option>
                   <option value="purchase">🛒 ख़रीद / सामान · Purchase</option>
-                  <option value="borrow">💸 उधार / कर्ज़ · Borrowed</option>
+                  <option value="due">⏳ पुराना बक़ाया · Previous Due</option>
                 </select>
               </label>
               <label class="ob-fld">रक़म ₹ <small>Amount (optional)</small><input name="open_amount" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
             </div>
             <div class="ob-grid2">
               <label class="ob-fld">📅 तारीख़ <small>Date</small><input name="open_date" type="date" value="${todayISO()}"></label>
-              <label class="ob-fld">📝 कारण / विवरण <small>Reason / Items</small><input name="open_reason" maxlength="240" autocomplete="off" placeholder="जैसे: 1 पलंग का बक़ाया / घर काम के लिए उधार"></label>
+              <label class="ob-fld">📝 कारण / विवरण <small>Reason / Items</small><input name="open_reason" maxlength="240" autocomplete="off" placeholder="जैसे: घर काम के लिए उधार / 1 पलंग का बक़ाया"></label>
             </div>
           </div>
           <div class="row-btns two">
-            <button type="submit" class="btn btn-main">✔ व्यक्ति जोड़ें व खाता खोलें<small>Save &amp; open Khata</small></button>
+            <button type="submit" class="btn btn-main">✔ सेव करें व खाता खोलें<small>Save &amp; open Khata</small></button>
             <button type="button" class="btn btn-soft" id="kh-add-cancel">✖ रद्द करें<small>Cancel</small></button>
           </div>
           <p class="msg" id="kh-add-msg" role="status"></p>
@@ -379,22 +414,23 @@ export function createKhataModule(ctx) {
               <div class="kh-pcard-bal ${balCls}">${balLbl}</div>
             </div>
             <div class="kh-pcard-strip">
-              <span>🛒 ख़रीद <b>${rupee(st.purchased)}</b></span>
-              <span>💸 उधार/बक़ाया <b>${rupee(st.borrowed + st.dues)}</b></span>
-              <span class="is-ok">💵 जमा <b>${rupee(st.paid)}</b></span>
+              <span>💸 उधार (${st.typeCounts.borrow}) <b>${rupee(st.borrowed)}</b></span>
+              <span>🛒 ख़रीद (${st.typeCounts.purchase}) <b>${rupee(st.purchased)}</b></span>
+              ${st.dues > 0 ? `<span>⏳ बक़ाया <b>${rupee(st.dues)}</b></span>` : ''}
+              <span class="is-ok">💵 किस्त (${st.typeCounts.payment}) <b>${rupee(st.paid)}</b></span>
               <span class="kh-pcard-dt">${st.count ? `${st.count} एंट्री · 📅 ${hiDate(st.lastDate)}` : 'कोई एंट्री नहीं'}</span>
             </div>
             <div class="kh-pcard-btns">
-              <button type="button" class="btn btn-main small" data-kh-open="${esc(p.id)}">📂 खाता खोलें<small>Ledger</small></button>
-              <button type="button" class="btn btn-soft small kh-qbtn-pay" data-kh-quick="${esc(p.id)}" data-qtype="payment">💵 किस्त<small>Paid</small></button>
-              <button type="button" class="btn btn-soft small kh-qbtn-purch" data-kh-quick="${esc(p.id)}" data-qtype="purchase">🛒 ख़रीद<small>Buy again</small></button>
-              <button type="button" class="btn btn-soft small kh-qbtn-borrow" data-kh-quick="${esc(p.id)}" data-qtype="borrow">💸 उधार<small>Borrow</small></button>
+              <button type="button" class="btn btn-main small" data-kh-open="${esc(p.id)}">📂 खाता खोलें<small>Full Ledger</small></button>
+              <button type="button" class="btn btn-soft small kh-qbtn-borrow" data-kh-quick="${esc(p.id)}" data-qtype="borrow">💸 नया उधार<small>+Add Borrow</small></button>
+              <button type="button" class="btn btn-soft small kh-qbtn-pay" data-kh-quick="${esc(p.id)}" data-qtype="payment">💵 किस्त लें<small>+Installment</small></button>
+              <button type="button" class="btn btn-soft small kh-qbtn-purch" data-kh-quick="${esc(p.id)}" data-qtype="purchase">🛒 फिर ख़रीद<small>+Purchase</small></button>
               <button type="button" class="btn btn-soft small kh-qbtn-ord" data-kh-neword="${esc(p.id)}">🆕 नया ऑर्डर<small>Fresh bill</small></button>
             </div>
           </div>`;
         }).join('') : `<div class="empty">${q || filterMode !== 'all'
           ? 'इस खोज / फ़िल्टर में कोई व्यक्ति नहीं मिला।<br><small>No matching persons found.</small>'
-          : 'अभी खाते में कोई व्यक्ति नहीं है। ऊपर <b>“➕ नया व्यक्ति जोड़ें”</b> या <b>“🔎 पुराने ग्राहक से जोड़ें”</b> दबाएँ — जितने चाहें उतने लोगों का खाता रख सकते हैं।<br><small>Add as many persons as you want to track purchases, dues, installments, and borrowings with dates.</small>'}</div>`}
+          : 'अभी खाते में कोई व्यक्ति नहीं है। ऊपर <b>“➕ नया व्यक्ति / उधार जोड़ें”</b> या <b>“🔎 पुराने ग्राहक से जोड़ें”</b> दबाएँ — जितने चाहें उतने लोगों का खाता रख सकते हैं।<br><small>Add as many persons as you want to track repeated purchases, dues, installments, and borrowings with dates.</small>'}</div>`}
       </div>
     `;
 
@@ -432,38 +468,42 @@ export function createKhataModule(ctx) {
       if (!name) { msg('#kh-add-msg', 'व्यक्ति का नाम लिखें। / Enter person name.'); f.name.focus(); return; }
       if (rawPhone && !phone) { msg('#kh-add-msg', 'मोबाइल 10 अंकों का सही नंबर लिखें या खाली छोड़ दें।'); f.phone.focus(); return; }
       const cid = makeCustomerId(phone, name, '');
-      const existing = ledger.persons.find((p) => (phone && p.phone === phone) || (p.customer_id === cid && p.name.toLowerCase() === name.toLowerCase()));
-      if (existing) {
-        toast(`ℹ️ ${existing.name} पहले से खाते में हैं — खाता खोला जा रहा है`);
-        showAddPersonForm = false;
-        openPersonDetail(existing.id);
-        return;
-      }
-      const newPerson = {
-        id: genId('kp'),
-        customer_id: cid,
-        name,
-        phone,
-        email: '',
-        city: f.city.value.trim(),
-        address: f.address.value.trim(),
-        pincode: '',
-        note: f.note.value.trim(),
-        created_at: new Date().toISOString(),
-      };
-      ledger.persons.push(newPerson);
-
       const openAmt = Math.round(Number(f.open_amount.value) || 0);
+      const oType = ENTRY_TYPES[f.open_type.value] ? f.open_type.value : 'borrow';
+      const oDate = /^\d{4}-\d{2}-\d{2}$/.test(f.open_date.value) ? f.open_date.value : todayISO();
+      const oReason = f.open_reason.value.trim();
+
+      const existing = ledger.persons.find((p) =>
+        (phone && p.phone === phone)
+        || (p.customer_id === cid && p.name.toLowerCase() === name.toLowerCase())
+        || (!phone && p.name.toLowerCase() === name.toLowerCase())
+      );
+
+      let targetPerson = existing;
+      if (!targetPerson) {
+        targetPerson = {
+          id: genId('kp'),
+          customer_id: cid,
+          name,
+          phone,
+          email: '',
+          city: f.city.value.trim(),
+          address: f.address.value.trim(),
+          pincode: '',
+          note: f.note.value.trim(),
+          created_at: new Date().toISOString(),
+        };
+        ledger.persons.push(targetPerson);
+      }
+
       if (openAmt > 0) {
-        const oType = ENTRY_TYPES[f.open_type.value] ? f.open_type.value : 'due';
-        const oDate = /^\d{4}-\d{2}-\d{2}$/.test(f.open_date.value) ? f.open_date.value : todayISO();
         ledger.entries.push({
           id: genId('ke'),
-          person_id: newPerson.id,
+          person_id: targetPerson.id,
           type: oType,
           amount: openAmt,
           date: oDate,
-          reason: f.open_reason.value.trim() || (oType === 'due' ? 'पुराना बक़ाया' : oType === 'borrow' ? 'उधार लिया' : 'सामान ख़रीद'),
+          reason: oReason || (oType === 'due' ? 'पुराना बक़ाया' : oType === 'borrow' ? 'उधार लिया' : 'सामान ख़रीद'),
           mode: 'cash',
           note: '',
           order_number: '',
@@ -472,11 +512,18 @@ export function createKhataModule(ctx) {
           updated_at: null,
         });
       }
+
       const ok = await saveLedger();
       if (!ok) return;
       showAddPersonForm = false;
-      toast(`✅ ${name} का खाता बन गया (${cid})`);
-      openPersonDetail(newPerson.id);
+      if (existing) {
+        toast(openAmt > 0
+          ? `✅ ${existing.name} के खाते में नया ${ENTRY_TYPES[oType].short} ${rupee(openAmt)} जुड़ गया`
+          : `ℹ️ ${existing.name} का खाता खुल गया — नीचे से नया उधार / ख़रीद / किस्त जोड़ें`);
+      } else {
+        toast(`✅ ${name} का खाता बन गया (${cid})`);
+      }
+      openPersonDetail(targetPerson.id, openAmt > 0 ? null : 'borrow');
     });
 
     $('#kh-import-q')?.addEventListener('input', (ev) => {
@@ -594,10 +641,10 @@ export function createKhataModule(ctx) {
   }
 
   function buildWhatsAppStatement(person, stats) {
-    const recent = stats.rows.slice(-8).map((r) => {
+    const recent = stats.rows.slice(-10).map((r) => {
       const m = ENTRY_TYPES[r.type] || ENTRY_TYPES.due;
       const sign = m.sign > 0 ? '+' : '−';
-      return `• ${hiDate(r.date)}: ${m.hi} ${sign}${rupee(r.amount)}${r.reason ? ` (${r.reason})` : ''} → बाक़ी ${rupee(r.running_after)}`;
+      return `• ${hiDate(r.date)}: ${m.short} #${r.type_seq} ${sign}${rupee(r.amount)}${r.reason ? ` (${r.reason})` : ''} → बाक़ी ${rupee(r.running_after)}`;
     }).join('\n');
     const balLine = stats.balance > 0
       ? `⚖️ अभी कुल बाक़ी: *${rupee(stats.balance)}*`
@@ -608,13 +655,23 @@ export function createKhataModule(ctx) {
       `नमस्ते ${person.name} जी 🙏`,
       `रुद्र फ़र्नीचर मार्ट, जौनपुर — आपका खाता विवरण (ID: ${person.customer_id}):`,
       '',
-      `🛒 कुल ख़रीद: ${rupee(stats.purchased)}`,
-      `💸 कुल उधार / बक़ाया: ${rupee(stats.borrowed + stats.dues)}`,
-      `💵 कुल जमा / किस्तें: ${rupee(stats.paid)}`,
+      `🛒 कुल ख़रीद (${stats.typeCounts.purchase} बार): ${rupee(stats.purchased)}`,
+      `💸 कुल उधार (${stats.typeCounts.borrow} बार): ${rupee(stats.borrowed)}${stats.dues > 0 ? ` · बक़ाया: ${rupee(stats.dues)}` : ''}`,
+      `💵 कुल जमा / किस्तें (${stats.typeCounts.payment} बार): ${rupee(stats.paid)}`,
       balLine,
-      recent ? `\n📋 हाल का लेन-देन:\n${recent}` : '',
+      recent ? `\n📋 लेन-देन विवरण:\n${recent}` : '',
       '\nधन्यवाद! 📞 94517 13626',
     ].filter((x) => x !== '').join('\n');
+  }
+
+  function focusTxForm() {
+    setTimeout(() => {
+      const form = $('#kh-tx-form');
+      if (form) {
+        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        form.querySelector('[name="amount"]')?.focus();
+      }
+    }, 50);
   }
 
   async function openPersonDetail(personId, preselectTx = null) {
@@ -623,10 +680,12 @@ export function createKhataModule(ctx) {
     editingEntryId = null;
     editingPerson = false;
     renderPersonDetail();
+    if (activeTxType) focusTxForm();
     const person = ledger.persons.find((p) => p.id === personId);
     if (person) {
       await fetchLinkedOrdersForPerson(person);
-      if (activePersonId === personId) renderPersonDetail();
+      // Only patch the linked orders slot — never re-render the whole form and lose user input!
+      if (activePersonId === personId) renderLinkedOrdersSlot(person);
     }
   }
 
@@ -640,7 +699,6 @@ export function createKhataModule(ctx) {
       return;
     }
     const stats = computePersonStats(person.id, ledger.entries);
-    const linkedOrders = personOrdersCache.get(person.id) || [];
     const balCls = stats.balance > 0 ? 'is-due' : stats.balance === 0 ? 'is-clear' : 'is-adv';
     const balText = stats.balance > 0 ? rupee(stats.balance) : stats.balance === 0 ? '₹0 ✓' : `−${rupee(-stats.balance)}`;
     const balSub = stats.balance > 0 ? 'लेना बाक़ी · Remaining Balance' : stats.balance === 0 ? 'चुकता · Settled' : 'एडवांस जमा · Advance';
@@ -650,6 +708,7 @@ export function createKhataModule(ctx) {
       : `https://wa.me/?text=${encodeURIComponent(waText)}`;
 
     const txMeta = activeTxType ? ENTRY_TYPES[activeTxType] : null;
+    const nextSeqNum = activeTxType ? (stats.typeCounts[activeTxType] || 0) + 1 : 1;
     const editEntry = editingEntryId ? ledger.entries.find((e) => e.id === editingEntryId) : null;
     const displayRows = sortNewestFirst ? [...stats.rows].reverse() : stats.rows;
 
@@ -709,27 +768,43 @@ export function createKhataModule(ctx) {
       </div>` : ''}
 
       <div class="kh-kpis kh-kpis-person">
-        <div class="kh-kpi is-purch"><span>🛒 कुल ख़रीद <small>Purchases</small></span><b>${rupee(stats.purchased)}</b></div>
-        <div class="kh-kpi is-borrow"><span>💸 उधार व बक़ाया <small>Borrowed &amp; Dues</small></span><b>${rupee(stats.borrowed + stats.dues)}</b></div>
-        <div class="kh-kpi is-paid"><span>💵 कुल जमा / किस्त <small>Installments Paid</small></span><b>${rupee(stats.paid)}</b></div>
-        <div class="kh-kpi ${balCls}"><span>⚖️ अभी बाक़ी <small>Balance</small></span><b>${balText}</b></div>
+        <div class="kh-kpi is-borrow"><span>💸 कुल उधार (${stats.typeCounts.borrow} बार) <small>Total Borrowed</small></span><b>${rupee(stats.borrowed)}</b></div>
+        <div class="kh-kpi is-purch"><span>🛒 कुल ख़रीद (${stats.typeCounts.purchase} बार) <small>Purchases${stats.dues ? ` + बक़ाया ${rupee(stats.dues)}` : ''}</small></span><b>${rupee(stats.purchased + stats.dues)}</b></div>
+        <div class="kh-kpi is-paid"><span>💵 कुल जमा / किस्त (${stats.typeCounts.payment} बार) <small>Installments Paid</small></span><b>${rupee(stats.paid)}</b></div>
+        <div class="kh-kpi ${balCls}"><span>⚖️ अभी बाक़ी <small>Remaining Balance</small></span><b>${balText}</b></div>
       </div>
 
       <div class="card kh-tx-bar">
         <div class="kh-tx-bar-head">
-          <h3>➕ नया लेन-देन जोड़ें <small>Record payment, purchase again, borrow again or add due</small></h3>
+          <h3>➕ ${esc(person.name)} के लिए नया लेन-देन जोड़ें <small>Add unlimited repeat borrows, purchases, installments, or dues — each with date &amp; reason</small></h3>
         </div>
         <div class="kh-tx-btns" role="group" aria-label="लेन-देन का प्रकार">
-          <button type="button" data-tx-type="payment" class="kh-tx-btn is-pay ${activeTxType === 'payment' ? 'is-on' : ''}"><span>💵</span><b>किस्त / पैसा मिला</b><small>Paid installment (−₹)</small></button>
-          <button type="button" data-tx-type="purchase" class="kh-tx-btn is-purch ${activeTxType === 'purchase' ? 'is-on' : ''}"><span>🛒</span><b>दोबारा ख़रीद</b><small>Purchased again (+₹)</small></button>
-          <button type="button" data-tx-type="borrow" class="kh-tx-btn is-borrow ${activeTxType === 'borrow' ? 'is-on' : ''}"><span>💸</span><b>फिर उधार लिया</b><small>Borrowed for reason (+₹)</small></button>
-          <button type="button" data-tx-type="due" class="kh-tx-btn is-due ${activeTxType === 'due' ? 'is-on' : ''}"><span>⏳</span><b>बक़ाया जोड़ें</b><small>Add due (+₹)</small></button>
+          <button type="button" data-tx-type="borrow" class="kh-tx-btn is-borrow ${activeTxType === 'borrow' ? 'is-on' : ''}">
+            <span>💸</span>
+            <b>${stats.typeCounts.borrow ? `फिर नया उधार (#${stats.typeCounts.borrow + 1})` : 'नया उधार जोड़ें'}</b>
+            <small>Borrow again (+₹) · ${stats.typeCounts.borrow} दर्ज</small>
+          </button>
+          <button type="button" data-tx-type="payment" class="kh-tx-btn is-pay ${activeTxType === 'payment' ? 'is-on' : ''}">
+            <span>💵</span>
+            <b>${stats.typeCounts.payment ? `नई किस्त (#${stats.typeCounts.payment + 1})` : 'किस्त / पैसा मिला'}</b>
+            <small>Paid installment (−₹) · ${stats.typeCounts.payment} दर्ज</small>
+          </button>
+          <button type="button" data-tx-type="purchase" class="kh-tx-btn is-purch ${activeTxType === 'purchase' ? 'is-on' : ''}">
+            <span>🛒</span>
+            <b>${stats.typeCounts.purchase ? `दोबारा ख़रीद (#${stats.typeCounts.purchase + 1})` : 'नई ख़रीद जोड़ें'}</b>
+            <small>Purchase again (+₹) · ${stats.typeCounts.purchase} दर्ज</small>
+          </button>
+          <button type="button" data-tx-type="due" class="kh-tx-btn is-due ${activeTxType === 'due' ? 'is-on' : ''}">
+            <span>⏳</span>
+            <b>${stats.typeCounts.due ? `और बक़ाया (#${stats.typeCounts.due + 1})` : 'बक़ाया जोड़ें'}</b>
+            <small>Add due (+₹) · ${stats.typeCounts.due} दर्ज</small>
+          </button>
         </div>
 
         ${txMeta ? `
         <form id="kh-tx-form" class="form kh-tx-form ${txMeta.cls}" novalidate>
           <div class="kh-tx-form-title">
-            <b>${txMeta.ic} ${txMeta.hi} <small>${txMeta.en}</small></b>
+            <b>${txMeta.ic} ${txMeta.short} #${nextSeqNum} — ${esc(person.name)} <small>${txMeta.en} #${nextSeqNum}</small></b>
             <button type="button" class="btn btn-soft small" id="kh-tx-close">✖ बंद</button>
           </div>
           <div class="ob-grid2">
@@ -741,7 +816,7 @@ export function createKhataModule(ctx) {
             </label>
           </div>
           <label class="ob-fld">📝 ${txMeta.askReason}
-            <input name="reason" maxlength="260" autocomplete="off" placeholder="${activeTxType === 'borrow' ? 'जैसे: मेडिकल / शादी / घर ख़र्च के लिए उधार' : activeTxType === 'purchase' ? 'जैसे: 1 सोफ़ा सेट, 2 कुर्सी' : activeTxType === 'payment' ? 'जैसे: किस्त #2 / UPI UTR' : 'जैसे: पिछला बक़ाया'}">
+            <input name="reason" maxlength="260" autocomplete="off" placeholder="${activeTxType === 'borrow' ? 'जैसे: मेडिकल / शादी / घर ख़र्च / माल के लिए उधार' : activeTxType === 'purchase' ? 'जैसे: 1 सोफ़ा सेट, 2 कुर्सी' : activeTxType === 'payment' ? 'जैसे: किस्त / UPI UTR' : 'जैसे: पिछला बक़ाया'}">
           </label>
           ${(activeTxType === 'payment' || activeTxType === 'borrow') ? `
           <div class="ob-grid2">
@@ -763,7 +838,10 @@ export function createKhataModule(ctx) {
           <label class="ob-fld">🗒️ अतिरिक्त नोट <small>Extra note (optional)</small>
             <input name="note" maxlength="200" autocomplete="off" placeholder="ज़रूरी नहीं / optional">
           </label>`}
-          <button type="submit" class="btn btn-main btn-big">✔ ${txMeta.hi} सेव करें<small>Save entry &amp; update remaining balance</small></button>
+          <div class="row-btns two">
+            <button type="submit" class="btn btn-main" data-save-mode="close">✔ ${txMeta.short} #${nextSeqNum} सेव करें<small>Save &amp; update balance</small></button>
+            <button type="submit" class="btn btn-soft kh-save-more-btn" data-save-mode="more">➕ सेव + एक और ${txMeta.short}<small>Save &amp; add another</small></button>
+          </div>
           <p class="msg" id="kh-tx-msg" role="status"></p>
         </form>` : ''}
       </div>
@@ -778,9 +856,9 @@ export function createKhataModule(ctx) {
           <div class="ob-grid2">
             <label class="ob-fld">प्रकार <small>Type</small>
               <select name="type" class="recv-select">
+                <option value="borrow" ${editEntry.type === 'borrow' ? 'selected' : ''}>💸 उधार / कर्ज़ लिया (+₹)</option>
                 <option value="payment" ${editEntry.type === 'payment' ? 'selected' : ''}>💵 किस्त / पैसा मिला (−₹)</option>
                 <option value="purchase" ${editEntry.type === 'purchase' ? 'selected' : ''}>🛒 दोबारा ख़रीद (+₹)</option>
-                <option value="borrow" ${editEntry.type === 'borrow' ? 'selected' : ''}>💸 उधार / कर्ज़ लिया (+₹)</option>
                 <option value="due" ${editEntry.type === 'due' ? 'selected' : ''}>⏳ बक़ाया जोड़ा (+₹)</option>
               </select>
             </label>
@@ -814,25 +892,7 @@ export function createKhataModule(ctx) {
         </form>
       </div>` : ''}
 
-      ${linkedOrders.length ? `
-      <details class="card kh-orders-fold">
-        <summary><b>🛒 इस ग्राहक के बिल / ऑर्डर (${linkedOrders.length})</b> <small>Past orders &amp; bills for ${esc(person.customer_id)}</small></summary>
-        <div class="kh-ord-list">
-          ${linkedOrders.map((o) => {
-            const oPaid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified').reduce((s, p) => s + Number(p.amount || 0), 0);
-            const oBal = Math.max(0, Number(o.total || 0) - oPaid);
-            const its = (o.order_items || []).map((i) => `${i.product_name} × ${i.quantity}`).join(', ');
-            return `<div class="kh-ord-row">
-              <div>
-                <b>🆔 #${esc(o.order_number)} · 📅 ${hiDate(String(o.created_at || '').slice(0, 10))}</b>
-                <small>${its ? esc(its) : 'ऑर्डर आइटम'}</small>
-                <small>कुल ${rupee(o.total)} · मिला ${rupee(oPaid)} · <b>${oBal > 0.009 ? `बाक़ी ${rupee(oBal)}` : '✅ पूरा'}</b></small>
-              </div>
-              <button type="button" class="btn btn-soft small" data-kh-open-ord="${o.id}">📋 खोलें</button>
-            </div>`;
-          }).join('')}
-        </div>
-      </details>` : ''}
+      <div id="kh-linked-orders-slot"></div>
 
       <div class="card kh-ledger-card">
         <div class="kh-ledger-head">
@@ -847,12 +907,12 @@ export function createKhataModule(ctx) {
             return `<div class="kh-entry ${m.cls}">
               <div class="kh-entry-top">
                 <div class="kh-entry-l">
-                  <span class="kh-etype-badge ${m.cls}">${m.ic} ${m.hi}</span>
+                  <span class="kh-etype-badge ${m.cls}">${m.ic} ${m.short} #${r.type_seq}</span>
                   <span class="kh-edate">📅 ${fmtDateWithDay(r.date)}</span>
                 </div>
                 <div class="kh-eamt ${m.sign > 0 ? 'is-plus' : 'is-minus'}">${sign}${rupee(r.amount)}</div>
               </div>
-              ${r.reason ? `<div class="kh-ereason"><b>${r.type === 'borrow' ? 'कारण:' : r.type === 'purchase' ? 'सामान:' : 'विवरण:'}</b> ${esc(r.reason)}</div>` : ''}
+              ${r.reason ? `<div class="kh-ereason"><b>${r.type === 'borrow' ? 'उधार का कारण:' : r.type === 'purchase' ? 'सामान:' : 'विवरण:'}</b> ${esc(r.reason)}</div>` : ''}
               <div class="kh-emeta">
                 <span>${(r.type === 'payment' || r.type === 'borrow') ? `${MODE_IC[r.mode] || '💵'} ${MODE_HI[r.mode] || r.mode}` : m.en}${r.note ? ` · 🗒️ ${esc(r.note)}` : ''}${r.synced_cashbook ? ' · 💰 हिसाब में जुड़ा' : ''}</span>
                 <span class="kh-ebal ${rBalCls}">बाक़ी: <b>${r.running_after > 0 ? rupee(r.running_after) : r.running_after === 0 ? '₹0 ✓' : `एडवांस ${rupee(-r.running_after)}`}</b></span>
@@ -863,9 +923,16 @@ export function createKhataModule(ctx) {
               </div>
             </div>`;
           }).join('')}
-        </div>` : `<div class="empty">अभी इस व्यक्ति का कोई लेन-देन दर्ज नहीं है। ऊपर से <b>💵 किस्त</b>, <b>🛒 दोबारा ख़रीद</b>, <b>💸 उधार</b> या <b>⏳ बक़ाया</b> जोड़ें।<br><small>No entries yet — record purchases, dues, installments, or borrowings above.</small></div>`}
+        </div>
+        <div class="kh-ledger-foot">
+          <button type="button" class="btn btn-soft small kh-qbtn-borrow" data-tx-foot="borrow">➕ फिर नया उधार जोड़ें<small>Add another borrow</small></button>
+          <button type="button" class="btn btn-soft small kh-qbtn-pay" data-tx-foot="payment">➕ नई किस्त जोड़ें<small>Add installment</small></button>
+          <button type="button" class="btn btn-soft small kh-qbtn-purch" data-tx-foot="purchase">➕ दोबारा ख़रीद<small>Add purchase</small></button>
+        </div>` : `<div class="empty">अभी इस व्यक्ति का कोई लेन-देन दर्ज नहीं है। ऊपर से <b>💸 नया उधार</b>, <b>💵 किस्त</b>, <b>🛒 दोबारा ख़रीद</b> या <b>⏳ बक़ाया</b> जोड़ें।<br><small>No entries yet — record repeated borrows, purchases, dues, or installments above.</small></div>`}
       </div>
     `;
+
+    renderLinkedOrdersSlot(person);
 
     $('#kh-back')?.addEventListener('click', () => {
       activePersonId = null;
@@ -930,13 +997,21 @@ export function createKhataModule(ctx) {
       activeTxType = activeTxType === b.dataset.txType ? null : b.dataset.txType;
       editingEntryId = null;
       renderPersonDetail();
-      if (activeTxType) setTimeout(() => $('#kh-tx-form [name="amount"]')?.focus(), 40);
+      if (activeTxType) focusTxForm();
+    }));
+    root.querySelectorAll('[data-tx-foot]').forEach((b) => b.addEventListener('click', () => {
+      activeTxType = b.dataset.txFoot;
+      editingEntryId = null;
+      renderPersonDetail();
+      focusTxForm();
     }));
     $('#kh-tx-close')?.addEventListener('click', () => { activeTxType = null; renderPersonDetail(); });
 
     $('#kh-tx-form')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = ev.target;
+      const keepOpen = ev.submitter?.dataset?.saveMode === 'more';
+      const txTypeNow = activeTxType;
       const amount = Math.round(Number(f.amount.value) || 0);
       const date = (f.date.value || '').trim();
       const reason = (f.reason?.value || '').trim();
@@ -945,18 +1020,18 @@ export function createKhataModule(ctx) {
       const syncCash = !!f.sync_cash?.checked;
       if (!(amount > 0)) { msg('#kh-tx-msg', 'सही रक़म (₹) लिखें। / Enter amount.'); f.amount.focus(); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { msg('#kh-tx-msg', 'तारीख़ चुनें। / Pick date.'); f.date.focus(); return; }
-      if (activeTxType === 'borrow' && !reason) {
+      if (txTypeNow === 'borrow' && !reason) {
         msg('#kh-tx-msg', 'उधार लेने का कारण लिखें। / Please write the reason for borrowing.');
         f.reason.focus();
         return;
       }
 
-      const btn = f.querySelector('[type="submit"]');
-      btn.disabled = true;
+      const submitBtns = [...f.querySelectorAll('[type="submit"]')];
+      submitBtns.forEach((b) => { b.disabled = true; });
       let cashSynced = false;
-      if (syncCash && (activeTxType === 'payment' || activeTxType === 'borrow')) {
-        const direction = activeTxType === 'payment' ? 'in' : 'out';
-        const category = activeTxType === 'payment' ? 'बकाया / किस्त मिला' : 'उधार दिया';
+      if (syncCash && (txTypeNow === 'payment' || txTypeNow === 'borrow')) {
+        const direction = txTypeNow === 'payment' ? 'in' : 'out';
+        const category = txTypeNow === 'payment' ? 'बकाया / किस्त मिला' : 'उधार दिया';
         const cbNote = [reason, note, `ID:${person.customer_id}`].filter(Boolean).join(' · ').slice(0, 280);
         const { error: cbErr } = await supabase.from('shop_cashbook').insert({
           direction,
@@ -973,7 +1048,7 @@ export function createKhataModule(ctx) {
       ledger.entries.push({
         id: genId('ke'),
         person_id: person.id,
-        type: activeTxType,
+        type: txTypeNow,
         amount,
         date,
         reason,
@@ -986,22 +1061,19 @@ export function createKhataModule(ctx) {
       });
 
       const saved = await saveLedger();
-      btn.disabled = false;
+      submitBtns.forEach((b) => { b.disabled = false; });
       if (!saved) return;
-      const m = ENTRY_TYPES[activeTxType];
-      activeTxType = null;
-      toast(`✅ ${m.hi} ${rupee(amount)} सेव हो गया${cashSynced ? ' · 💰 हिसाब में जुड़ा' : ''}`);
+      const m = ENTRY_TYPES[txTypeNow];
+      activeTxType = keepOpen ? txTypeNow : null;
+      toast(`✅ ${m.short} ${rupee(amount)} सेव हो गया${cashSynced ? ' · 💰 हिसाब में जुड़ा' : ''}${keepOpen ? ` — अगला ${m.short} लिखें` : ''}`);
       renderPersonDetail();
+      if (keepOpen) focusTxForm();
     });
 
     $('#kh-sort-toggle')?.addEventListener('click', () => {
       sortNewestFirst = !sortNewestFirst;
       renderPersonDetail();
     });
-
-    root.querySelectorAll('[data-kh-open-ord]').forEach((b) => b.addEventListener('click', () => {
-      editOrder(b.dataset.khOpenOrd, { expandEdit: false });
-    }));
 
     root.querySelectorAll('[data-kh-edit-entry]').forEach((b) => b.addEventListener('click', () => {
       editingEntryId = b.dataset.khEditEntry;
@@ -1054,6 +1126,7 @@ export function createKhataModule(ctx) {
     await fetchLedger(force);
     if (activePersonId && ledger.persons.some((p) => p.id === activePersonId)) {
       renderPersonDetail();
+      if (activeTxType) focusTxForm();
     } else {
       activePersonId = null;
       renderDashboard();
@@ -1073,6 +1146,7 @@ export function createKhataModule(ctx) {
       || p.customer_id === cid
       || (!ph && p.name.toLowerCase() === name.toLowerCase())
     );
+    let createdNew = false;
     if (!person) {
       person = {
         id: genId('kp'),
@@ -1087,6 +1161,28 @@ export function createKhataModule(ctx) {
         created_at: new Date().toISOString(),
       };
       ledger.persons.push(person);
+      createdNew = true;
+    }
+
+    // Optional initial seed entry when coming from Cashbook #dues-box for the first time
+    if (createdNew && Number(cust.seedAmount) > 0) {
+      ledger.entries.push({
+        id: genId('ke'),
+        person_id: person.id,
+        type: ENTRY_TYPES[cust.seedType] ? cust.seedType : 'due',
+        amount: Math.round(Number(cust.seedAmount)),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(cust.seedDate || '')) ? String(cust.seedDate) : todayISO(),
+        reason: String(cust.seedReason || 'पिछला बक़ाया').trim(),
+        mode: 'cash',
+        note: '',
+        order_number: '',
+        synced_cashbook: false,
+        created_at: new Date().toISOString(),
+        updated_at: null,
+      });
+    }
+
+    if (createdNew) {
       await saveLedger();
       toast(`📒 ${name} का खाता जुड़ गया (${cid})`);
     }

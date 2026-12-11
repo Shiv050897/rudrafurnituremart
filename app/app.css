@@ -2034,4 +2034,8 @@ input,select,textarea{font-size:18px!important}
 .kh-ebal.is-adv{background:#EFF6FF;color:#1D4ED8}
 .kh-eacts{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:7px}
 .kh-eacts .del.is-edit{background:#FFFBF0;border-color:#DFC59A;color:var(--walnut)}
+.kh-save-more-btn{background:#FFF7ED!important;border-color:#FDBA74!important;color:#9A3412!important}
+.kh-ledger-foot{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;padding-top:10px;border-top:1px dashed #E5D7C3}
+.kh-ledger-foot .btn{flex:1 1 auto;min-width:110px}
+
 

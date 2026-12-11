@@ -8,7 +8,7 @@ import { toCSV, toXLSX, saveFile } from './export.js?v=1';
 import { createProjectModule } from './projects.js?v=1';
 import { createAnalyticsModule } from './analytics.js?v=1';
 import { buildReceipt } from './receipt.js?v=1';
-import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=1';
+import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
 
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 const $ = (s) => document.querySelector(s);
@@ -7037,7 +7037,9 @@ function renderDues() {
       ${r.settled_at ? '' : `<form class="due-settle" data-i="${i}" novalidate><input name="amt" class="amount" type="number" inputmode="numeric" min="1" step="1" value="${Math.round(r.left)}" aria-label="रक़म">
         <select name="mode" class="recv-select"><option value="cash">💵 नकद</option><option value="upi">📱 UPI</option></select>
         <button type="submit" class="btn btn-main">${we ? '⬆️ चुकाया<small>Paid — adds money out</small>' : '⬇️ पैसे मिले<small>Received — adds money in</small>'}</button></form>`}
-      <div class="row-btns">${!we && r.phone && !r.settled_at ? `<a class="btn btn-soft small" target="_blank" rel="noopener" href="https://wa.me/91${r.phone}?text=${encodeURIComponent(`नमस्ते ${r.party} जी 🙏 रुद्र फ़र्नीचर मार्ट से याद दिला रहे हैं — आपका ₹${Math.round(r.left).toLocaleString('en-IN')} बाक़ी है${r.note ? ` (${r.note})` : ''}। कृपया जल्दी भेज दें। धन्यवाद! 📞 94517 13626`)}">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}
+      <div class="row-btns">
+        ${!we ? `<button type="button" class="btn btn-soft small kh-qbtn-borrow" data-dborrow="${i}">💸 फिर उधार जोड़ें<small>Borrow again</small></button><button type="button" class="btn btn-soft small" data-dkhata="${i}">📒 पूरा खाता<small>Full Khata</small></button>` : ''}
+        ${!we && r.phone && !r.settled_at ? `<a class="btn btn-soft small" target="_blank" rel="noopener" href="https://wa.me/91${r.phone}?text=${encodeURIComponent(`नमस्ते ${r.party} जी 🙏 रुद्र फ़र्नीचर मार्ट से याद दिला रहे हैं — आपका ₹${Math.round(r.left).toLocaleString('en-IN')} बाक़ी है${r.note ? ` (${r.note})` : ''}। कृपया जल्दी भेज दें। धन्यवाद! 📞 94517 13626`)}">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}
         <button type="button" class="btn btn-soft small" data-dedit="${i}">✏️ बदलें<small>Edit</small></button>${r.payments.length ? '' : `<button type="button" class="btn btn-soft small" data-ddel="${i}">🗑️ हटाएँ<small>Delete</small></button>`}</div>
       ${r.payments.length ? `<div class="due-pays">${r.payments.map((p) => `<p><span>${hiDate(p.paid_on)} · ${MODE[p.mode] || p.mode}${p.note ? ' · ' + esc(p.note) : ''}</span><b>${rupee(p.amount)}</b><button type="button" class="del" data-pundo="${p.id}">↩️</button></p>`).join('')}</div>` : ''}
     </div>`;
@@ -7052,6 +7054,20 @@ function renderDues() {
     if (error || !res?.ok) { toast(error ? friendly(error) : res.message); return; }
     toast(res.left > 0 ? `✓ ${rupee(amt)} — अभी ${rupee(res.left)} बाक़ी` : '✓ पूरा चुकता'); loadCash();
   }));
+  const openDueInKhata = (r, preselectTx) => {
+    if (!r) return;
+    getKhataMod().openKhataForCustomer({
+      name: r.party,
+      phone: r.phone || '',
+      note: r.note || '',
+      seedAmount: Number(r.left) > 0 ? Number(r.left) : 0,
+      seedType: 'due',
+      seedDate: r.entry_date || todayISO(),
+      seedReason: r.note || 'पिछला बक़ाया',
+    }, { navigate: true, preselectTx });
+  };
+  box.querySelectorAll('[data-dborrow]').forEach((b) => b.addEventListener('click', () => openDueInKhata(rows[b.dataset.dborrow], 'borrow')));
+  box.querySelectorAll('[data-dkhata]').forEach((b) => b.addEventListener('click', () => openDueInKhata(rows[b.dataset.dkhata], null)));
   box.querySelectorAll('[data-dedit]').forEach((b) => b.addEventListener('click', () => openDueForm(rows[b.dataset.dedit])));
   box.querySelectorAll('[data-ddel]').forEach((b) => b.addEventListener('click', async () => {
     const r = rows[b.dataset.ddel]; if (!confirm(`${r.party} का बकाया हटाएँ?\nDelete this due?`)) return;
