@@ -69,6 +69,19 @@ let PRODUCT_THUMBNAILS={};
 
 // ---- Hindi labels ----
 const SHOP_PHONE='+919451713626',SHOP_WA='919451713626';
+// Two ways to use the same site (admin sets them in the admin portal → Shop & catalogue):
+//  shop      — online customers: price + add to cart (products set to "Add to cart" with a fixed price)
+//  catalogue — /catalogue/ link for showing designs in the showroom: pictures only, no prices, no cart
+const STORE={home_mode:'shop',show_prices:true,cart_enabled:true,catalogue_enabled:true};
+const VIEW_CATALOGUE=new URLSearchParams(location.search).get('view')==='catalogue';
+const isCatalogue=()=>(VIEW_CATALOGUE&&STORE.catalogue_enabled!==false)||STORE.home_mode==='catalogue';
+const showPrices=()=>!isCatalogue()&&STORE.show_prices!==false;
+const cartOn=()=>!isCatalogue()&&STORE.cart_enabled!==false;
+async function loadStorefront(){
+ try{const {data}=await supabase.from('site_settings').select('value').eq('key','storefront').maybeSingle();
+  let v=data?.value;if(typeof v==='string'){try{v=JSON.parse(v);}catch{v=null;}}if(v&&typeof v==='object')Object.assign(STORE,v);}catch(e){}
+ document.documentElement.classList.toggle('is-catalogue',isCatalogue());
+}
 const ROOM_HI={All:'सभी',Living:'बैठक',Bedroom:'बेडरूम',Dining:'डाइनिंग',Office:'ऑफिस',Kids:'बच्चों का',Doors:'दरवाज़े'};
 const ROOM_EN={All:'All',Living:'Living',Bedroom:'Bedroom',Dining:'Dining',Office:'Office',Kids:'Kids',Doors:'Doors'};
 // Hindi name for a product type, picked from words in its English name.
@@ -76,7 +89,7 @@ const TYPE_HI=[[/bunk/,'बंक बेड (दो मंज़िला पल
 function hindiType(product){const n=(product.name+' '+(product.category||'')).toLowerCase();for(const [re,hi] of TYPE_HI)if(re.test(n))return hi;return 'फ़र्नीचर';}
 const BADGE_HI={Bestseller:'सबसे ज़्यादा बिका',Featured:'ख़ास पसंद',Customisable:'मनचाहा साइज़',Popular:'लोकप्रिय','Made to order':'ऑर्डर पर बनता है','Family favourite':'परिवार की पसंद','Custom work':'कस्टम काम'};
 function waLink(text){return 'https://wa.me/'+SHOP_WA+'?text='+encodeURIComponent(text);}
-function productPageHref(product){return '/product.html?product='+encodeURIComponent(product.slug||product.id||product.name);}
+function productPageHref(product){return '/product.html?product='+encodeURIComponent(product.slug||product.id||product.name)+(isCatalogue()?'&view=catalogue':'');}
 function productUrl(product){return 'https://rudrafurnituremart.com'+productPageHref(product);}
 function productWaText(product){return 'नमस्ते Rudra Furniture Mart 🙏\nमुझे इस सामान का दाम और जानकारी चाहिए:\n'+hindiType(product)+' — '+product.name+(product.slug||product.id?'\n'+productUrl(product):'');}
 const DEFAULT_WA_TEXT='नमस्ते Rudra Furniture Mart 🙏 मुझे फ़र्नीचर के बारे में जानकारी चाहिए।';
@@ -591,6 +604,13 @@ function renderProducts(){
     el('button',{type:'button',class:'product__book-btn',onclick:()=>openCallbackModal({product,mode:'book_now'}),text:'⚡ अभी बुक करें'}),
     el('a',{class:'product__wa-btn',href:waLink(productWaText(product)+'\n⚡ आखिरी 1 पीस बुक करना है।'),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' बुक करने के लिए WhatsApp करें'})
    ];
+  }else if(cartOn()&&product.sales_mode==='cart'&&product.price_type==='fixed'&&product.price!=null){
+   const sizes=product.size_options||[];
+   const sel=sizes.length?el('select',{class:'product__size','aria-label':'साइज़ चुनें / Choose size'},[el('option',{value:'',text:'साइज़ चुनें'}),...sizes.map(z=>el('option',{value:z,text:z}))]):null;
+   actionsChildren=[sel,
+    el('button',{type:'button',class:'product__cart-btn',text:'🛒 कार्ट में डालें',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');return;}addToCart(product,sel?sel.value:'');}}),
+    el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण'})
+   ].filter(Boolean);
   }else{
    actionsChildren=[
     el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'}),
@@ -602,6 +622,7 @@ function renderProducts(){
    el('span',{class:'product__hi',text:hindiType(product)+(product.space_type==='outdoor'?' · बाहर':'')}),
    title,
    ratingNode,
+   showPrices()&&product.price_type==='fixed'&&product.price!=null?el('div',{class:'product__price'},[el('strong',{text:formatPrice(product.price)}),product.mrp&&product.mrp>product.price?el('s',{text:formatPrice(product.mrp)}):null].filter(Boolean)):null,
    el('div',{class:'product__actions'},actionsChildren)
   ])]);
  }));
@@ -615,6 +636,7 @@ function initCatalogueControls(){
 }
 async function loadStoreProducts(){
  try{
+  await loadStorefront();
   const {data,error}=await supabase.from('products').select('id,category_id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,categories(name),product_images(url,alt,sort_order)').eq('is_active',true).order('is_featured',{ascending:false}).order('created_at',{ascending:false});
   if(error)throw error;
   if(!data?.length){PRODUCTS.splice(0,PRODUCTS.length);renderProducts();return;}
@@ -853,6 +875,7 @@ function refreshUpiDisplay(){
  const link=document.getElementById('upi-app-link');link.href=upiUri||'#';link.hidden=!storePayment.upi_id||String(storePayment.upi_is_merchant).toLowerCase()!=='true';
 }
 function addToCart(product,selectedSize='',customDimensions=''){
+ if(!cartOn()){productEnquiry(product);return;}
  if(!product.id||product.price==null||product.price_type!=='fixed'){productEnquiry(product);return;}
  const found=cart.find(x=>x.id===product.id&&x.selected_size===selectedSize&&x.custom_dimensions===customDimensions);if(found)found.quantity=Math.min(100,found.quantity+1);else cart.push({id:product.id,quantity:1,selected_size:selectedSize,custom_dimensions:customDimensions});
  saveCart();renderCart();openLayer('cart-modal');

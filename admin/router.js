@@ -5,7 +5,7 @@ const PAGES = {
   orders: ['sec-orders'], payments: ['sec-payments'], bills: ['sec-bills'], enquiries: ['sec-enquiries'],
   add: ['sec-top', 'stats', 'sec-add'], products: ['sec-top', 'stats', 'sec-products'],
   reviews: ['sec-reviews'], feedback: ['sec-feedback'], settings: ['sec-settings'],
-  team: ['sec-team'], accounts: ['sec-accounts'], apps: ['sec-apps'], delete: ['sec-delete'], attendance: ['sec-attendance'], customers: ['sec-customers'], coupons: ['sec-coupons'], referrals: ['sec-referrals'], pictures: ['sec-pictures'], layout: ['sec-layout'],
+  team: ['sec-team'], accounts: ['sec-accounts'], apps: ['sec-apps'], delete: ['sec-delete'], attendance: ['sec-attendance'], customers: ['sec-customers'], storefront: ['sec-storefront'], coupons: ['sec-coupons'], referrals: ['sec-referrals'], pictures: ['sec-pictures'], layout: ['sec-layout'],
 };
 const TITLES = { overview: 'Overview', projects: 'Project Management', orders: 'Orders', payments: 'Verify payments', bills: 'Bill requests', enquiries: 'Enquiries', add: 'Add product', products: 'All products', pictures: 'Website pictures', layout: 'Menus, sections & order', reviews: 'Reviews', feedback: 'Worker feedback', settings: 'Settings', team: 'Team logins', accounts: 'All accounts', apps: 'Download apps', delete: 'Delete data', attendance: 'Attendance', customers: 'Customers database', coupons: 'Coupons', referrals: 'Referrals' };
 const dash = document.getElementById('dashboard');

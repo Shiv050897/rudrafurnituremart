@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=57">
+<link rel="stylesheet" href="app.css?v=17">
 </head>
 <body>
 <header class="bar">
@@ -80,6 +80,7 @@
   </div>
   <div class="side-group only-mgr"><h3>कारीगर और हिसाब <small>Workers &amp; accounts</small></h3>
     <button type="button" data-go="wage"  class="only-mgr"><span class="ic">👷</span><span><b>मज़दूरी</b><small>Wages</small></span></button>
+    <a href="/catalogue/" target="_blank" rel="noopener" class="drawer-link"><span class="ic">📖</span><span><b>कैटलॉग (बिना दाम)</b><small>Show customers the designs</small></span></a>
     <button type="button" data-go="custs" class="only-mgr"><span class="ic">📇</span><span><b>ग्राहक डेटाबेस</b><small>Customer contacts</small></span></button>
     <button type="button" data-go="sync" class="only-mgr"><span class="ic">📲</span><span><b>सिंक किए संपर्क</b><small>Synced phone contacts</small></span></button>
     <button type="button" data-go="daywork" class="only-mgr"><span class="ic">🏁</span><span><b>आज का पूरा काम</b><small>Today's completed work</small></span></button>
@@ -126,6 +127,7 @@
     <div class="home-head"><h1 id="hello">आज का काम <small class="en">Today</small></h1><span class="today" id="today-date"></span></div>
     <div class="qa-main" id="qa-main">
       <button type="button" data-qa="bill" data-go="order" class="main">➕<b>नया बिल</b><small>New bill</small></button>
+      <a data-qa="catalogue" href="/catalogue/" target="_blank" rel="noopener" class="qa-link">📖<b>कैटलॉग दिखाएँ</b><small>Show catalogue</small></a>
       <button type="button" data-qa="recv" data-go="recv" class="in">📲<b>पैसे लें</b><small>Receive</small></button>
       <button type="button" data-qa="tasks" data-go="tasks" class="tasks">📋<b>काम सौंपें</b><small>Assign work</small></button>
       <button type="button" data-qa="plan" data-go="plan" class="plan">📝<b>मेरी योजना</b><small>My day</small><i class="qa-badge" id="qa-plan" hidden></i></button>

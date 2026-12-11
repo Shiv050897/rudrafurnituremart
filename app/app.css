@@ -2039,3 +2039,5 @@ input,select,textarea{font-size:18px!important}
 .kh-ledger-foot .btn{flex:1 1 auto;min-width:110px}
 
 
+
+.qa a.qa-link{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:78px;border:2px solid #C79A52;background:#FFF8EA;border-radius:14px;font-size:24px;line-height:1.1;color:var(--ink);text-decoration:none;padding:4px 2px;text-align:center}.qa a.qa-link b{font-size:13.5px;margin-top:3px}.qa a.qa-link small{font-size:10px;color:var(--muted)}
