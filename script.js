@@ -607,8 +607,16 @@ function renderProducts(){
   }else if(cartOn()&&product.price_type==='fixed'&&product.price!=null){
    const sizes=product.size_options||[];
    const sel=sizes.length?el('select',{class:'product__size','aria-label':'साइज़ चुनें / Choose size'},[el('option',{value:'',text:'साइज़ चुनें'}),...sizes.map(z=>el('option',{value:z,text:z}))]):null;
-   actionsChildren=[sel,
-    el('button',{type:'button',class:'product__cart-btn',text:'🛒 कार्ट में डालें',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');return;}addToCart(product,sel?sel.value:'');}}),
+   const size=sel?(product._pickSize||''):'';if(sel&&size)sel.value=size;
+   if(sel)sel.addEventListener('change',()=>{product._pickSize=sel.value;renderProducts();});
+   const q=sel?(size?cartQtyOf(product.id,size):0):cartQtyOf(product.id,'');
+   const cartCtl=q>0
+    ?el('div',{class:'product__qty','aria-label':'कार्ट में संख्या'},[
+      el('button',{type:'button','aria-label':'एक कम करें',text:'−',onclick:()=>changeCartQty(product,size,-1)}),
+      el('b',{text:q+' कार्ट में'}),
+      el('button',{type:'button','aria-label':'एक और जोड़ें',text:'+',onclick:()=>changeCartQty(product,size,1)})])
+    :el('button',{type:'button',class:'product__cart-btn',text:'🛒 कार्ट में डालें',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');return;}addToCart(product,sel?sel.value:'','',false);}});
+   actionsChildren=[sel,cartCtl,
     el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण'})
    ].filter(Boolean);
   }else if(cartOn()){
@@ -880,11 +888,21 @@ function refreshUpiDisplay(){
  }
  const link=document.getElementById('upi-app-link');link.href=upiUri||'#';link.hidden=!storePayment.upi_id||String(storePayment.upi_is_merchant).toLowerCase()!=='true';
 }
-function addToCart(product,selectedSize='',customDimensions=''){
+// Quantity of a product already in the cart (all sizes), and a stepper to change it from the product card.
+function cartQtyOf(id,size){return cart.filter(x=>x.id===id&&(size===undefined||x.selected_size===size)).reduce((n,x)=>n+x.quantity,0);}
+function changeCartQty(product,size,delta){
+ const it=cart.find(x=>x.id===product.id&&x.selected_size===size&&!x.custom_dimensions);
+ if(!it){if(delta>0)addToCart(product,size,'',false);return;}
+ it.quantity=Math.min(100,it.quantity+delta);if(it.quantity<=0)cart.splice(cart.indexOf(it),1);
+ saveCart();renderCart();renderProducts();
+}
+function cartToast(msg){let t=document.getElementById('cart-toast');if(!t){t=el('div',{id:'cart-toast',class:'cart-toast',role:'status'});document.body.append(t);}t.textContent=msg;t.classList.add('show');clearTimeout(cartToast.t);cartToast.t=setTimeout(()=>t.classList.remove('show'),1800);}
+function addToCart(product,selectedSize='',customDimensions='',openCart=true){
  if(!cartOn()){productEnquiry(product);return;}
  if(!product.id||product.price==null||product.price_type!=='fixed'){productEnquiry(product);return;}
  const found=cart.find(x=>x.id===product.id&&x.selected_size===selectedSize&&x.custom_dimensions===customDimensions);if(found)found.quantity=Math.min(100,found.quantity+1);else cart.push({id:product.id,quantity:1,selected_size:selectedSize,custom_dimensions:customDimensions});
- saveCart();renderCart();openLayer('cart-modal');
+ saveCart();renderCart();
+ if(openCart)openLayer('cart-modal');else{cartToast('✓ कार्ट में जुड़ा · Added to cart');renderProducts();}
 }
 function cartProducts(){return cart.map(item=>({...item,product:PRODUCTS.find(p=>p.id===item.id)})).filter(x=>x.product&&x.product.price!=null&&x.product.price_type==='fixed');}
 function renderCart(){
