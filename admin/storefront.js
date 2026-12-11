@@ -10,7 +10,7 @@ async function load() {
   let v = data?.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
   cfg = { ...DEF, ...(v && typeof v === 'object' ? v : {}) };
   const { data: p } = await sb.from('products').select('id,price,price_type,sales_mode').eq('is_active', true);
-  const all = p || [], cart = all.filter((x) => x.sales_mode === 'cart' && x.price_type === 'fixed' && x.price != null).length;
+  const all = p || [], cart = all.filter((x) => x.price_type === 'fixed' && x.price != null).length;
   const tog = (k, en, hi, sub) => `<label class="sf-row"><input type="checkbox" data-k="${k}" ${cfg[k] ? 'checked' : ''}><span><b>${T(en, hi)}</b><small>${sub}</small></span></label>`;
   sec.innerHTML = `<div class="panel-head"><div><div class="kicker">${T('WEBSITE · TWO WAYS', 'वेबसाइट · दो तरीक़े')}</div><h2>🛍️ ${T('Shop & catalogue', 'दुकान और कैटलॉग')}</h2></div></div>
     <div class="sf-grid">
@@ -19,7 +19,7 @@ async function load() {
         <label><input type="radio" name="home_mode" value="catalogue" ${cfg.home_mode === 'catalogue' ? 'checked' : ''}> ${T('Catalogue only (no prices)', 'सिर्फ़ कैटलॉग (दाम नहीं)')}</label></div>
         ${tog('show_prices', 'Show prices', 'दाम दिखाएँ', 'Fixed-price products show their price')}
         ${tog('cart_enabled', 'Allow add to cart & online order', 'कार्ट और ऑनलाइन ऑर्डर चालू', 'Customers order directly (COD / UPI)')}
-        <p class="sf-note">✅ ${cart} / ${all.length} ${T('products can be ordered online. To add more: All products → edit → Price type “Fixed”, price, and Customer purchase option “Add to cart”.', 'प्रोडक्ट ऑनलाइन ऑर्डर हो सकते हैं। और जोड़ने के लिए: All products → बदलें → Price type “Fixed”, दाम, और खरीद विकल्प “Add to cart”।')}</p></div>
+        <p class="sf-note">✅ ${cart} / ${all.length} ${T('products can be ordered online. All products show on the home page; those with a fixed price get the price and Add to cart. To add a price: All products → edit → Price type “Fixed” and price.', 'प्रोडक्ट ऑनलाइन ऑर्डर हो सकते हैं। सारे प्रोडक्ट होम पेज पर दिखते हैं; जिनका पक्का दाम है उन पर दाम और कार्ट बटन आता है। दाम डालने के लिए: All products → बदलें → Price type “Fixed” और दाम।')}</p></div>
       <div class="sf-card"><h3>📖 ${T('Showroom catalogue', 'शोरूम कैटलॉग')}</h3><p class="subtle">rudrafurnituremart.com/catalogue/</p>
         ${tog('catalogue_enabled', 'Catalogue link on', 'कैटलॉग लिंक चालू', 'Pictures and details only — no prices, no cart. The team opens it from the Rudra Management app to show customers in the shop.')}
         <p><a class="secondary-btn" href="/catalogue/" target="_blank" rel="noopener">👁️ ${T('Open catalogue', 'कैटलॉग खोलें')}</a> <a class="secondary-btn" href="/" target="_blank" rel="noopener">👁️ ${T('Open shop', 'दुकान खोलें')}</a></p></div>

@@ -604,13 +604,19 @@ function renderProducts(){
     el('button',{type:'button',class:'product__book-btn',onclick:()=>openCallbackModal({product,mode:'book_now'}),text:'⚡ अभी बुक करें'}),
     el('a',{class:'product__wa-btn',href:waLink(productWaText(product)+'\n⚡ आखिरी 1 पीस बुक करना है।'),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' बुक करने के लिए WhatsApp करें'})
    ];
-  }else if(cartOn()&&product.sales_mode==='cart'&&product.price_type==='fixed'&&product.price!=null){
+  }else if(cartOn()&&product.price_type==='fixed'&&product.price!=null){
    const sizes=product.size_options||[];
    const sel=sizes.length?el('select',{class:'product__size','aria-label':'साइज़ चुनें / Choose size'},[el('option',{value:'',text:'साइज़ चुनें'}),...sizes.map(z=>el('option',{value:z,text:z}))]):null;
    actionsChildren=[sel,
     el('button',{type:'button',class:'product__cart-btn',text:'🛒 कार्ट में डालें',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');return;}addToCart(product,sel?sel.value:'');}}),
     el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण'})
    ].filter(Boolean);
+  }else if(cartOn()){
+   actionsChildren=[
+    el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'}),
+    callButton('product__ask-btn'),
+    el('a',{class:'product__wa-btn',href:waLink(productWaText(product)),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' के बारे में WhatsApp पर पूछें'})
+   ];
   }else{
    actionsChildren=[
     el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'}),
