@@ -38,6 +38,14 @@ const SITE = "https://rudrafurnituremart.com";
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const rupee = (n: unknown) => n == null || n === "" ? "" : "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
 const phone10 = (p: unknown) => String(p ?? "").replace(/\D/g, "").slice(-10);
+// How the customer chose to pay at checkout (purchase popup): COD, UPI full, or UPI advance.
+function payPlanRows(o: Record<string, any>): Row[] {
+  const total = Number(o.total) || 0, adv = Number(o.advance_amount) || 0;
+  if (o.payment_method === "cod") return [["भुगतान · Payment", "💵 कैश ऑन डिलीवरी · Cash on Delivery"], ["डिलीवरी पर देना · Pay on delivery", rupee(total)]];
+  if (o.payment_method === "upi" && o.payment_plan === "advance" && adv > 0) return [["भुगतान · Payment", "📱 UPI — एडवांस · Advance"], ["अभी देना (एडवांस) · Pay now", rupee(adv)], ["डिलीवरी पर बाक़ी · Balance on delivery", rupee(Math.max(total - adv, 0))]];
+  if (o.payment_method === "upi") return [["भुगतान · Payment", "📱 UPI — पूरा भुगतान · Full payment"], ["अभी देना · Pay now", rupee(total)]];
+  return [["भुगतान · Payment", o.payment_method]];
+}
 const stars = (n: unknown) => "★".repeat(Math.max(0, Math.min(5, Number(n) || 0))) + "☆".repeat(5 - Math.max(0, Math.min(5, Number(n) || 0)));
 
 type Row = [string, unknown];
@@ -73,7 +81,7 @@ async function build(kind: string, r: Record<string, any>) {
         subject: `🛒 नया ऑर्डर ${r.order_number || ""} · ${rupee(r.total)} — ${r.customer_name || ""}`,
         html: page("🛒 नया ऑर्डर आया · New order", "वेबसाइट पर नया ऑर्डर आया है। ग्राहक को कॉल करके पक्का करें।", [
           ["ऑर्डर नंबर · Order", r.order_number], ["ग्राहक · Customer", r.customer_name], ["मोबाइल · Mobile", r.phone],
-          ["सामान · Items", list], ["कुल · Total", rupee(r.total)], ["भुगतान · Payment", r.payment_method],
+          ["सामान · Items", list], ["कुल · Total", rupee(r.total)], ["ईमेल · Email", r.email], ...payPlanRows(r),
           ["पता · Address", [r.address_line, r.city, r.state, r.pincode].filter(Boolean).join(", ")], ["नोट · Note", r.notes],
         ], r.phone, r.customer_name, app),
       };
@@ -272,6 +280,15 @@ async function sendTeam(payload: Record<string, unknown>, idem: string) {
   return { ...r2, note: "team emails need the Resend domain verified; sent to ALERT_TO only" };
 }
 
+// UPI details in the customer's order email, so they can pay the advance / full amount.
+async function upiBox(o: Record<string, any>) {
+  const { data } = await db.from("site_settings").select("key,value").in("key", ["upi_id", "upi_name"]);
+  const v = (k: string) => unq((data || []).find((r: any) => r.key === k)?.value ?? "");
+  const id = v("upi_id"); if (!id) return "";
+  const amt = o.payment_plan === "advance" && Number(o.advance_amount) > 0 ? Number(o.advance_amount) : Number(o.total);
+  return `<div style="margin:16px 0 0;background:#EEF6FF;border:1px solid #93C5FD;border-radius:12px;padding:12px 14px;color:#1E3A5F">📱 <b>${rupee(amt)}</b> इस UPI पर भेजें · Send to this UPI:<br><b style="font-size:17px">${esc(id)}</b> (${esc(v("upi_name") || "Rudra Furniture Mart")})<br><span style="font-size:13px">भुगतान के बाद <a href="${SITE}/order-bill.html">order-bill पेज</a> पर UPI नंबर (UTR) डालें या WhatsApp पर स्क्रीनशॉट भेजें। · After paying, enter the UTR on the order page or WhatsApp us the screenshot.</span></div>`;
+}
+
 async function sendCustomer(row: Record<string, any>) {
   const b = await orderBundle(row.payload?.order_id);
   if (!b) return { ok: false, error: "order not found" };
@@ -282,9 +299,9 @@ async function sendCustomer(row: Record<string, any>) {
   if (row.kind === "customer_order") {
     subject = `🛒 ऑर्डर मिल गया · Order received — ${o.order_number}`;
     html = customerPage("🛒 आपका ऑर्डर मिल गया", `नमस्ते ${esc(o.customer_name)} जी 🙏`,
-      "रुद्र फ़र्नीचर मार्ट पर ऑर्डर करने के लिए धन्यवाद। हम जल्दी ही आपको कॉल करके ऑर्डर पक्का करेंगे। भुगतान होते ही आपकी रसीद (PDF) इसी ईमेल पर आ जाएगी।<br><span style='color:#6E5D4B;font-size:13px'>Thank you for your order. We will call you soon to confirm it. Your receipt (PDF) will be emailed as soon as payment is received.</span>",
-      [["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ...discountRows(o), ["कुल रक़म · Total", rupee(o.total)], ["डिलीवरी पता · Address", [o.address_line, o.city, o.pincode].filter(Boolean).join(", ")]],
-      "", ["💳 भुगतान करें / बिल देखें · Pay or view bill", `${SITE}/order-bill.html`]);
+      "रुद्र फ़र्नीचर मार्ट पर ऑर्डर करने के लिए धन्यवाद। आपका ऑर्डर पक्का हो गया है — हम जल्दी ही आपको कॉल करके डिलीवरी का समय बताएँगे। भुगतान होते ही आपकी रसीद (PDF) इसी ईमेल पर आ जाएगी।<br><span style='color:#6E5D4B;font-size:13px'>Thank you — your order is confirmed. We will call you soon about delivery. Your receipt (PDF) will be emailed as soon as payment is received.</span>",
+      [["ऑर्डर नंबर · Order no.", o.order_number], ["सामान · Items", itemsText], ...discountRows(o), ["कुल रक़म · Total", rupee(o.total)], ...payPlanRows(o), ["डिलीवरी पता · Address", [o.address_line, o.city, o.pincode].filter(Boolean).join(", ")]],
+      o.payment_method === "upi" ? await upiBox(o) : "", ["💳 भुगतान करें / बिल देखें · Pay or view bill", `${SITE}/order-bill.html`]);
   } else if (row.kind === "customer_bill") {
     if (!b.invoice) return { ok: false, error: "no approved bill for this order" };
     const { d, b64, filename } = await billPdf(b, shop);

@@ -616,7 +616,7 @@ function renderProducts(){
       el('button',{type:'button','aria-label':'एक कम करें',text:'−',onclick:()=>changeCartQty(product,size,-1)}),
       el('b',{text:q+' कार्ट में'}),
       el('button',{type:'button','aria-label':'एक और जोड़ें',text:'+',onclick:()=>changeCartQty(product,size,1)})])
-    :el('button',{type:'button',class:'product__cart-btn',text:'🛒 कार्ट में डालें',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');return;}addToCart(product,sel?sel.value:'','',false);}});
+    :el('button',{type:'button',class:'product__cart-btn',text:'🛒 कार्ट में डालें',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');return;}addToCart(product,sel?sel.value:'','',true);}});
    actionsChildren=[sel,cartCtl,
     el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण'})
    ].filter(Boolean);
@@ -667,7 +667,7 @@ async function loadStoreProducts(){
    const matched=PRODUCTS.find(item=>item.name===enqName)||{name:enqName,room:'All'};
    openCallbackModal({product:matched,chosenSize:params.get('size')||'',customDim:params.get('custom')||'',mode:'callback'});
   }
-  if(params.get('open_cart')==='1'){renderCart();openLayer('cart-modal');}
+  if(params.get('open_cart')==='1'){if(cartProducts().length)startCheckout();else{renderCart();openLayer('cart-modal');}}
  }catch(error){console.warn('Could not load live catalogue; showing starter catalogue.',error);}
 }
 function initForm(){
@@ -862,9 +862,8 @@ window.addEventListener('popstate',()=>{
 });
 function initCommerce(){
  readCart();
- supabase.from('site_settings').select('key,value').in('key',['upi_id','upi_name','upi_qr_url','upi_is_merchant','upi_mc']).then(({data})=>{(data||[]).forEach(x=>storePayment[x.key]=String(x.value||'').replace(/^\"|\"$/g,''));refreshUpiDisplay();});
+ supabase.from('site_settings').select('key,value').in('key',['upi_id','upi_name','upi_qr_url','upi_is_merchant','upi_mc','advance_percent']).then(({data})=>{(data||[]).forEach(x=>storePayment[x.key]=String(x.value||'').replace(/^\"|\"$/g,''));refreshUpiDisplay();});
  document.querySelectorAll('input[name="payment_method"]').forEach(r=>r.addEventListener('change',refreshUpiDisplay));
- document.getElementById('copy-upi')?.addEventListener('click',async()=>{if(!storePayment.upi_id)return;try{await navigator.clipboard.writeText(storePayment.upi_id);document.getElementById('copy-upi').textContent='Copied';}catch{document.getElementById('upi-id-display').textContent=storePayment.upi_id;}});
  const showCart=()=>{renderCart();openLayer('cart-modal');};document.getElementById('open-cart').addEventListener('click',showCart);document.getElementById('floating-cart')?.addEventListener('click',showCart);
  document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>closeLayer(b.dataset.close)));
  document.querySelectorAll('.commerce-overlay').forEach(layer=>layer.addEventListener('click',e=>{if(e.target===layer)closeLayer(layer.id);}));
@@ -872,22 +871,42 @@ function initCommerce(){
  document.getElementById('checkout-start').addEventListener('click',startCheckout);
  document.getElementById('checkout-form').addEventListener('submit',placeCodOrder);
 }
+// Purchase popup: payment choice → amounts shown and the confirm button text.
+function advancePct(){const n=Number(storePayment.advance_percent);return Number.isFinite(n)&&n>=1&&n<=100?n:10;}
+function cartSubtotal(){return cartProducts().reduce((n,x)=>n+x.product.price*x.quantity,0);}
+function payChoice(){return document.querySelector('input[name="payment_method"]:checked')?.value||'cod';}
 function refreshUpiDisplay(){
- const qrWrap=document.getElementById('upi-qr-wrap'),qrImage=document.getElementById('upi-qr-image');
- const chosen=document.querySelector('input[name="payment_method"]:checked')?.value==='upi';
- const panel=document.getElementById('upi-payment-info');if(!panel)return;
- panel.hidden=!chosen;
- const total=cartProducts().reduce((n,x)=>n+x.product.price*x.quantity,0);
- const upiUri=storePayment.upi_id?'upi://pay?pa='+encodeURIComponent(storePayment.upi_id)+'&pn='+encodeURIComponent(storePayment.upi_name)+(storePayment.upi_mc?'&mc='+encodeURIComponent(storePayment.upi_mc):'')+'&am='+encodeURIComponent(total.toFixed(2))+'&cu=INR&tn='+encodeURIComponent('Rudra Furniture Mart order'):'';
- document.getElementById('upi-id-display').textContent=storePayment.upi_id?storePayment.upi_id+' · '+storePayment.upi_name:'UPI payment is not configured yet. Please choose Cash on Delivery or contact the showroom.';
- if(qrWrap&&qrImage){
-  qrWrap.hidden=!chosen||!storePayment.upi_id;
-  if(chosen&&storePayment.upi_id){
-   qrImage.src=storePayment.upi_qr_url||('https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=12&data='+encodeURIComponent(upiUri));
-   const caption=document.getElementById('upi-qr-caption');if(caption)caption.textContent=storePayment.upi_qr_url?'Scan Rudra Furniture Mart’s saved UPI QR. Confirm the payable amount in your UPI app.':'Scan this QR to pay '+inr(total)+' to '+storePayment.upi_name+'.';
-  }
- }
- const link=document.getElementById('upi-app-link');link.href=upiUri||'#';link.hidden=!storePayment.upi_id||String(storePayment.upi_is_merchant).toLowerCase()!=='true';
+ const total=cartSubtotal(),pct=advancePct(),adv=Math.ceil(total*pct/100),choice=payChoice();
+ document.querySelectorAll('[data-adv-pct]').forEach(n=>n.textContent=String(pct));
+ const set=(id,t)=>{const n=document.getElementById(id);if(n)n.textContent=t;};
+ set('pay-cod-note','डिलीवरी पर '+inr(total)+' देना है · Pay '+inr(total)+' at delivery');
+ set('pay-adv-note','अभी '+inr(adv)+', बाक़ी '+inr(total-adv)+' डिलीवरी पर · '+inr(adv)+' now, '+inr(total-adv)+' on delivery');
+ set('pay-full-note','अभी '+inr(total)+' UPI से · '+inr(total)+' now by UPI');
+ const upiOff=!storePayment.upi_id;
+ document.querySelectorAll('input[value="upi_full"],input[value="upi_advance"]').forEach(r=>{r.disabled=upiOff;if(upiOff&&r.checked){document.querySelector('input[value="cod"]').checked=true;}});
+ const now=choice==='upi_advance'?adv:choice==='cod'?0:total;
+ const box=document.getElementById('checkout-total');
+ if(box){box.replaceChildren(
+  el('div',{class:'cart-total-row'},[el('span',{text:'कुल रक़म · Order total'}),el('strong',{text:inr(total)})]),
+  el('div',{class:'cart-total-row'},[el('span',{text:'अभी देना · Pay now'}),el('strong',{text:inr(now)})]),
+  el('div',{class:'cart-total-row'},[el('span',{text:'डिलीवरी पर · On delivery'}),el('strong',{text:inr(total-now)})]),
+  el('small',{text:'डिलीवरी चार्ज (अगर हो) दुकान फ़ोन पर बताएगी · Delivery charges, if any, are confirmed by the shop.'}));}
+ const btn=document.getElementById('checkout-submit');
+ if(btn&&!btn.disabled)btn.textContent=choice==='cod'?'✅ ऑर्डर पक्का करें (कैश ऑन डिलीवरी) · Confirm order':'✅ ऑर्डर पक्का करें, फिर '+inr(now)+' UPI से दें · Confirm & pay '+inr(now);
+}
+function renderCheckoutItems(){
+ const root=document.getElementById('checkout-items');if(!root)return;const items=cartProducts();
+ root.replaceChildren(...items.map(({id,quantity,product,selected_size,custom_dimensions})=>el('article',{class:'cart-line'},[
+  photo(product.image,product.name,'cart-line__image'),el('div',{class:'cart-line__info'},[
+   el('strong',{text:product.name}),(selected_size||custom_dimensions)?el('span',{class:'muted',text:(selected_size?'साइज़: '+selected_size:'')+(custom_dimensions?' · नाप: '+custom_dimensions:'')}):null,
+   el('span',{class:'muted',text:inr(product.price)+' / पीस'}),
+   el('div',{class:'quantity-control'},[
+    el('button',{type:'button','aria-label':'एक कम करें',text:'−',onclick:()=>{changeQuantity(id,quantity-1);if(!cartProducts().length){closeLayer('checkout-modal');return;}renderCheckoutItems();refreshUpiDisplay();}}),el('span',{text:String(quantity)}),
+    el('button',{type:'button','aria-label':'एक और जोड़ें',text:'+',onclick:()=>{changeQuantity(id,quantity+1);renderCheckoutItems();refreshUpiDisplay();}}),
+    el('button',{type:'button',class:'remove-item',text:'हटाएँ · Remove',onclick:()=>{changeQuantity(id,0);if(!cartProducts().length){closeLayer('checkout-modal');return;}renderCheckoutItems();refreshUpiDisplay();}})
+   ])
+  ].filter(Boolean)),el('strong',{text:inr(product.price*quantity)})
+ ])));
 }
 // Quantity of a product already in the cart (all sizes), and a stepper to change it from the product card.
 function cartQtyOf(id,size){return cart.filter(x=>x.id===id&&(size===undefined||x.selected_size===size)).reduce((n,x)=>n+x.quantity,0);}
@@ -903,7 +922,7 @@ function addToCart(product,selectedSize='',customDimensions='',openCart=true){
  if(!product.id||product.price==null||product.price_type!=='fixed'){productEnquiry(product);return;}
  const found=cart.find(x=>x.id===product.id&&x.selected_size===selectedSize&&x.custom_dimensions===customDimensions);if(found)found.quantity=Math.min(100,found.quantity+1);else cart.push({id:product.id,quantity:1,selected_size:selectedSize,custom_dimensions:customDimensions});
  saveCart();renderCart();
- if(openCart)openLayer('cart-modal');else{cartToast('✓ कार्ट में जुड़ा · Added to cart');renderProducts();}
+ if(openCart){renderProducts();startCheckout();}else{cartToast('✓ कार्ट में जुड़ा · Added to cart');renderProducts();}
 }
 function cartProducts(){return cart.map(item=>({...item,product:PRODUCTS.find(p=>p.id===item.id)})).filter(x=>x.product&&x.product.price!=null&&x.product.price_type==='fixed');}
 function renderCart(){
@@ -925,33 +944,66 @@ function renderCart(){
 }
 function changeQuantity(id,quantity){if(quantity<=0)cart=cart.filter(x=>x.id!==id);else{const item=cart.find(x=>x.id===id);if(item)item.quantity=Math.min(100,quantity);}saveCart();renderCart();}
 function startCheckout(){
- if(!cartProducts().length)return;closeLayer('cart-modal');
- const form=document.getElementById('checkout-form');form.hidden=false;document.getElementById('order-success').hidden=true;document.getElementById('checkout-message').textContent='';
- const subtotal=cartProducts().reduce((n,x)=>n+x.product.price*x.quantity,0);document.getElementById('checkout-total').textContent='Cart subtotal: '+inr(subtotal)+' · Delivery charges confirmed by showroom';refreshUpiDisplay();
- openLayer('checkout-modal');
+ if(!cartProducts().length)return;if(document.getElementById('cart-modal')&&!document.getElementById('cart-modal').hidden)closeLayer('cart-modal');
+ const form=document.getElementById('checkout-form');form.hidden=false;document.getElementById('checkout-items').hidden=false;document.getElementById('order-success').hidden=true;document.getElementById('checkout-message').textContent='';
+ renderCheckoutItems();refreshUpiDisplay();
+ if(document.getElementById('checkout-modal').hidden)openLayer('checkout-modal');
 }
 async function placeCodOrder(event){
  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type=submit]'),msg=document.getElementById('checkout-message');
- const values=new FormData(form),phone=String(values.get('phone')||'').replace(/\D/g,'');
- if(phone.length!==10||!/^[6-9]/.test(phone)){msg.textContent='Enter a valid 10-digit Indian mobile number.';return;}
- const items=cartProducts();if(!items.length){msg.textContent='Your cart is empty.';return;}
- button.disabled=true;button.textContent='Placing order…';msg.textContent='';
- const method=String(values.get('payment_method')||'cod');if(method==='upi'&&!storePayment.upi_id){button.disabled=false;button.textContent='Place order';msg.textContent='UPI is not configured yet. Please select Cash on Delivery or contact the showroom.';return;}
- const notes=[String(values.get('notes')||'').trim(),method==='upi'&&String(values.get('upi_reference')||'').trim()?'UPI reference: '+String(values.get('upi_reference')).trim():''].filter(Boolean).join(' | ')||null;
- const customer={full_name:String(values.get('full_name')).trim(),phone,email:String(values.get('email')||'').trim()||null,address_line:String(values.get('address_line')).trim(),city:String(values.get('city')).trim(),state:String(values.get('state')).trim(),pincode:String(values.get('pincode')).trim(),notes};
+ const values=new FormData(form),phone=String(values.get('phone')||'').replace(/\D/g,'').slice(-10);
+ if(phone.length!==10||!/^[6-9]/.test(phone)){msg.textContent='सही 10 अंकों का मोबाइल नंबर लिखें · Enter a valid 10-digit mobile number.';return;}
+ const email=String(values.get('email')||'').trim();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){msg.textContent='सही ईमेल लिखें — ऑर्डर की पुष्टि इसी पर आएगी · Enter a valid email for your order confirmation.';return;}
+ const items=cartProducts();if(!items.length){msg.textContent='कार्ट ख़ाली है · Your cart is empty.';return;}
+ const choice=payChoice();
+ const method=choice==='cod'?'cod':choice==='online'?'online':'upi',plan=choice==='upi_advance'?'advance':'full';
+ if(method==='upi'&&!storePayment.upi_id){msg.textContent='UPI अभी चालू नहीं है, कैश ऑन डिलीवरी चुनें · UPI is not set up yet, please choose Cash on Delivery.';return;}
+ button.disabled=true;button.textContent='ऑर्डर हो रहा है… · Placing order…';msg.textContent='';
+ const customer={full_name:String(values.get('full_name')).trim(),phone,email,address_line:String(values.get('address_line')).trim(),city:String(values.get('city')).trim(),state:String(values.get('state')).trim(),pincode:String(values.get('pincode')).trim(),notes:String(values.get('notes')||'').trim()||null,payment_plan:plan};
  const {data,error}=await supabase.rpc('place_order',{p_customer:customer,p_items:items.map(x=>({product_id:x.id,quantity:x.quantity,selected_size:x.selected_size||null,custom_dimensions:x.custom_dimensions||null})),p_payment_method:method,p_coupon:null});
- button.disabled=false;button.textContent='Place order';
- if(error){msg.textContent=error.message||'We could not place your order. Please check your details and try again.';return;}
- cart=[];saveCart();form.hidden=true;
+ button.disabled=false;refreshUpiDisplay();
+ if(error){msg.textContent=error.message||'ऑर्डर नहीं हो पाया, जानकारी जाँचकर दोबारा कोशिश करें · We could not place your order.';return;}
+ cart=[];saveCart();renderProducts();form.hidden=true;document.getElementById('checkout-items').hidden=true;
  if(method==='online'){payOnline(data,customer);return;}
- const success=document.getElementById('order-success');success.hidden=false;success.replaceChildren(el('div',{class:'order-success'},[
-  el('div',{class:'order-success__mark',text:'✓'}),el('h3',{text:'Your order request is received!'}),
-  el('p',{text:'Order number: '+data.order_number}),el('p',{text:'Order total: '+inr(data.total)}),
-  el('p',{text:method==='cod'?'Payment: Cash on Delivery. Our team will call you to confirm your order and delivery.':'Payment: UPI selected. Your order is pending payment verification by our showroom.'}),
-  el('button',{class:'btn btn--outline',type:'button',text:'Request downloadable bill',onclick:async()=>{const {error}=await supabase.from('bill_requests').insert({order_id:data.order_id,customer_name:customer.full_name,phone:customer.phone,email:customer.email,bill_data:{items:items.map(x=>({name:x.product.name,quantity:x.quantity,unit_price:Number(x.product.price),cgst_rate:0,sgst_rate:0})),delivery_charge:0,discount:0}});if(error){alert('Bill request could not be sent: '+error.message);return;}alert('Bill request sent. Admin will verify payment and approve the bill. You can later check it using your order number and mobile number.');}}),
-  el('a',{class:'btn btn--green',href:'https://wa.me/919451713626?text='+encodeURIComponent('Hello Rudra Furniture Mart, I placed order '+data.order_number+'. Please confirm my order.'),target:'_blank',rel:'noopener',text:'Message us on WhatsApp'}),
-  el('button',{class:'btn btn--outline',type:'button',text:'Continue shopping',onclick:()=>closeLayer('checkout-modal')})
- ]));
+ orderConfirmed(data,customer,method,items);
+}
+// Confirmation screen after the order: what was ordered, what to pay now, UPI details + UTR box.
+function orderConfirmed(data,customer,method,items){
+ const success=document.getElementById('order-success');success.hidden=false;
+ const payNow=Number(data.pay_now)||0,total=Number(data.total)||0,isAdv=data.payment_plan==='advance';
+ const kids=[
+  el('div',{class:'order-success__mark',text:'✓'}),el('h3',{text:'आपका ऑर्डर पक्का हो गया! · Order confirmed!'}),
+  el('p',{text:'ऑर्डर नंबर · Order no.: '+data.order_number}),el('p',{text:'सामान · Items: '+items.map(x=>x.product.name+' × '+x.quantity).join(', ')}),
+  el('p',{text:'कुल रक़म · Total: '+inr(total)}),
+  el('p',{text:method==='cod'?'💵 कैश ऑन डिलीवरी — डिलीवरी पर '+inr(total)+' देना है। · Pay '+inr(total)+' at delivery.':isAdv?'📱 एडवांस: अभी '+inr(payNow)+' UPI से, बाक़ी '+inr(total-payNow)+' डिलीवरी पर। · Advance '+inr(payNow)+' now, '+inr(total-payNow)+' on delivery.':'📱 पूरा भुगतान: अभी '+inr(payNow)+' UPI से। · Pay '+inr(payNow)+' now by UPI.'}),
+  el('p',{class:'order-mail-note',text:'📧 ऑर्डर की पुष्टि '+customer.email+' पर भेज दी गई है, और दुकान को भी सूचना चली गई है। · Confirmation emailed to you and to the shop.'})
+ ];
+ if(method==='upi'&&storePayment.upi_id){
+  const upiUri='upi://pay?pa='+encodeURIComponent(storePayment.upi_id)+'&pn='+encodeURIComponent(storePayment.upi_name||'Rudra Furniture Mart')+(storePayment.upi_mc?'&mc='+encodeURIComponent(storePayment.upi_mc):'')+'&am='+encodeURIComponent(payNow.toFixed(2))+'&cu=INR&tn='+encodeURIComponent('Order '+data.order_number);
+  const merchant=String(storePayment.upi_is_merchant).toLowerCase()==='true';
+  const utr=el('input',{name:'utr',required:'',minlength:6,maxlength:100,placeholder:'भुगतान के बाद UPI नंबर / UTR'});
+  const st=el('p',{class:'message',role:'status'});
+  const proof=el('form',{class:'form',onsubmit:async(e)=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;st.textContent='भेज रहे हैं… · Sending…';
+   const {data:r,error:er}=await supabase.rpc('submit_customer_upi_payment',{p_order_number:data.order_number,p_phone:customer.phone,p_amount:payNow,p_transaction_reference:utr.value.trim(),p_email:customer.email});
+   b.disabled=false;st.textContent=er?'नहीं भेज पाए, दुकान पर कॉल करें · Could not submit, please call the shop.':(r?.ok?'✅ जाँच के लिए भेज दिया। पैसे मिलते ही रसीद ईमेल पर आएगी। · Submitted — receipt will be emailed after verification.':(r?.message||'नहीं भेज पाए'));if(r?.ok)b.hidden=true;}},[
+   el('label',{},[el('span',{text:'भुगतान के बाद UPI नंबर (UTR) लिखें · Enter UTR after paying'}),utr]),
+   el('button',{class:'btn btn--green',type:'submit',text:'✅ मैंने भुगतान कर दिया · I have paid'}),st]);
+  kids.push(el('div',{class:'upi-payment-info'},[
+   el('strong',{text:'📱 '+inr(payNow)+' UPI से भेजें · Pay '+inr(payNow)+' by UPI'}),
+   el('p',{text:storePayment.upi_id+' · '+(storePayment.upi_name||'Rudra Furniture Mart')}),
+   el('img',{src:storePayment.upi_qr_url||('https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=12&data='+encodeURIComponent(upiUri)),alt:'UPI QR',style:'width:190px;max-width:100%;height:auto;border:1px solid #e4d5bd;border-radius:12px;padding:8px;background:#fff'}),
+   storePayment.upi_qr_url?el('p',{class:'muted',text:'QR स्कैन करके '+inr(payNow)+' डालें · Scan and enter '+inr(payNow)}):null,
+   el('button',{type:'button',class:'btn btn--outline',text:'UPI ID कॉपी करें · Copy UPI ID',onclick:async(e)=>{try{await navigator.clipboard.writeText(storePayment.upi_id);e.currentTarget.textContent='कॉपी हो गई ✓';}catch{prompt('UPI ID',storePayment.upi_id);}}}),
+   merchant?el('a',{class:'btn btn--green',href:upiUri,rel:'nofollow',text:'UPI ऐप खोलें · Open UPI app'}):null,
+   proof
+  ].filter(Boolean)));
+ }
+ kids.push(
+  el('a',{class:'btn btn--green',href:'https://wa.me/919451713626?text='+encodeURIComponent('नमस्ते Rudra Furniture Mart, मैंने ऑर्डर '+data.order_number+' किया है।'),target:'_blank',rel:'noopener',text:'💬 WhatsApp पर बात करें'}),
+  el('button',{class:'btn btn--outline',type:'button',text:'और सामान देखें · Continue shopping',onclick:()=>closeLayer('checkout-modal')}));
+ success.replaceChildren(el('div',{class:'order-success'},kids));
+ success.scrollIntoView({behavior:'smooth',block:'start'});
 }
 // ---- Razorpay online payment ----
 const PAY_FN='https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/razorpay';
