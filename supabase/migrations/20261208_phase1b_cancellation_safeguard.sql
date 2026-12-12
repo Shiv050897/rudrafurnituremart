@@ -1,3 +1,7 @@
+-- SUPERSEDED (12 Dec 2026): never applied; replaced by 20261212c_cancel_guard.sql and
+-- 20261212d_projects.sql, which are live. Running this file would break orders, so it stops here.
+do $$ begin raise exception 'Superseded file: do not run (see 20261212c/d migrations)'; end $$;
+
 -- ============================================================================
 -- PHASE 1B: EMERGENCY ORDER CANCELLATION SAFEGUARD & IMMUTABLE STATUS HISTORY
 -- Rudra Furniture Mart ERP Transformation (Additive-only, zero data loss)

@@ -1,3 +1,7 @@
+-- SUPERSEDED (12 Dec 2026): never applied; replaced by 20261212c_cancel_guard.sql and
+-- 20261212d_projects.sql, which are live. Running this file would break orders, so it stops here.
+do $$ begin raise exception 'Superseded file: do not run (see 20261212c/d migrations)'; end $$;
+
 -- ============================================================================
 -- ROLLBACK SCRIPT FOR PHASE 1B: CANCELLATION SAFEGUARD
 -- Safe rollback: removes guard trigger and RPCs without deleting any orders

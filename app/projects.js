@@ -297,8 +297,8 @@ export function createProjectModule(ctx) {
     const delayedCount = rows.filter((p) => p.is_delayed).length;
     const totalValue = rows.filter((p) => p.status !== 'cancelled').reduce((s, p) => s + Number(p.approved_order_value || 0), 0);
     const totalPending = rows.filter((p) => p.status !== 'cancelled').reduce((s, p) => s + Number(p.pending_payment || 0), 0);
-    const totalCost = rows.filter((p) => p.status !== 'cancelled').reduce((s, p) => s + Number(p.actual_cost || 0), 0);
-    const totalProfit = totalValue - totalCost;
+    const costed = rows.filter((p) => p.status !== 'cancelled' && Number(p.actual_cost || 0) > 0);
+    const totalProfit = costed.reduce((s, p) => s + Number(p.approved_order_value || 0) - Number(p.actual_cost || 0), 0);
 
     if (kpiBox) {
       kpiBox.innerHTML = `
@@ -306,7 +306,7 @@ export function createProjectModule(ctx) {
         <div class="prj-kpi ${delayedCount ? 'is-warn' : ''}"><small>देरी वाले · Delayed</small><b>${delayedCount}</b></div>
         <div class="prj-kpi"><small>कुल ऑर्डर मूल्य · Value</small><b>${rupee(totalValue)}</b></div>
         <div class="prj-kpi ${totalPending > 0 ? 'is-warn' : 'is-ok'}"><small>बाक़ी पैसा · Receivable</small><b>${rupee(totalPending)}</b></div>
-        ${schemaReady ? `<div class="prj-kpi is-ok"><small>अनुमानित/वास्तविक मुनाफ़ा · Net Profit</small><b>${rupee(totalProfit)}</b></div>` : ''}
+        ${schemaReady ? `<div class="prj-kpi is-ok"><small>मुनाफ़ा (लागत भरे ${costed.length}) · Net Profit</small><b>${costed.length ? rupee(totalProfit) : '—'}</b></div>` : ''}
       `;
     }
 
@@ -357,7 +357,9 @@ export function createProjectModule(ctx) {
         <div class="prj-fin-strip">
           <span>💰 मिला: <b class="in">${rupee(p.payments_received)}</b></span>
           <span>⏳ बाक़ी: <b class="${p.pending_payment > 0.01 ? 'out' : 'in'}">${rupee(p.pending_payment)}</b></span>
-          ${schemaReady ? `<span>🧾 ख़र्च: <b>${rupee(p.actual_cost)}</b></span><span>📈 लाभ: <b class="${p.actual_profit >= 0 ? 'in' : 'out'}">${rupee(p.actual_profit)} (${p.profit_margin_pct}%)</b></span>` : ''}
+          ${schemaReady ? (Number(p.actual_cost) > 0
+            ? `<span>🧾 ख़र्च: <b>${rupee(p.actual_cost)}</b></span><span>📈 लाभ: <b class="${p.actual_profit >= 0 ? 'in' : 'out'}">${rupee(p.actual_profit)} (${p.profit_margin_pct}%)</b></span>`
+            : `<span>🧾 लागत अभी नहीं भरी · <small>Costs not entered</small></span>`) : ''}
         </div>
         ${uniqEmps.length ? `<div class="item-sub">👷 ${uniqEmps.map(esc).join(', ')}</div>` : ''}
         <div class="row-btns">
@@ -422,6 +424,9 @@ export function createProjectModule(ctx) {
           ${p.order_id ? `<button type="button" class="btn btn-soft small" id="ws-edit-ord">✏️ ऑर्डर / बिल<small>Edit Order</small></button>` : ''}
           ${p.order_id && p.pending_payment > 0.01 && p.status !== 'cancelled' ? `<button type="button" class="btn btn-main small" id="ws-add-pay">💵 किस्त दर्ज करें<small>Record Payment</small></button>` : ''}
           <button type="button" class="btn btn-soft small" id="ws-print-pnl">🖨️ P&amp;L रिपोर्ट<small>Print Report</small></button>
+          ${p.status !== 'cancelled' && p.operational_status !== 'completed' ? (p.operational_status === 'on_hold'
+            ? `<button type="button" class="btn btn-main small" id="ws-hold" data-to="in_progress">▶️ काम फिर शुरू<small>Resume project</small></button>`
+            : `<button type="button" class="btn btn-soft small" id="ws-hold" data-to="on_hold">⏸️ काम रोकें<small>Put on hold</small></button>`) : ''}
         </div>
       </div>
 
@@ -429,7 +434,7 @@ export function createProjectModule(ctx) {
       <div class="card prj-ws-fin">
         <div class="ob-card-head">
           <h3>📊 प्रोजेक्ट हिसाब और मुनाफ़ा <small class="en">Project Financials &amp; Profitability</small></h3>
-          <span class="pill ${p.actual_profit >= 0 ? 'ok' : 'err'}">मार्जिन ${p.profit_margin_pct}%</span>
+          ${Number(p.actual_cost) > 0 ? `<span class="pill ${p.actual_profit >= 0 ? 'ok' : 'err'}">मार्जिन ${p.profit_margin_pct}%</span>` : `<span class="pill warn">लागत भरें · Enter costs</span>`}
         </div>
         <div class="prj-pnl-grid">
           <div><small>तय ऑर्डर मूल्य · Revenue</small><b>${rupee(p.approved_order_value)}</b></div>
@@ -437,7 +442,7 @@ export function createProjectModule(ctx) {
           <div><small>ग्राहक पर बाक़ी · Receivable</small><b class="${p.pending_payment > 0.01 ? 'out' : 'in'}">${rupee(p.pending_payment)}</b></div>
           <div><small>अनुमानित लागत · Est. Cost</small><b>${rupee(p.estimated_cost)}</b></div>
           <div><small>वास्तविक लागत · Actual Cost</small><b>${rupee(p.actual_cost)}</b></div>
-          <div><small>शुद्ध लाभ · Net Profit</small><b class="${p.actual_profit >= 0 ? 'in' : 'out'}">${rupee(p.actual_profit)}</b></div>
+          <div><small>शुद्ध लाभ · Net Profit</small><b class="${p.actual_profit >= 0 ? 'in' : 'out'}">${Number(p.actual_cost) > 0 ? rupee(p.actual_profit) : '—'}</b></div>
         </div>
         ${p.operational_status === 'completed' && p.pending_payment > 0.01 ? `<p class="hint" style="color:#B45309;font-weight:600;margin-top:8px">⚠️ सामान डिलीवर / काम पूरा हो चुका है, लेकिन ग्राहक पर ${rupee(p.pending_payment)} बाक़ी है — वित्तीय स्थिति “${fin[1]}” रहेगी।</p>` : ''}
         ${payments.length ? `<details class="ord-inst-mini" style="margin-top:8px"><summary>💳 प्राप्त किस्तें (${payments.length} · ${rupee(p.payments_received)})</summary><ul>${payments.map((x, idx) => `<li><span>#${idx + 1} · ${fmtDate(x.date)} · ${MODE[x.mode] || x.mode}${x.ref ? ` · ${esc(x.ref)}` : ''}</span><b>${rupee(x.amount)}</b></li>`).join('')}</ul></details>` : ''}
@@ -540,6 +545,14 @@ export function createProjectModule(ctx) {
       rec: p.order_id, bal: p.pending_payment, name: p.customer_name, no: p.order_number,
     }));
     $('#ws-print-pnl')?.addEventListener('click', () => printProjectReport(p, items, payments));
+    $('#ws-hold')?.addEventListener('click', async (ev) => {
+      const to = ev.currentTarget.dataset.to;
+      ev.currentTarget.disabled = true;
+      const { data: r, error: e } = await supabase.rpc('erp_project_update', { p_project_id: projectId, p_patch: { operational_status: to, audit_note: to === 'on_hold' ? 'Project put on hold' : 'Project resumed' } });
+      if (e || !r?.ok) { ev.currentTarget.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
+      toast(to === 'on_hold' ? '⏸️ प्रोजेक्ट रोका गया' : '▶️ प्रोजेक्ट फिर शुरू');
+      openWorkspace(projectId);
+    });
 
     // Stage buttons
     body.querySelectorAll('.stg-body').forEach((stgEl) => {

@@ -5,7 +5,7 @@
 // Only signed-in admin/staff can read or write them (enforced by database policies).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 import { toCSV, toXLSX, saveFile } from './export.js?v=1';
-import { createProjectModule } from './projects.js?v=1';
+import { createProjectModule } from './projects.js?v=2';
 import { createAnalyticsModule } from './analytics.js?v=1';
 import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
@@ -842,7 +842,7 @@ async function loadOrders() {
   const [pay, enq, ord] = await Promise.all([
     supabase.from('customer_payment_submissions').select('id,order_id,phone,transaction_reference,amount,status,submitted_at,orders(order_number,customer_name,total)').eq('status', 'pending').order('submitted_at', { ascending: false }),
     supabase.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(60),
-    supabase.from('orders').select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,payment_status,status,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
+    supabase.from('orders').select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,payment_status,payment_method,payment_plan,advance_amount,status,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)').order('created_at', { ascending: false }).limit(80),
     upiId(),
     refreshOrderSerialMap(),
     getProjectsMod().refreshProjectOrderMap(),
@@ -879,7 +879,7 @@ async function applyOrdersView() {
     const seq = ++ordSearchSeq;
     const { data, error } = await supabase
       .from('orders')
-      .select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,payment_status,status,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)')
+      .select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,payment_status,payment_method,payment_plan,advance_amount,status,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)')
       .or(`order_number.ilike.%${clean}%,customer_name.ilike.%${clean}%,phone.ilike.%${clean}%,internal_notes.ilike.%${clean}%`)
       .order('created_at', { ascending: false })
       .limit(40);
@@ -1044,6 +1044,7 @@ function renderOrders(rows, searchTerm = '') {
           <div class="ord-exp-badges">
             <span class="ord-stage-tag">${st[1]} ${st[2]} <small>${st[3]}</small></span>
             <span class="ord-pay-tag ${o.payment_status === 'paid' ? 'is-ok' : 'is-warn'}">${PAYST[o.payment_status] || ''}</span>
+            ${o.payment_method === 'cod' && o.payment_status !== 'paid' ? '<span class="ord-pay-tag is-warn">💵 कैश ऑन डिलीवरी · COD</span>' : ''}${o.payment_plan === 'advance' && Number(o.advance_amount) > 0 && paidSoFar < 0.01 ? `<span class="ord-pay-tag is-warn">📱 ${rupee(o.advance_amount)} एडवांस आना है · Advance due</span>` : ''}
           </div>
         </div>
 
