@@ -5,7 +5,8 @@
 // Only signed-in admin/staff can read or write them (enforced by database policies).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 import { toCSV, toXLSX, saveFile } from './export.js?v=1';
-import { createProjectModule } from './projects.js?v=2';
+import { createProjectModule } from './projects.js?v=3';
+import { createInventoryPlus } from './inventory-plus.js?v=1';
 import { createAnalyticsModule } from './analytics.js?v=1';
 import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
@@ -6800,9 +6801,19 @@ function invFillSelects() {
   f.order.innerHTML = '<option value="">— कोई नहीं / none —</option>' + (inv.open_orders || []).map((o) => `<option value="${o.id}">#${esc(o.order_number)} · ${esc(o.name)} — ${esc(o.items || '')}</option>`).join('');
   f.order.value = oc;
 }
-function renderInv() {
+let invPlus = null;
+const getInvPlus = () => invPlus || (invPlus = createInventoryPlus({
+  supabase, $, esc, rupee, toast, friendly, isOwner, todayISO, hiDate, qn,
+  getInv: () => inv, reloadInv: loadInv,
+  setSeg: (seg, opts) => { invSeg = seg; invCloseForms(); renderInv(opts); },
+}));
+function renderInv(opts = {}) {
   document.querySelectorAll('#inv-seg [data-iseg]').forEach((b) => b.classList.toggle('is-on', b.dataset.iseg === invSeg));
   const box = $('#inv-body');
+  $('.inv-actions').hidden = ['show', 'sup', 'count'].includes(invSeg);
+  if (invSeg === 'show') return getInvPlus().renderShowroom(box);
+  if (invSeg === 'sup') return getInvPlus().renderSuppliers(box, opts);
+  if (invSeg === 'count') return getInvPlus().renderCount(box);
   if (!inv.items.length && invSeg !== 'log' && invSeg !== 'recipe') {
     box.innerHTML = `<div class="empty">अभी कोई सामान नहीं जोड़ा। ${canInv() ? 'ऊपर “➕ नया सामान” से प्लाई, लकड़ी, कब्ज़े, पॉलिश, फोम जैसे सारे माल जोड़ें।' : 'एडमिन/MD से सामान जुड़वाएँ।'}<br><small>No inventory items yet.</small></div>`; return;
   }

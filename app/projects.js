@@ -516,7 +516,7 @@ export function createProjectModule(ctx) {
           </div>
           <div class="row">
             <label>📊 अनुमानित लागत ₹ <small>Estimated cost</small><input type="number" name="estimated_cost" min="0" step="1" value="${Number(p.estimated_cost || 0)}"></label>
-            <label>🪵 सामग्री लागत ₹ <small>Actual material cost</small><input type="number" name="actual_material_cost" min="0" step="1" value="${Number(p.actual_material_cost || 0)}"></label>
+            <label>🪵 सामग्री लागत ₹ <small>Material cost — stock used for this order is added automatically</small><input type="number" name="actual_material_cost" min="0" step="1" value="${Number(p.actual_material_cost || 0)}"></label>
           </div>
           <div class="row">
             <label>👷 कारीगर मज़दूरी ₹ <small>Actual labour cost</small><input type="number" name="actual_labour_cost" min="0" step="1" value="${Number(p.actual_labour_cost || 0)}"></label>

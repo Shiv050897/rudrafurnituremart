@@ -440,7 +440,7 @@ async function initProductPage() {
     const [prodRes, revRes, setRes] = await Promise.all([
       supabase
         .from('products')
-        .select('id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,categories(name),product_images(url,alt,sort_order)')
+        .select('id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,stock_qty,categories(name),product_images(url,alt,sort_order)')
         .eq('is_active', true)
         .order('is_featured', { ascending: false })
         .order('created_at', { ascending: false }),
@@ -499,6 +499,7 @@ async function initProductPage() {
           price: p.price_type === 'quote' ? null : p.price,
           sales_mode: p.sales_mode || 'enquiry',
           size_options: Array.isArray(p.size_options) ? p.size_options : [],
+          stock_qty: p.stock_qty == null ? null : Number(p.stock_qty),
           image: chosenThumbUrl || imgs[0]?.url || DEMO_PRODUCT_IMAGES[p.slug] || null,
           images: imgs,
           badge: p.is_bestseller ? 'Bestseller' : p.is_featured ? 'Featured' : ''
@@ -536,10 +537,13 @@ async function initProductPage() {
     || Object.values(productReviewsMap).find((entry) => entry && product.slug && entry.slug === product.slug)
     || null;
 
-  const productMerchData = (product.id && productMerchMap[product.id])
+  const merchRaw = (product.id && productMerchMap[product.id])
     || (product.slug && productMerchMap[product.slug])
     || Object.values(productMerchMap).find((entry) => entry && product.slug && entry.slug === product.slug)
     || null;
+  // Showroom stock (manager app → Inventory → Showroom) decides Out of stock / Last one automatically.
+  const autoStock = product.stock_qty == null ? null : (product.stock_qty <= 0 ? 'out_of_stock' : product.stock_qty === 1 ? 'last_one' : 'in_stock');
+  const productMerchData = autoStock ? { ...(merchRaw || {}), stock_status: autoStock } : merchRaw;
 
   document.title = `${product.name} | रुद्र फ़र्नीचर मार्ट · Rudra Furniture Mart`;
 

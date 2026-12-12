@@ -409,8 +409,11 @@ function getProductThumbData(product){
   ||Object.values(PRODUCT_THUMBNAILS).find(entry=>entry&&product.slug&&entry.slug===product.slug)
   ||null;
 }
+// Showroom stock (manager app → Inventory → Showroom) decides Out of stock / Last one automatically.
+function stockFromQty(product){if(!product||product.stock_qty==null)return null;return product.stock_qty<=0?'out_of_stock':product.stock_qty===1?'last_one':'in_stock';}
 function getProductMerchData(product){
- if(!product||!PRODUCT_MERCH||typeof PRODUCT_MERCH!=='object')return {offer_text:'',stock_status:'in_stock'};
+ const auto=stockFromQty(product);
+ if(!product||!PRODUCT_MERCH||typeof PRODUCT_MERCH!=='object')return {offer_text:'',stock_status:auto||'in_stock'};
  const raw=(product.id&&PRODUCT_MERCH[product.id])
   ||(product.slug&&PRODUCT_MERCH[product.slug])
   ||Object.values(PRODUCT_MERCH).find(entry=>entry&&product.slug&&entry.slug===product.slug)
@@ -418,7 +421,7 @@ function getProductMerchData(product){
  const st=raw?.stock_status;
  return {
   offer_text:String(raw?.offer_text||'').trim(),
-  stock_status:(st==='out_of_stock'||st==='last_one')?st:'in_stock'
+  stock_status:auto||((st==='out_of_stock'||st==='last_one')?st:'in_stock')
  };
 }
 async function loadWebsiteMedia(){
@@ -600,7 +603,7 @@ function renderProducts(){
     el('button',{type:'button',class:'product__oos-btn',onclick:()=>openCallbackModal({product,mode:'notify'}),text:'🔔 आने पर बताएँ'}),
     el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'})
    ];
-  }else if(isLastOne){
+  }else if(isLastOne&&product.stock_qty==null){
    actionsChildren=[
     el('button',{type:'button',class:'product__book-btn',onclick:()=>openCallbackModal({product,mode:'book_now'}),text:'⚡ अभी बुक करें'}),
     el('a',{class:'product__wa-btn',href:waLink(productWaText(product)+'\n⚡ आखिरी 1 पीस बुक करना है।'),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' बुक करने के लिए WhatsApp करें'})
@@ -652,10 +655,10 @@ function initCatalogueControls(){
 async function loadStoreProducts(){
  try{
   await loadStorefront();
-  const {data,error}=await supabase.from('products').select('id,category_id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,categories(name),product_images(url,alt,sort_order)').eq('is_active',true).order('is_featured',{ascending:false}).order('created_at',{ascending:false});
+  const {data,error}=await supabase.from('products').select('id,category_id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,stock_qty,categories(name),product_images(url,alt,sort_order)').eq('is_active',true).order('is_featured',{ascending:false}).order('created_at',{ascending:false});
   if(error)throw error;
   if(!data?.length){PRODUCTS.splice(0,PRODUCTS.length);renderProducts();return;}
-  const live=data.map(p=>({id:p.id,category_id:p.category_id,name:p.name,slug:p.slug,room:resolveProductRoom(p.categories?.name,p.category_id),category:p.categories?.name||'Furniture',space_type:p.space_type||'indoor',detail:p.short_description||p.description||'Contact us for product details',description:p.description||p.short_description||'Contact our showroom for complete product details.',material:p.material||'Please enquire',dimensions:p.dimensions||'Made to suit your space',colors:Array.isArray(p.colors)?p.colors:[],customization:p.customization||'Please enquire about customisation.',delivery_estimate:p.delivery_estimate||'To be confirmed by showroom',price_type:p.price_type,price:p.price_type==='quote'?null:p.price,sales_mode:p.sales_mode||'enquiry',size_options:Array.isArray(p.size_options)?p.size_options:[],image:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))[0]?.url||DEMO_PRODUCT_IMAGES[p.slug]||null,images:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))||[],badge:p.is_bestseller?'Bestseller':p.is_featured?'Featured':''}));
+  const live=data.map(p=>({id:p.id,category_id:p.category_id,name:p.name,slug:p.slug,room:resolveProductRoom(p.categories?.name,p.category_id),category:p.categories?.name||'Furniture',space_type:p.space_type||'indoor',detail:p.short_description||p.description||'Contact us for product details',description:p.description||p.short_description||'Contact our showroom for complete product details.',material:p.material||'Please enquire',dimensions:p.dimensions||'Made to suit your space',colors:Array.isArray(p.colors)?p.colors:[],customization:p.customization||'Please enquire about customisation.',delivery_estimate:p.delivery_estimate||'To be confirmed by showroom',price_type:p.price_type,price:p.price_type==='quote'?null:p.price,sales_mode:p.sales_mode||'enquiry',size_options:Array.isArray(p.size_options)?p.size_options:[],stock_qty:p.stock_qty==null?null:Number(p.stock_qty),image:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))[0]?.url||DEMO_PRODUCT_IMAGES[p.slug]||null,images:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))||[],badge:p.is_bestseller?'Bestseller':p.is_featured?'Featured':''}));
   PRODUCTS.splice(0,PRODUCTS.length,...live);
   applyProductOrder();
   renderProducts();
@@ -913,6 +916,7 @@ function cartQtyOf(id,size){return cart.filter(x=>x.id===id&&(size===undefined||
 function changeCartQty(product,size,delta){
  const it=cart.find(x=>x.id===product.id&&x.selected_size===size&&!x.custom_dimensions);
  if(!it){if(delta>0)addToCart(product,size,'',false);return;}
+ if(delta>0&&product.stock_qty!=null&&cartQtyOf(product.id)+delta>product.stock_qty){cartToast(`⚡ सिर्फ़ ${Math.max(product.stock_qty,0)} बचे हैं · Only ${Math.max(product.stock_qty,0)} left`);return;}
  it.quantity=Math.min(100,it.quantity+delta);if(it.quantity<=0)cart.splice(cart.indexOf(it),1);
  saveCart();renderCart();renderProducts();
 }
@@ -920,6 +924,7 @@ function cartToast(msg){let t=document.getElementById('cart-toast');if(!t){t=el(
 function addToCart(product,selectedSize='',customDimensions='',openCart=true){
  if(!cartOn()){productEnquiry(product);return;}
  if(!product.id||product.price==null||product.price_type!=='fixed'){productEnquiry(product);return;}
+ if(product.stock_qty!=null&&cartQtyOf(product.id)+1>product.stock_qty){cartToast(product.stock_qty<=0?'🚫 यह अभी स्टॉक में नहीं है · Out of stock':`⚡ सिर्फ़ ${product.stock_qty} बचे हैं · Only ${product.stock_qty} left`);if(product.stock_qty<=0){productEnquiry(product,selectedSize,customDimensions,{mode:'notify'});}return;}
  const found=cart.find(x=>x.id===product.id&&x.selected_size===selectedSize&&x.custom_dimensions===customDimensions);if(found)found.quantity=Math.min(100,found.quantity+1);else cart.push({id:product.id,quantity:1,selected_size:selectedSize,custom_dimensions:customDimensions});
  saveCart();renderCart();
  if(openCart){renderProducts();startCheckout();}else{cartToast('✓ कार्ट में जुड़ा · Added to cart');renderProducts();}
@@ -942,7 +947,7 @@ function renderCart(){
  const subtotal=items.reduce((n,x)=>n+x.product.price*x.quantity,0);
  summary.append(el('div',{class:'cart-total-row'},[el('span',{text:'Subtotal'}),el('strong',{text:inr(subtotal)})]),el('p',{class:'muted',text:'Delivery charges, if any, will be confirmed by the showroom before dispatch.'}));
 }
-function changeQuantity(id,quantity){if(quantity<=0)cart=cart.filter(x=>x.id!==id);else{const item=cart.find(x=>x.id===id);if(item)item.quantity=Math.min(100,quantity);}saveCart();renderCart();}
+function changeQuantity(id,quantity){const sp=PRODUCTS.find(p=>p.id===id);if(sp&&sp.stock_qty!=null&&quantity>cartQtyOf(id)&&quantity>sp.stock_qty){cartToast(`⚡ सिर्फ़ ${Math.max(sp.stock_qty,0)} बचे हैं · Only ${Math.max(sp.stock_qty,0)} left`);return;}if(quantity<=0)cart=cart.filter(x=>x.id!==id);else{const item=cart.find(x=>x.id===id);if(item)item.quantity=Math.min(100,quantity);}saveCart();renderCart();}
 function startCheckout(){
  if(!cartProducts().length)return;if(document.getElementById('cart-modal')&&!document.getElementById('cart-modal').hidden)closeLayer('cart-modal');
  const form=document.getElementById('checkout-form');form.hidden=false;document.getElementById('checkout-items').hidden=false;document.getElementById('order-success').hidden=true;document.getElementById('checkout-message').textContent='';
