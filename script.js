@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=5';
+import { renderProductDetailPage } from './pdp.js?v=6';
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co','sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 let SHOP_REVIEWS=[];let shopReviewsLoaded=false;let PRODUCT_REVIEWS={};let PRODUCT_MERCH={};
 // Rudra Furniture Mart — Phase 1 product catalogue
@@ -1184,6 +1184,7 @@ function openProductDetail(product){
   reviews:SHOP_REVIEWS,
   productReviewData:getProductReviewData(product),
   productMerchData:getProductMerchData(product),
+  catalogue:isCatalogue(),
   deps:{
    el,
    hindiType,
@@ -1218,6 +1219,7 @@ function openProductDetail(product){
      reviews:SHOP_REVIEWS,
      productReviewData:getProductReviewData(product),
      productMerchData:getProductMerchData(product),
+     catalogue:isCatalogue(),
      deps:{
       el,hindiType,ROOM_HI,BADGE_HI,SHOP_PHONE,waLink,productWaText,
       sharePublicProduct,openProductDetail,openPhotoZoom,addToCart,

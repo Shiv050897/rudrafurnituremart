@@ -1,6 +1,6 @@
 // Standalone Product Detail Page bootstrap (/product.html?product=...)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=5';
+import { renderProductDetailPage } from './pdp.js?v=6';
 
 const supabase = createClient(
   'https://txueuktoagvcidwdxjxe.supabase.co',
@@ -37,8 +37,18 @@ function hindiType(product) {
   for (const [re, hi] of TYPE_HI) if (re.test(n)) return hi;
   return 'फ़र्नीचर';
 }
+// Catalogue view (opened from the Rudra Management app's website icon): no prices, no cart, no payment.
+const VIEW_CATALOGUE = new URLSearchParams(location.search).get('view') === 'catalogue';
 function productPageHref(product) {
-  return '/product.html?product=' + encodeURIComponent(product.slug || product.id || product.name);
+  return '/product.html?product=' + encodeURIComponent(product.slug || product.id || product.name) + (VIEW_CATALOGUE ? '&view=catalogue' : '');
+}
+function applyCatalogueChrome() {
+  if (!VIEW_CATALOGUE) return;
+  document.documentElement.classList.add('is-catalogue');
+  // Keep header links inside the no-price catalogue.
+  document.querySelectorAll('a[href="/"], a[href^="/#"]').forEach((a) => {
+    a.setAttribute('href', '/?view=catalogue' + a.getAttribute('href').slice(1));
+  });
 }
 function productShareUrl(product) {
   return location.origin + productPageHref(product);
@@ -424,6 +434,7 @@ async function initProductPage() {
   let productThumbnailsMap = {};
   let productMerchMap = {};
   initCallbackModal();
+  applyCatalogueChrome();
 
   try {
     const [prodRes, revRes, setRes] = await Promise.all([
@@ -541,6 +552,7 @@ async function initProductPage() {
     productReviewData,
     productMerchData,
     pageMode: true,
+    catalogue: VIEW_CATALOGUE,
     deps: {
       el,
       hindiType,
@@ -556,7 +568,7 @@ async function initProductPage() {
       addToCart,
       openQuickPay,
       productEnquiry,
-      closeLayer: () => { location.href = '/#products'; },
+      closeLayer: () => { location.href = (VIEW_CATALOGUE ? '/?view=catalogue' : '/') + '#products'; },
       inr,
       displayProductPrice
     }

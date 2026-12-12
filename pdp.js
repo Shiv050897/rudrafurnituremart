@@ -86,7 +86,7 @@ function makeAccordion(title, openDefault, bodyNodes, el) {
   return details;
 }
 
-export function renderProductDetailPage({ root, panel, product, allProducts = [], reviews = [], productReviewData = null, productMerchData = null, pageMode = false, deps }) {
+export function renderProductDetailPage({ root, panel, product, allProducts = [], reviews = [], productReviewData = null, productMerchData = null, pageMode = false, catalogue = false, deps }) {
   const {
     el,
     hindiType,
@@ -113,7 +113,11 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
   if (!photos.length && product.image) photos.push(product.image);
   const pKey = productKey(product);
 
-  const isFixedPrice = Boolean(product.id && product.price != null && Number(product.price) > 0 && product.price_type === 'fixed');
+  // Catalogue view (showroom link from the Rudra Management app): pictures only — no prices, no cart, no payment.
+  const homeHref = catalogue ? '/?view=catalogue' : '/';
+  const productsHref = homeHref + '#products';
+  const priceLabel = (item) => (catalogue ? null : cardPriceLabel(item, inr));
+  const isFixedPrice = !catalogue && Boolean(product.id && product.price != null && Number(product.price) > 0 && product.price_type === 'fixed');
   const roomLabel = ROOM_HI[product.room] || product.room || 'फ़र्नीचर';
   const prodItems = Array.isArray(productReviewData?.items)
     ? productReviewData.items.map((item) => ({ ...item, _forProduct: true }))
@@ -131,7 +135,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
   // --- Breadcrumb & Utility Bar ---
   const topbar = el('div', { class: 'pdp-topbar' + (pageMode ? ' pdp-topbar--page' : '') }, [
     pageMode
-      ? el('a', { class: 'pdp-topbar__back', href: '/#products' }, [svgEl(ICONS.back), el('span', { text: 'सभी फ़र्नीचर · All Furniture' })])
+      ? el('a', { class: 'pdp-topbar__back', href: productsHref }, [svgEl(ICONS.back), el('span', { text: 'सभी फ़र्नीचर · All Furniture' })])
       : el('button', {
           type: 'button',
           class: 'pdp-topbar__back',
@@ -139,7 +143,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
         }, [svgEl(ICONS.back), el('span', { text: 'वापस · Back' })]),
     el('nav', { class: 'pdp-breadcrumb', 'aria-label': 'Breadcrumb' }, [
       pageMode
-        ? el('a', { class: 'pdp-crumb-btn', href: '/', text: 'होम' })
+        ? el('a', { class: 'pdp-crumb-btn', href: homeHref, text: 'होम' })
         : el('button', {
             type: 'button',
             class: 'pdp-crumb-btn',
@@ -476,7 +480,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     el('div', { class: 'pdp-sec-head' }, [
       el('h3', { class: 'pdp-sec-title', text: 'शोरूम से और डिज़ाइन · More from this shop' }),
       pageMode
-        ? el('a', { class: 'pdp-text-btn', href: '/#products', text: 'शोरूम देखें · Visit shop' })
+        ? el('a', { class: 'pdp-text-btn', href: productsHref, text: 'शोरूम देखें · Visit shop' })
         : el('button', {
             type: 'button',
             class: 'pdp-text-btn',
@@ -494,7 +498,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
             ? el('img', { src: item.image, alt: item.name, loading: 'lazy' })
             : el('span', { class: 'pdp-mini-card__ph', text: 'R' })
         ]),
-        el('span', { class: 'pdp-mini-card__price', text: cardPriceLabel(item, inr) }),
+        priceLabel(item) ? el('span', { class: 'pdp-mini-card__price', text: priceLabel(item) }) : null,
         el('span', { class: 'pdp-mini-card__name', text: item.name })
       ])
     ))
@@ -522,7 +526,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
   const isOutOfStock = stockStatus === 'out_of_stock';
   const isLastOne = stockStatus === 'last_one';
 
-  const offerBannerNode = offerText
+  const offerBannerNode = (offerText && !catalogue)
     ? el('div', { class: 'pdp-offer-banner' }, [
         el('span', { class: 'pdp-offer-banner__kicker', text: '🎁 विशेष ऑफ़र · Special Offer' }),
         el('strong', { class: 'pdp-offer-banner__text', text: offerText })
@@ -541,7 +545,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
         ])
       : null;
 
-  const priceBlock = el('div', { class: 'pdp-price-block' }, [
+  const priceBlock = catalogue ? null : el('div', { class: 'pdp-price-block' }, [
     el('div', {
       class: 'pdp-price' + (isFixedPrice ? '' : ' pdp-price--quote'),
       text: isFixedPrice ? inr(product.price) : displayProductPrice(product)
@@ -646,7 +650,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       href: buildWaHref(),
       target: '_blank',
       rel: 'noopener',
-      text: 'WhatsApp पर दाम पूछें · Ask price on WhatsApp'
+      text: catalogue ? 'WhatsApp पर पूछें · Ask on WhatsApp' : 'WhatsApp पर दाम पूछें · Ask price on WhatsApp'
     });
     primaryCta.addEventListener('click', () => { primaryCta.href = buildWaHref(); });
   }
@@ -679,7 +683,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
           onclick: () => { addToCart(product, sizeSelect.value, customInput.value.trim()); }
         })
       : null,
-    !isOutOfStock
+    (!isOutOfStock && !catalogue)
       ? el('button', {
           type: 'button',
           class: 'pdp-sec-btn',
@@ -833,7 +837,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
         el('div', { class: 'pdp-also-head' }, [
           el('h3', { class: 'pdp-also-title', text: 'आपको यह भी पसंद आ सकता है · You may also like' }),
           pageMode
-            ? el('a', { class: 'pdp-pill-outline', href: '/#products', text: 'और देखें · See more' })
+            ? el('a', { class: 'pdp-pill-outline', href: productsHref, text: 'और देखें · See more' })
             : el('button', {
                 type: 'button',
                 class: 'pdp-pill-outline',
@@ -852,7 +856,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
                 : el('span', { class: 'pdp-mini-card__ph', text: 'R' })
             ]),
             el('span', { class: 'pdp-also-card__name', text: item.name }),
-            el('span', { class: 'pdp-also-card__price', text: cardPriceLabel(item, inr) })
+            priceLabel(item) ? el('span', { class: 'pdp-also-card__price', text: priceLabel(item) }) : null
           ])
         ))
       ])
