@@ -1715,7 +1715,7 @@ function renderMoneyOut() {
 
   let todayTotalWagesPaid = 0;
   for (const s of state.submissions) {
-    if (s.sub_type === 'attendance_wages' && s.entry_date === dt && s.status !== 'rejected') {
+    if (s.sub_type === 'attendance_wages' && s.entry_date === dt && s.status === 'approved') {
       todayTotalWagesPaid += Number(s.total_amount) || 0;
     }
   }
