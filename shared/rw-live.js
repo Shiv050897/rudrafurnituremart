@@ -1,0 +1,481 @@
+// Shared Live Sync & Approval Engine for RUDRA WORKS <-> Rudra Management App
+// Works seamlessly in BOTH Direct Supabase mode (Cloudflare Pages / rudrafurnituremart.com)
+// AND Express /api/rw/* mode (AI Studio / Node server) using Supabase Realtime WebSockets.
+
+export const RW_CHANNEL_NAME = 'rudra-works-live';
+export const RW_APPROVALS_KEY = 'rw_approvals_v1';
+export const RW_SUB_PREFIX = '⚡RW|';
+export const RW_WORK_PREFIX = '⚡RWW|';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function cleanStr(v, max = 260) {
+  return String(v ?? '').trim().slice(0, max);
+}
+
+export function cleanNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+export function cleanMode(v) {
+  const m = String(v || 'cash').toLowerCase();
+  return ['cash', 'upi', 'bank', 'mixed'].includes(m) ? m : 'cash';
+}
+
+export function todayIST() {
+  return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+}
+
+export function daysAgoIST(days) {
+  return new Date(Date.now() + 330 * 60000 - days * 86400000).toISOString().slice(0, 10);
+}
+
+export function isTaggedRwPlan(title) {
+  const t = String(title || '');
+  return t.startsWith(RW_SUB_PREFIX) || t.startsWith(RW_WORK_PREFIX);
+}
+
+// ---------- Compact Codec for Pending RUDRA WORKS Submissions in day_plans ----------
+// day_plans constraints: title <= 200 chars, note <= 300 chars.
+// Senior carpenters, staff, and admin can ALL insert/update/delete their own rows,
+// and admin (owner) can select ALL rows across all team users.
+
+export function encodeRwSubmissionRow({ sub_type, entry_date, total_amount, payment_mode, summary_title, payload, client_key, user_name, autosaved = false }) {
+  const safeSub = cleanStr(sub_type, 30);
+  const amt = cleanNum(total_amount);
+  const mode = cleanMode(payment_mode);
+  const titleBase = `${RW_SUB_PREFIX}${safeSub}|${amt}|${mode}|`;
+  const titleSummary = cleanStr(summary_title, Math.max(20, 198 - titleBase.length)).replace(/\|/g, '/');
+  const title = (titleBase + titleSummary).slice(0, 200);
+
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const meta = {
+    k: cleanStr(client_key, 36),
+    u: cleanStr(user_name, 36),
+  };
+  if (autosaved) meta.a = 1;
+
+  if (safeSub === 'money_received') {
+    const s0 = Array.isArray(p.sources) && p.sources[0] ? p.sources[0] : {};
+    if (s0.source) meta.sr = cleanStr(s0.source, 24);
+    if (s0.customer_name) meta.p = cleanStr(s0.customer_name, 48);
+    if (s0.note || p.note) meta.n = cleanStr(s0.note || p.note, 90);
+    if (Array.isArray(p.sources) && p.sources.length > 1) meta.sc = p.sources.length;
+  } else if (safeSub === 'customer_recovery') {
+    if (p.customer_name) meta.p = cleanStr(p.customer_name, 48);
+    if (p.note) meta.n = cleanStr(p.note, 90);
+    if (p.order_label) meta.o = cleanStr(p.order_label, 24);
+  } else if (safeSub === 'daily_expenses') {
+    const e0 = Array.isArray(p.expenses) && p.expenses[0] ? p.expenses[0] : {};
+    if (e0.category_code) meta.c = cleanStr(e0.category_code, 28);
+    if (e0.paid_to) meta.p = cleanStr(e0.paid_to, 48);
+    if (e0.description || p.note) meta.n = cleanStr(e0.description || p.note, 100);
+  } else if (safeSub === 'dues_paid') {
+    if (p.creditor_name) meta.p = cleanStr(p.creditor_name, 48);
+    if (p.liability_type) meta.lt = cleanStr(p.liability_type, 24);
+    if (p.note) meta.n = cleanStr(p.note, 90);
+  } else if (safeSub === 'attendance_wages') {
+    const w0 = Array.isArray(p.workers) && p.workers[0] ? p.workers[0] : {};
+    if (w0.worker_id) meta.w = cleanStr(w0.worker_id, 40);
+    if (w0.worker_name) meta.p = cleanStr(w0.worker_name, 48);
+    if (w0.attendance_status) meta.as = cleanStr(w0.attendance_status, 14);
+    if (cleanNum(w0.overtime_hours) > 0) meta.oh = cleanNum(w0.overtime_hours);
+    if (cleanNum(w0.overtime_pay) > 0) meta.op = cleanNum(w0.overtime_pay);
+  }
+
+  let noteJson = JSON.stringify(meta);
+  if (noteJson.length > 300) {
+    if (meta.n) meta.n = meta.n.slice(0, Math.max(0, meta.n.length - (noteJson.length - 295)));
+    noteJson = JSON.stringify(meta);
+  }
+  if (noteJson.length > 300) {
+    delete meta.n;
+    noteJson = JSON.stringify(meta).slice(0, 300);
+  }
+
+  return {
+    plan_date: /^\d{4}-\d{2}-\d{2}$/.test(String(entry_date || '')) ? entry_date : todayIST(),
+    title,
+    note: noteJson,
+  };
+}
+
+export function decodeRwSubmissionRow(row, decisionMap = {}) {
+  const rawTitle = String(row?.title || '');
+  if (!rawTitle.startsWith(RW_SUB_PREFIX)) return null;
+  const parts = rawTitle.slice(RW_SUB_PREFIX.length).split('|');
+  const sub_type = cleanStr(parts[0] || 'daily_expenses', 32);
+  const baseAmt = cleanNum(parts[1]);
+  const baseMode = cleanMode(parts[2] || 'cash');
+  const summaryTitle = cleanStr(parts.slice(3).join('|') || sub_type, 160);
+
+  let meta = {};
+  try {
+    meta = row.note ? JSON.parse(row.note) : {};
+  } catch {
+    meta = {};
+  }
+
+  const id = `rwdp_${row.id}`;
+  const dec = decisionMap[id] || (meta.k ? decisionMap[meta.k] : null) || null;
+  if (dec?.status === 'deleted') return null;
+
+  const entry_group = sub_type === 'money_received' || sub_type === 'customer_recovery' ? 'money_in' : 'money_out';
+  const total_amount = dec?.amount !== undefined && dec?.amount !== null ? cleanNum(dec.amount) : baseAmt;
+  const noteText = dec?.note !== undefined && dec?.note !== null ? cleanStr(dec.note, 260) : cleanStr(meta.n, 260);
+  const status = dec?.status || 'pending';
+
+  let current_payload = { note: noteText };
+  if (sub_type === 'attendance_wages') {
+    current_payload = {
+      workers: [{
+        worker_id: meta.w || '',
+        worker_name: meta.p || summaryTitle.replace(/^हाज़िरी और मज़दूरी\s*·\s*/i, '') || 'कारीगर',
+        attendance_status: meta.as || 'present',
+        overtime_hours: cleanNum(meta.oh),
+        overtime_pay: cleanNum(meta.op),
+        paid_today: total_amount,
+        payment_mode: baseMode,
+      }],
+      note: noteText,
+    };
+  } else if (sub_type === 'daily_expenses') {
+    current_payload = {
+      expenses: [{
+        category_code: meta.c || 'other_expenses',
+        category_hi: summaryTitle,
+        amount: total_amount,
+        payment_mode: baseMode,
+        paid_to: meta.p || '',
+        description: noteText,
+      }],
+      note: noteText,
+    };
+  } else if (sub_type === 'money_received') {
+    current_payload = {
+      sources: [{
+        source: meta.sr || 'customer_payment',
+        customer_name: meta.p || '',
+        amount: total_amount,
+        payment_mode: baseMode,
+        note: noteText,
+      }],
+      note: noteText,
+    };
+  } else if (sub_type === 'customer_recovery') {
+    current_payload = {
+      customer_name: meta.p || '',
+      order_label: meta.o || '',
+      received_today: total_amount,
+      payment_mode: baseMode,
+      note: noteText,
+    };
+  } else if (sub_type === 'dues_paid') {
+    current_payload = {
+      creditor_name: meta.p || '',
+      liability_type: meta.lt || 'supplier',
+      amount_paid: total_amount,
+      payment_mode: baseMode,
+      note: noteText,
+    };
+  }
+
+  return {
+    id,
+    source_kind: 'day_plan_queue',
+    day_plan_id: row.id,
+    client_key: meta.k || '',
+    rw_code: `RW-${String(row.id || '').slice(0, 6).toUpperCase()}`,
+    sub_type,
+    entry_group,
+    entry_date: String(row.plan_date || todayIST()).slice(0, 10),
+    total_amount,
+    payment_mode: baseMode,
+    summary_title: summaryTitle,
+    notes: noteText,
+    status,
+    autosaved: Boolean(meta.a),
+    submitted_by: row.user_id || null,
+    submitted_by_name: cleanStr(meta.u, 80) || 'कारीगर',
+    reviewed_by_name: cleanStr(dec?.reviewed_by, 80) || '',
+    reviewed_at: dec?.reviewed_at || null,
+    review_reason: cleanStr(dec?.reason, 240) || '',
+    cashbook_id: dec?.cashbook_id || null,
+    created_at: row.created_at || `${row.plan_date || todayIST()}T09:00:00Z`,
+    updated_at: dec?.reviewed_at || row.created_at || new Date().toISOString(),
+    current_payload,
+    payload: current_payload,
+  };
+}
+
+export function encodeRwWorkRow({ entry_date, worker_names, work_done, client_key, user_name }) {
+  const namesStr = (Array.isArray(worker_names) ? worker_names : []).map((n) => cleanStr(n, 40)).filter(Boolean).join(', ');
+  const prefix = `${RW_WORK_PREFIX}${namesStr.replace(/\|/g, '/').slice(0, 60)}|`;
+  const title = (prefix + cleanStr(work_done, Math.max(20, 198 - prefix.length))).slice(0, 200);
+  const note = JSON.stringify({
+    k: cleanStr(client_key, 36),
+    u: cleanStr(user_name, 36),
+    w: cleanStr(work_done, 190),
+  }).slice(0, 300);
+  return {
+    plan_date: /^\d{4}-\d{2}-\d{2}$/.test(String(entry_date || '')) ? entry_date : todayIST(),
+    title,
+    note,
+  };
+}
+
+export function decodeRwWorkRow(row) {
+  const rawTitle = String(row?.title || '');
+  if (!rawTitle.startsWith(RW_WORK_PREFIX)) return null;
+  const parts = rawTitle.slice(RW_WORK_PREFIX.length).split('|');
+  const names = cleanStr(parts[0], 120).split(',').map((s) => s.trim()).filter(Boolean);
+  let meta = {};
+  try { meta = row.note ? JSON.parse(row.note) : {}; } catch { meta = {}; }
+  const workDone = cleanStr(meta.w || parts.slice(1).join('|'), 400);
+  return {
+    id: `rwwdp_${row.id}`,
+    day_plan_id: row.id,
+    client_key: meta.k || '',
+    entry_date: String(row.plan_date || todayIST()).slice(0, 10),
+    worker_ids: [],
+    worker_names: names.length ? names : ['कारीगर'],
+    work_done: workDone,
+    project_label: '',
+    created_by_name: cleanStr(meta.u, 60) || 'कारीगर',
+    created_at: row.created_at || new Date().toISOString(),
+  };
+}
+
+// ---------- Shared Approvals Store in site_settings (rw_approvals_v1) ----------
+export async function fetchApprovalsState(sb) {
+  try {
+    const { data, error } = await sb
+      .from('site_settings')
+      .select('value')
+      .eq('key', RW_APPROVALS_KEY)
+      .maybeSingle();
+    if (error || !data?.value || typeof data.value !== 'object') {
+      return { decisions: {}, queue: [] };
+    }
+    return {
+      decisions: data.value.decisions && typeof data.value.decisions === 'object' ? data.value.decisions : {},
+      queue: Array.isArray(data.value.queue) ? data.value.queue : [],
+    };
+  } catch {
+    return { decisions: {}, queue: [] };
+  }
+}
+
+export async function saveApprovalDecision(sb, subId, decision, extraKeys = []) {
+  const cur = await fetchApprovalsState(sb);
+  const nextDecisions = { ...(cur.decisions || {}) };
+  nextDecisions[subId] = decision;
+  for (const k of extraKeys) {
+    if (k) nextDecisions[k] = decision;
+  }
+  // Keep latest 400 entries so site_settings payload stays compact and fast
+  const entries = Object.entries(nextDecisions);
+  const trimmed = entries.length > 400
+    ? Object.fromEntries(entries.slice(entries.length - 400))
+    : nextDecisions;
+
+  const nextValue = {
+    decisions: trimmed,
+    queue: Array.isArray(cur.queue) ? cur.queue.slice(0, 200) : [],
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await sb
+    .from('site_settings')
+    .upsert({ key: RW_APPROVALS_KEY, value: nextValue }, { onConflict: 'key' });
+  return { ok: !error, error };
+}
+
+// Post an approved RUDRA WORKS submission into official Manager App Supabase tables
+export async function postSubmissionToSupabaseTables(sb, sub) {
+  const dt = sub.entry_date || todayIST();
+  const p = sub.current_payload || sub.payload || {};
+  const mode = cleanMode(sub.payment_mode) === 'mixed' ? 'cash' : cleanMode(sub.payment_mode);
+  const tag = `[${sub.rw_code || 'RW'}]`;
+  const rows = [];
+
+  if (sub.sub_type === 'money_received') {
+    const sources = Array.isArray(p.sources) && p.sources.length
+      ? p.sources
+      : [{ source: 'customer_payment', customer_name: sub.submitted_by_name, amount: sub.total_amount, payment_mode: mode, note: sub.notes }];
+    for (const s of sources) {
+      const a = cleanNum(s.amount || sub.total_amount);
+      if (!(a > 0)) continue;
+      const cat = s.source === 'furniture_sale' ? 'फ़र्नीचर बिक्री' : s.source === 'other_income' ? 'अन्य आमदनी' : 'ग्राहक से पैसा';
+      rows.push({
+        entry_date: dt,
+        direction: 'in',
+        category: cat,
+        amount: a,
+        mode: cleanMode(s.payment_mode || mode) === 'mixed' ? 'cash' : cleanMode(s.payment_mode || mode),
+        party: cleanStr(s.customer_name || sub.submitted_by_name, 120) || 'ग्राहक',
+        note: cleanStr(`${tag} ${s.note || sub.notes || ''}`, 280),
+      });
+    }
+  } else if (sub.sub_type === 'customer_recovery') {
+    const a = cleanNum(sub.total_amount || p.received_today);
+    if (a > 0) {
+      rows.push({
+        entry_date: dt,
+        direction: 'in',
+        category: 'पुराना बकाया मिला',
+        amount: a,
+        mode,
+        party: cleanStr(p.customer_name || sub.summary_title, 120),
+        note: cleanStr(`${tag} ${sub.notes || p.note || 'बकाया वसूली'}`, 280),
+      });
+    }
+  } else if (sub.sub_type === 'daily_expenses') {
+    const exps = Array.isArray(p.expenses) && p.expenses.length
+      ? p.expenses
+      : [{ category_hi: sub.summary_title, amount: sub.total_amount, payment_mode: mode, description: sub.notes }];
+    for (const ex of exps) {
+      const a = cleanNum(ex.amount || sub.total_amount);
+      if (!(a > 0)) continue;
+      rows.push({
+        entry_date: dt,
+        direction: 'out',
+        category: cleanStr(ex.category_hi || sub.summary_title || 'अन्य खर्च', 100),
+        amount: a,
+        mode: cleanMode(ex.payment_mode || mode) === 'mixed' ? 'cash' : cleanMode(ex.payment_mode || mode),
+        party: cleanStr(ex.paid_to || sub.submitted_by_name, 120) || 'वर्कशॉप',
+        note: cleanStr(`${tag} ${ex.description || sub.notes || ''}`, 280),
+      });
+    }
+  } else if (sub.sub_type === 'dues_paid') {
+    const a = cleanNum(sub.total_amount || p.amount_paid);
+    if (a > 0) {
+      rows.push({
+        entry_date: dt,
+        direction: 'out',
+        category: 'बकाया चुकाया',
+        amount: a,
+        mode,
+        party: cleanStr(p.creditor_name || sub.summary_title, 120),
+        note: cleanStr(`${tag} ${sub.notes || p.note || ''}`, 280),
+      });
+    }
+  } else if (sub.sub_type === 'attendance_wages') {
+    const workers = Array.isArray(p.workers) ? p.workers : [];
+    const attMap = { present: 'present', half_day: 'half', absent: 'absent', leave: 'paid_leave' };
+    for (const w of workers) {
+      const sbStatus = attMap[w.attendance_status] || 'present';
+      const paidAmt = cleanNum(w.paid_today ?? sub.total_amount);
+      const wMode = cleanMode(w.payment_mode || mode) === 'upi' ? 'upi' : 'cash';
+      if (UUID_RE.test(String(w.worker_id || ''))) {
+        try {
+          await sb.from('shop_attendance').upsert(
+            { worker_id: w.worker_id, work_date: dt, status: sbStatus, overtime_hours: cleanNum(w.overtime_hours) },
+            { onConflict: 'worker_id,work_date' }
+          );
+        } catch { /* non-blocking */ }
+        if (paidAmt > 0) {
+          try {
+            await sb.from('shop_worker_payments').insert({
+              worker_id: w.worker_id,
+              amount: paidAmt,
+              kind: 'wage',
+              mode: wMode,
+              paid_on: dt,
+              note: cleanStr(`${tag} ${w.attendance_status || 'present'}`, 200),
+            });
+          } catch { /* non-blocking */ }
+        }
+      }
+      if (paidAmt > 0) {
+        rows.push({
+          entry_date: dt,
+          direction: 'out',
+          category: 'मज़दूरी',
+          amount: paidAmt,
+          mode: wMode,
+          party: cleanStr(w.worker_name || sub.summary_title, 120),
+          note: cleanStr(`${tag} ${w.attendance_status || 'present'}`, 280),
+        });
+      }
+    }
+  }
+
+  let cashbookId = null;
+  if (rows.length > 0) {
+    const { data, error } = await sb.from('shop_cashbook').insert(rows).select('id');
+    if (error) return { ok: false, error };
+    cashbookId = Array.isArray(data) && data[0]?.id ? data[0].id : null;
+  }
+  return { ok: true, cashbook_id: cashbookId };
+}
+
+// ---------- Supabase Realtime Live Channel Helper ----------
+export function createRwLiveChannel(sb, { onEvent, onStatus } = {}) {
+  let channel = null;
+  let subscribed = false;
+
+  const connect = () => {
+    if (channel) {
+      try { sb.removeChannel(channel); } catch { /* ignore */ }
+    }
+    channel = sb.channel(RW_CHANNEL_NAME, {
+      config: { broadcast: { self: false, ack: false } },
+    });
+
+    channel
+      .on('broadcast', { event: 'rw_live' }, (msg) => {
+        if (typeof onEvent === 'function') {
+          onEvent(msg?.payload || { type: 'refresh' });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'day_plans' }, (payload) => {
+        if (typeof onEvent === 'function') {
+          onEvent({ type: 'db_day_plans', eventType: payload.eventType, row: payload.new || payload.old });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_work_log' }, (payload) => {
+        if (typeof onEvent === 'function') {
+          onEvent({ type: 'db_work_log', eventType: payload.eventType, row: payload.new || payload.old });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, (payload) => {
+        const key = payload?.new?.key || payload?.old?.key;
+        if (key === RW_APPROVALS_KEY || key === 'rudra_works_store_v1') {
+          if (typeof onEvent === 'function') onEvent({ type: 'db_approvals', key });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_cashbook' }, (payload) => {
+        if (typeof onEvent === 'function') {
+          onEvent({ type: 'db_cashbook', eventType: payload.eventType });
+        }
+      })
+      .subscribe((status) => {
+        subscribed = status === 'SUBSCRIBED';
+        if (typeof onStatus === 'function') onStatus(status, subscribed);
+      });
+  };
+
+  const broadcast = async (payload) => {
+    if (!channel) return;
+    try {
+      await channel.send({
+        type: 'broadcast',
+        event: 'rw_live',
+        payload: { ...payload, ts: Date.now() },
+      });
+    } catch {
+      // non-blocking broadcast
+    }
+  };
+
+  const destroy = () => {
+    subscribed = false;
+    if (channel) {
+      try { sb.removeChannel(channel); } catch { /* ignore */ }
+      channel = null;
+    }
+  };
+
+  connect();
+  return { broadcast, reconnect: connect, destroy, isConnected: () => subscribed };
+}

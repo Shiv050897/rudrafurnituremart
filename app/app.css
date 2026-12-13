@@ -2053,3 +2053,44 @@ input,select,textarea{font-size:18px!important}
 .ct-row:last-child{border-bottom:0}.ct-row small{display:block;color:#7A6550;font-size:.82em}
 .ct-row em{font-style:normal;font-weight:800;text-align:right}.ct-row em.in{color:#15803D}.ct-row em.out{color:#B91C1C}
 .inv-seg{grid-template-columns:repeat(4,1fr)}
+
+/* RUDRA WORKS In-App Live Approvals Panel */
+.rwa-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.rwa-head h1{margin:0;font-size:20px}
+.rwa-banner-pill{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap;flex-shrink:0}
+.rwa-banner-pill.is-pending{background:#FDE047;color:#3B2618;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.rwa-banner-pill.is-live{background:rgba(22,163,74,.24);color:#DCFCE7;border:1px solid rgba(134,239,172,.4)}
+.rwa-live-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:#F0FDF4;border:1px solid #BBF7D0;margin-bottom:10px;font-size:13px;font-weight:700;color:#14532D}
+.rwa-live-dot{width:9px;height:9px;border-radius:999px;background:#D97706;flex-shrink:0}
+.rwa-live-dot.on{background:#16A34A;box-shadow:0 0 0 4px rgba(22,163,74,.2)}
+.rwa-live-txt{flex:1;min-width:0}
+.rwa-activity-banner{padding:9px 12px;border-radius:11px;background:#FFF7ED;border:1.5px solid #FDBA74;color:#9A3412;font-weight:800;font-size:13.5px;margin-bottom:10px}
+.rwa-kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.rwa-kpi{padding:10px 8px;border-radius:12px;background:#fff;border:1.5px solid #EADCC4;text-align:center}
+.rwa-kpi small{display:block;font-size:11px;font-weight:700;color:#6E5A47}
+.rwa-kpi b{display:block;font-size:17px;font-weight:800;margin-top:2px}
+.rwa-kpi.warn{background:#FFFBEB;border-color:#FCD34D}.rwa-kpi.warn b{color:#B45309}
+.rwa-kpi.in{background:#F0FDF4;border-color:#BBF7D0}.rwa-kpi.in b{color:#15803D}
+.rwa-kpi.out{background:#FFF7ED;border-color:#FED7AA}.rwa-kpi.out b{color:#C2410C}
+.rwa-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.rwa-filter-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.rwa-filter-row input[type=date]{min-height:38px;padding:4px 8px;border:1.5px solid #DFC59A;border-radius:10px;background:#fff;font:700 13.5px inherit}
+.rwa-card{border-left:4px solid #C2410C}
+.rwa-card.is-in{border-left-color:#15803D}
+.rwa-card.is-pending{background:#FFFDF7}
+.rwa-tags{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.rwa-dir{display:inline-flex;align-items:center;padding:2px 7px;border-radius:6px;font-size:11.5px;font-weight:800}
+.rwa-dir.in{background:#DCFCE7;color:#14532D}
+.rwa-dir.out{background:#FFEDD5;color:#9A3412}
+.rwa-type{font-size:12px;font-weight:700;color:#6E5A47}
+.rwa-auto-pill{font-size:11px;font-weight:800;padding:2px 6px;border-radius:6px;background:#EFF6FF;color:#1D4ED8}
+.rwa-amt{font-size:19px;font-weight:800;white-space:nowrap}
+.rwa-amt.in{color:#15803D}
+.rwa-amt.out{color:#C2410C}
+.rwa-workers{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:12.5px;color:#3B2618;background:#FAF5EC;padding:6px 8px;border-radius:8px}
+.rwa-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:9px;padding-top:8px;border-top:1px dashed #E5D7C3}
+.rwa-inline-box{margin-top:9px;padding:10px;border-radius:10px;background:#FAF5EC;border:1px solid #DFC59A}
+.rwa-inline-box.is-danger{background:#FEF2F2;border-color:#FECACA}
+.rwa-inline-box input{width:100%;min-height:40px;padding:6px 10px;border:1.5px solid #D4BC96;border-radius:9px;background:#fff;font:600 14px inherit}
+.rwa-reason-chips{display:flex;flex-wrap:wrap;gap:5px}
+.rwa-reason-chips .chip{cursor:pointer;border:1px solid #FCA5A5;background:#fff;color:#991B1B;font-weight:700;padding:4px 9px}

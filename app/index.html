@@ -11,7 +11,7 @@
 <title>रुद्र मैनेजमेंट · Rudra Management</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=17">
+<link rel="stylesheet" href="app.css?v=18">
 </head>
 <body>
 <header class="bar">
@@ -54,7 +54,7 @@
 <aside class="side" id="side" aria-label="सारे काम / All functions">
   <div class="side-head"><b>☰ सारे काम</b><small>All functions</small><button type="button" id="menu-close" aria-label="बंद करें / Close">✖</button></div>
   <div class="side-group only-mgr"><h3>आज का काम <small>Daily</small></h3>
-    <a href="/works/" class="only-mgr" style="background:#FFF4ED;border-color:#F8C4A6"><span class="ic">🛠️</span><span><b>RUDRA WORKS · मंज़ूरी व रिपोर्ट</b><small>Smart Workshop Approvals &amp; 10 Reports</small></span></a>
+    <button type="button" data-go="rwapprove" class="only-mgr" style="background:#FFF4ED;border-color:#F8C4A6"><span class="ic">🛠️</span><span><b>RUDRA WORKS · मंज़ूरी व लाइव</b><small>Live Approvals, Plans &amp; Work</small></span><b class="side-n" id="side-rw-n" hidden></b></button>
     <button type="button" data-go="home"  class="only-mgr"><span class="ic">🏠</span><span><b>आज</b><small>Today</small></span></button>
     <button type="button" data-go="projects" class="only-mgr"><span class="ic">🏗️</span><span><b>प्रोजेक्ट प्रबंधन</b><small>Project Management</small></span></button>
     <button type="button" data-go="orders" data-seg="ord" class="only-mgr"><span class="ic">🛒</span><span><b>ऑर्डर</b><small>Orders</small></span></button>
@@ -124,17 +124,29 @@
     <button type="button" data-tab="more">☰<span>और</span><em>More</em></button>
   </nav>
 
+  <!-- RUDRA WORKS Live Approvals (In-App) -->
+  <section class="panel" id="tab-rwapprove" hidden>
+    <div class="rwa-head">
+      <div>
+        <h1>🛠️ RUDRA WORKS · मंज़ूरी व लाइव <small class="en">Live Approvals</small></h1>
+        <p class="hint" style="margin:2px 0 0">RUDRA WORKS में जो भी भरा जाएगा, वह यहीं लाइव दिखेगा — यहीं से मंज़ूर करें।</p>
+      </div>
+      <a href="/works/" target="_blank" rel="noopener" class="btn btn-soft small">↗ RUDRA WORKS</a>
+    </div>
+    <div id="rwa-root"></div>
+  </section>
+
   <!-- Home -->
   <section class="panel" id="tab-home">
     <div class="home-head"><h1 id="hello">आज का काम <small class="en">Today</small></h1><span class="today" id="today-date"></span></div>
-    <a href="/works/" class="ord-new-btn" style="margin-bottom:12px;background:linear-gradient(135deg,#2C1B10,#4A2F1D);color:#FFF7EB;border-color:#C79A52;text-decoration:none">
+    <button type="button" data-go="rwapprove" id="home-rw-banner" class="ord-new-btn" style="margin-bottom:12px;background:linear-gradient(135deg,#2C1B10,#4A2F1D);color:#FFF7EB;border-color:#C79A52;width:100%;text-align:left">
       <span class="ord-new-ic" aria-hidden="true" style="background:rgba(199,154,82,.22);color:#F3D299">🛠️</span>
       <span class="ord-new-txt">
-        <b style="color:#FFF7EB">RUDRA WORKS — मंज़ूरी व स्मार्ट वर्कशॉप</b>
-        <small style="color:#E7CFA5">Carpenter Money In/Out Approvals · 10 Ledgers · 10 Reports</small>
+        <b style="color:#FFF7EB">RUDRA WORKS — मंज़ूरी व लाइव अपडेट</b>
+        <small style="color:#E7CFA5">आया / गया · मज़दूरी · खर्च · प्लान व आज का काम</small>
       </span>
-      <span class="ord-new-go" aria-hidden="true" style="color:#F3D299">→</span>
-    </a>
+      <span id="home-rw-badge" class="rwa-banner-pill is-live">🟢 लाइव चालू</span>
+    </button>
     <div class="qa-main" id="qa-main">
       <button type="button" data-qa="bill" data-go="order" class="main">➕<b>नया बिल</b><small>New bill</small></button>
       <a data-qa="catalogue" href="/catalogue/" target="_blank" rel="noopener" class="qa-link">📖<b>कैटलॉग दिखाएँ</b><small>Show catalogue</small></a>
@@ -1516,6 +1528,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=81"></script>
+<script type="module" src="app.js?v=82"></script>
 </body>
 </html>

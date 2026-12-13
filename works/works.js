@@ -2,7 +2,8 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=9';
+import { directSupabaseApi } from './sb-adapter.js?v=10';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -14,6 +15,79 @@ const IS_STATIC_HOST = /(^|\.)rudrafurnituremart\.com$|\.pages\.dev$|\.github\.i
 let useDirectSb = IS_STATIC_HOST;
 
 const DRAFTS_KEY = 'rw_offline_drafts_v1';
+const FORM_CACHE_KEY = 'rw_form_autosave_v1';
+
+function makeKey(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+let rwLiveChannel = null;
+let lastTypingBroadcast = 0;
+const autoTimers = new Map();
+const autoInFlight = new Map();
+
+function broadcastLive(payload) {
+  rwLiveChannel?.broadcast?.({
+    ...payload,
+    user_name: state.user?.name || 'कारीगर',
+  });
+}
+
+function broadcastTyping(label) {
+  const now = Date.now();
+  if (now - lastTypingBroadcast < 3000) return;
+  lastTypingBroadcast = now;
+  broadcastLive({ type: 'rw:typing', label });
+}
+
+function setAutoBadge(elId, text, cls = '') {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.textContent = text;
+  el.className = `rw-auto-status ${cls}`.trim();
+  el.hidden = !text;
+}
+
+function saveFormCache() {
+  try {
+    localStorage.setItem(FORM_CACHE_KEY, JSON.stringify({
+      planForm: state.planForm,
+      workForm: state.workForm,
+      inlineExp: { ...state.inlineExp, saving: false },
+    }));
+  } catch { /* ignore */ }
+}
+
+function restoreFormCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FORM_CACHE_KEY) || '{}');
+    if (raw.planForm?.plan_text) state.planForm = { ...state.planForm, ...raw.planForm };
+    if (raw.workForm?.work_done || raw.workForm?.worker_ids?.length) state.workForm = { ...state.workForm, ...raw.workForm };
+    if (raw.inlineExp?.category_code && (raw.inlineExp?.amount || raw.inlineExp?.note)) {
+      state.inlineExp = { ...state.inlineExp, ...raw.inlineExp, saving: false };
+    }
+  } catch { /* ignore */ }
+}
+
+function clearAutoTimer(key) {
+  if (autoTimers.has(key)) {
+    clearTimeout(autoTimers.get(key));
+    autoTimers.delete(key);
+  }
+}
+
+function statusPillHtml(status) {
+  if (status === 'approved') return `<span class="rw-st-pill approved">✅ मंज़ूर</span>`;
+  if (status === 'rejected') return `<span class="rw-st-pill rejected">❌ अस्वीकृत</span>`;
+  return `<span class="rw-st-pill pending">⏳ मंज़ूरी बाकी</span>`;
+}
+
+function upsertLocalItem(list, item) {
+  if (!item?.id) return;
+  const idx = list.findIndex((x) => x.id === item.id || (item.client_key && x.client_key === item.client_key));
+  if (idx >= 0) list[idx] = { ...list[idx], ...item };
+  else list.unshift(item);
+}
 
 const state = {
   installPrompt: window.__rwInstallPrompt || null,
@@ -44,18 +118,19 @@ const state = {
     upi_qr_url: '/images/upi-qr-phonepe.png',
     upi_mc: '',
   },
-  // Home forms
-  planForm: { plan_text: '' },
-  workForm: { worker_ids: [], custom_worker: '', show_custom: false, work_done: '' },
+  // Home forms (each tracks client_key + saved_id for zero-duplicate Auto-Save + Manual Save)
+  planForm: { plan_text: '', client_key: makeKey('pln'), saved_id: '', auto_status: '' },
+  workForm: { worker_ids: [], custom_worker: '', show_custom: false, work_done: '', client_key: makeKey('wrk'), saved_id: '', auto_status: '' },
   // Money In & Out forms
   inForm: null,
   recForm: null,
   attForm: null,
   duesForm: null,
-  inlineExp: { category_code: '', amount: '', payment_mode: 'cash', note: '', attachments: [], saving: false },
+  inlineExp: { category_code: '', amount: '', payment_mode: 'cash', note: '', attachments: [], saving: false, client_key: makeKey('exp'), saved_id: '', auto_status: '' },
 };
 
 function resetInlineExp(categoryCode = '') {
+  clearAutoTimer('inlineExp');
   state.inlineExp = {
     category_code: categoryCode,
     amount: '',
@@ -63,7 +138,11 @@ function resetInlineExp(categoryCode = '') {
     note: '',
     attachments: [],
     saving: false,
+    client_key: makeKey('exp'),
+    saved_id: '',
+    auto_status: '',
   };
+  saveFormCache();
 }
 
 function extractEntryNote(s) {
@@ -120,15 +199,20 @@ function attStatusLabel(st) {
 }
 
 function resetInForm() {
+  clearAutoTimer('inForm');
   state.inForm = {
     entry_date: state.today,
     sources: [{ source: 'customer_payment', customer_name: '', customer_phone: '', amount: '', payment_mode: 'cash', note: '' }],
     attachments: [],
     voice_note: '',
+    client_key: makeKey('in'),
+    saved_id: '',
+    auto_status: '',
   };
 }
 
 function resetRecForm() {
+  clearAutoTimer('recForm');
   state.recForm = {
     entry_date: state.today,
     customer_id: '',
@@ -142,6 +226,9 @@ function resetRecForm() {
     note: '',
     attachments: [],
     voice_note: '',
+    client_key: makeKey('rec'),
+    saved_id: '',
+    auto_status: '',
   };
 }
 
@@ -157,6 +244,9 @@ function makeWorkerDraftRow(w) {
     paid_today: '',
     payment_mode: 'cash',
     saving: false,
+    client_key: makeKey(`w_${String(w.id).slice(0, 6)}`),
+    saved_id: '',
+    auto_status: '',
   };
 }
 
@@ -188,6 +278,7 @@ function syncAttFormWorkers() {
 }
 
 function resetDuesForm() {
+  clearAutoTimer('duesForm');
   state.duesForm = {
     entry_date: state.today,
     liability_type: 'supplier',
@@ -199,6 +290,9 @@ function resetDuesForm() {
     payment_mode: 'cash',
     note: '',
     attachments: [],
+    client_key: makeKey('due'),
+    saved_id: '',
+    auto_status: '',
   };
 }
 
@@ -340,7 +434,31 @@ function startVoiceInput(onText) {
   rec.start();
 }
 
-async function bootstrap() {
+function ensureLiveChannel() {
+  if (rwLiveChannel || !state.user) return;
+  rwLiveChannel = createRwLiveChannel(sb, {
+    onEvent: (ev) => {
+      const tEv = ev?.type || '';
+      if (tEv === 'rw:decision') {
+        if (ev.status === 'approved') {
+          toast(`✅ मैनेजर ने मंज़ूर किया: ${ev.summary_title || 'एंट्री'}`);
+        } else if (ev.status === 'rejected') {
+          toast(`❌ एंट्री अस्वीकार हुई${ev.reason ? ': ' + ev.reason : ''}`);
+        }
+        // Refresh data without interrupting active typing!
+        const activeTag = document.activeElement?.tagName;
+        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+        bootstrap({ skipRender: isTyping });
+      } else if (tEv === 'db_approvals') {
+        const activeTag = document.activeElement?.tagName;
+        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+        bootstrap({ skipRender: isTyping });
+      }
+    },
+  });
+}
+
+async function bootstrap({ skipRender = false } = {}) {
   const res = await api('/api/rw/bootstrap');
   if (!res.ok) {
     if (res._status === 401 || res._status === 403) {
@@ -362,6 +480,7 @@ async function bootstrap() {
     state.historyDate = newToday;
     state.historyMonth = newToday.slice(0, 7);
     state._initDone = true;
+    restoreFormCache();
     if (location.hash === '#money-in') state.view = 'money_in';
     if (location.hash === '#money-out') state.view = 'money_out';
     if (location.hash === '#history') state.view = 'history';
@@ -386,13 +505,23 @@ async function bootstrap() {
   if (!state.recForm) resetRecForm();
   syncAttFormWorkers();
   if (!state.duesForm) resetDuesForm();
-  render();
+  ensureLiveChannel();
+  if (!skipRender) render();
+  return true;
 }
 
 async function submitEntry(subType, entryDate, payload, attachments = [], voiceNote = '', opts = {}) {
-  const { confirmDup = false, allowAdditional = false, onSuccess = null } = opts;
+  const {
+    confirmDup = false,
+    allowAdditional = false,
+    onSuccess = null,
+    clientKey = '',
+    existingId = '',
+    autosave = false,
+    silent = false,
+  } = opts;
   if (!navigator.onLine) {
-    saveDraft(subType, entryDate, payload, attachments, voiceNote);
+    if (!autosave) saveDraft(subType, entryDate, payload, attachments, voiceNote);
     return false;
   }
 
@@ -404,12 +533,15 @@ async function submitEntry(subType, entryDate, payload, attachments = [], voiceN
       payload,
       attachments,
       voice_note: voiceNote,
-      confirm_duplicate: confirmDup,
-      allow_additional: allowAdditional,
+      confirm_duplicate: confirmDup || Boolean(existingId) || autosave,
+      allow_additional: allowAdditional || Boolean(existingId) || autosave,
+      client_key: clientKey || undefined,
+      existing_id: existingId || undefined,
+      autosave,
     },
   });
 
-  if (!res.ok && res.code === 'POSSIBLE_DUPLICATE') {
+  if (!res.ok && res.code === 'POSSIBLE_DUPLICATE' && !autosave) {
     openModal({
       title: '⚠️ मिलती-जुलती एंट्री मिली',
       html: `
@@ -431,17 +563,336 @@ async function submitEntry(subType, entryDate, payload, attachments = [], voiceN
   }
 
   if (!res.ok) {
-    toast(res.error || 'सेव नहीं हो पाया');
+    if (!silent) toast(res.error || 'सेव नहीं हो पाया');
     return false;
+  }
+
+  if (res.submission) {
+    upsertLocalItem(state.submissions, res.submission);
+    broadcastLive({
+      type: autosave ? 'rw:autosave' : 'rw:submission',
+      id: res.submission.id,
+      sub_type: res.submission.sub_type,
+      summary_title: res.submission.summary_title,
+      total_amount: res.submission.total_amount,
+    });
   }
 
   if (typeof onSuccess === 'function') {
     onSuccess(res.submission);
-  } else {
+  } else if (!silent) {
     toast(`✅ सेव हो गया (${res.submission?.rw_code || 'OK'})`);
   }
-  await bootstrap();
-  return true;
+  if (!autosave) await bootstrap();
+  return res.submission || true;
+}
+
+// ---------- Debounced Auto-Save Runners (Zero-Duplicate Upsert, Focus-Safe) ----------
+function scheduleAutoSavePlan() {
+  saveFormCache();
+  clearAutoTimer('plan');
+  const txt = state.planForm.plan_text.trim();
+  if (txt.length < 2) {
+    state.planForm.auto_status = '';
+    setAutoBadge('plan-autosave-status', '');
+    return;
+  }
+  broadcastTyping('आज का प्लान');
+  state.planForm.auto_status = '⏳ ऑटो-सेव हो रहा है…';
+  setAutoBadge('plan-autosave-status', state.planForm.auto_status, 'saving');
+  autoTimers.set('plan', setTimeout(async () => {
+    if (!navigator.onLine || autoInFlight.get('plan')) return;
+    const curTxt = state.planForm.plan_text.trim();
+    if (curTxt.length < 2) return;
+    autoInFlight.set('plan', true);
+    try {
+      const res = await api('/api/rw/daily-plans', {
+        method: 'POST',
+        body: {
+          entry_date: state.homeDate,
+          plan_text: curTxt,
+          note_text: '',
+          client_key: state.planForm.client_key,
+          existing_id: state.planForm.saved_id || undefined,
+          autosave: true,
+        },
+      });
+      const saved = res.item || res.plan;
+      if (res.ok && saved?.id) {
+        state.planForm.saved_id = saved.id;
+        upsertLocalItem(state.daily_plans, saved);
+        state.planForm.auto_status = '✅ ऑटो-सेव हो गया · लाइव';
+        setAutoBadge('plan-autosave-status', state.planForm.auto_status, 'saved');
+        saveFormCache();
+        broadcastLive({ type: 'rw:plan', id: saved.id });
+      }
+    } finally {
+      autoInFlight.set('plan', false);
+    }
+  }, 1500));
+}
+
+function scheduleAutoSaveWork() {
+  saveFormCache();
+  clearAutoTimer('work');
+  const selectedWorkers = state.workers.filter((w) => state.workForm.worker_ids.includes(w.id));
+  const names = selectedWorkers.map((w) => w.name);
+  if (state.workForm.custom_worker.trim()) names.push(state.workForm.custom_worker.trim());
+  const workDone = state.workForm.work_done.trim();
+  if (!names.length || workDone.length < 2) {
+    state.workForm.auto_status = '';
+    setAutoBadge('work-autosave-status', '');
+    return;
+  }
+  broadcastTyping('आज का काम');
+  state.workForm.auto_status = '⏳ ऑटो-सेव हो रहा है…';
+  setAutoBadge('work-autosave-status', state.workForm.auto_status, 'saving');
+  autoTimers.set('work', setTimeout(async () => {
+    if (!navigator.onLine || autoInFlight.get('work')) return;
+    const selW = state.workers.filter((w) => state.workForm.worker_ids.includes(w.id));
+    const nm = selW.map((w) => w.name);
+    if (state.workForm.custom_worker.trim()) nm.push(state.workForm.custom_worker.trim());
+    const wd = state.workForm.work_done.trim();
+    if (!nm.length || wd.length < 2) return;
+    autoInFlight.set('work', true);
+    try {
+      const res = await api('/api/rw/work-logs', {
+        method: 'POST',
+        body: {
+          entry_date: state.homeDate,
+          worker_ids: selW.map((w) => w.id),
+          worker_names: nm,
+          work_done: wd,
+          project_label: '',
+          client_key: state.workForm.client_key,
+          existing_id: state.workForm.saved_id || undefined,
+          autosave: true,
+        },
+      });
+      if (res.ok && res.item?.id) {
+        state.workForm.saved_id = res.item.id;
+        upsertLocalItem(state.work_logs, res.item);
+        state.workForm.auto_status = '✅ ऑटो-सेव हो गया · लाइव';
+        setAutoBadge('work-autosave-status', state.workForm.auto_status, 'saved');
+        saveFormCache();
+        broadcastLive({ type: 'rw:work', id: res.item.id });
+      }
+    } finally {
+      autoInFlight.set('work', false);
+    }
+  }, 1600));
+}
+
+function scheduleAutoSaveInlineExp() {
+  saveFormCache();
+  clearAutoTimer('inlineExp');
+  const ie = state.inlineExp;
+  const amt = Number(ie.amount);
+  if (!ie.category_code || !(amt > 0)) {
+    ie.auto_status = '';
+    setAutoBadge('iexp-autosave-status', '');
+    return;
+  }
+  const cat = state.categories.find((c) => c.code === ie.category_code);
+  broadcastTyping(cat?.hi || 'खर्च');
+  ie.auto_status = '⏳ ऑटो-सेव हो रहा है…';
+  setAutoBadge('iexp-autosave-status', ie.auto_status, 'saving');
+  autoTimers.set('inlineExp', setTimeout(async () => {
+    const cur = state.inlineExp;
+    const curAmt = Number(cur.amount);
+    if (!navigator.onLine || cur.saving || !cur.category_code || !(curAmt > 0) || autoInFlight.get('inlineExp')) return;
+    autoInFlight.set('inlineExp', true);
+    try {
+      const sub = await submitEntry(
+        'daily_expenses',
+        state.attForm?.entry_date || state.today,
+        {
+          expenses: [{
+            category_code: cur.category_code,
+            amount: curAmt,
+            payment_mode: cur.payment_mode || 'cash',
+            description: cur.note.trim(),
+          }],
+          note: cur.note.trim(),
+        },
+        cur.attachments,
+        '',
+        {
+          clientKey: cur.client_key,
+          existingId: cur.saved_id,
+          autosave: true,
+          silent: true,
+        }
+      );
+      if (sub && sub.id) {
+        cur.saved_id = sub.id;
+        cur.auto_status = '⚡ ऑटो-सेव हो गया · मैनेजर को लाइव दिख रहा है';
+        setAutoBadge('iexp-autosave-status', cur.auto_status, 'saved');
+        saveFormCache();
+      }
+    } finally {
+      autoInFlight.set('inlineExp', false);
+    }
+  }, 1600));
+}
+
+function scheduleAutoSaveWorker(idx) {
+  const key = `worker_${idx}`;
+  clearAutoTimer(key);
+  const w = state.attForm?.workers?.[idx];
+  if (!w || !w.expanded) return;
+  broadcastTyping(`${w.worker_name} मज़दूरी`);
+  w.auto_status = '⏳ ऑटो-सेव हो रहा है…';
+  setAutoBadge(`w-autosave-${idx}`, w.auto_status, 'saving');
+  autoTimers.set(key, setTimeout(async () => {
+    const cur = state.attForm?.workers?.[idx];
+    if (!navigator.onLine || !cur || cur.saving || autoInFlight.get(key)) return;
+    autoInFlight.set(key, true);
+    try {
+      const dt = state.attForm.entry_date || state.today;
+      const sub = await submitEntry(
+        'attendance_wages',
+        dt,
+        {
+          workers: [{
+            worker_id: cur.worker_id,
+            worker_name: cur.worker_name,
+            attendance_status: cur.attendance_status,
+            overtime_hours: Number(cur.overtime_hours) || 0,
+            overtime_pay: Number(cur.overtime_pay) || 0,
+            paid_today: Number(cur.paid_today) || 0,
+            payment_mode: cur.payment_mode || 'cash',
+          }],
+        },
+        [],
+        '',
+        {
+          clientKey: cur.client_key,
+          existingId: cur.saved_id,
+          allowAdditional: true,
+          confirmDup: true,
+          autosave: true,
+          silent: true,
+        }
+      );
+      if (sub && sub.id) {
+        cur.saved_id = sub.id;
+        cur.auto_status = '⚡ ऑटो-सेव ✓ (लाइव)';
+        setAutoBadge(`w-autosave-${idx}`, cur.auto_status, 'saved');
+      }
+    } finally {
+      autoInFlight.set(key, false);
+    }
+  }, 1700));
+}
+
+function scheduleAutoSaveMoneyIn() {
+  clearAutoTimer('inForm');
+  const f = state.inForm;
+  if (!f) return;
+  const total = f.sources.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+  if (!(total > 0)) {
+    f.auto_status = '';
+    setAutoBadge('in-autosave-status', '');
+    return;
+  }
+  broadcastTyping('पैसा आया');
+  f.auto_status = '⏳ ऑटो-सेव हो रहा है…';
+  setAutoBadge('in-autosave-status', f.auto_status, 'saving');
+  autoTimers.set('inForm', setTimeout(async () => {
+    const cur = state.inForm;
+    if (!navigator.onLine || !cur || autoInFlight.get('inForm')) return;
+    const tot = cur.sources.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+    if (!(tot > 0)) return;
+    autoInFlight.set('inForm', true);
+    try {
+      const sub = await submitEntry(
+        'money_received',
+        cur.entry_date,
+        { sources: cur.sources },
+        cur.attachments,
+        cur.voice_note,
+        { clientKey: cur.client_key, existingId: cur.saved_id, autosave: true, silent: true }
+      );
+      if (sub && sub.id) {
+        cur.saved_id = sub.id;
+        cur.auto_status = '⚡ ऑटो-सेव हो गया · मैनेजर को लाइव दिख रहा है';
+        setAutoBadge('in-autosave-status', cur.auto_status, 'saved');
+      }
+    } finally {
+      autoInFlight.set('inForm', false);
+    }
+  }, 1800));
+}
+
+function scheduleAutoSaveRecovery() {
+  clearAutoTimer('recForm');
+  const r = state.recForm;
+  if (!r || !r.customer_name || !(Number(r.received_today) > 0)) {
+    if (r) r.auto_status = '';
+    setAutoBadge('rec-autosave-status', '');
+    return;
+  }
+  broadcastTyping('बकाया वसूली');
+  r.auto_status = '⏳ ऑटो-सेव हो रहा है…';
+  setAutoBadge('rec-autosave-status', r.auto_status, 'saving');
+  autoTimers.set('recForm', setTimeout(async () => {
+    const cur = state.recForm;
+    if (!navigator.onLine || !cur || !cur.customer_name || !(Number(cur.received_today) > 0) || autoInFlight.get('recForm')) return;
+    autoInFlight.set('recForm', true);
+    try {
+      const sub = await submitEntry(
+        'customer_recovery',
+        cur.entry_date,
+        cur,
+        cur.attachments,
+        cur.voice_note,
+        { clientKey: cur.client_key, existingId: cur.saved_id, autosave: true, silent: true }
+      );
+      if (sub && sub.id) {
+        cur.saved_id = sub.id;
+        cur.auto_status = '⚡ ऑटो-सेव हो गया · लाइव';
+        setAutoBadge('rec-autosave-status', cur.auto_status, 'saved');
+      }
+    } finally {
+      autoInFlight.set('recForm', false);
+    }
+  }, 1800));
+}
+
+function scheduleAutoSaveDues() {
+  clearAutoTimer('duesForm');
+  const df = state.duesForm;
+  if (!df || !df.creditor_name || !(Number(df.amount_paid) > 0)) {
+    if (df) df.auto_status = '';
+    setAutoBadge('dues-autosave-status', '');
+    return;
+  }
+  broadcastTyping('बकाया भुगतान');
+  df.auto_status = '⏳ ऑटो-सेव हो रहा है…';
+  setAutoBadge('dues-autosave-status', df.auto_status, 'saving');
+  autoTimers.set('duesForm', setTimeout(async () => {
+    const cur = state.duesForm;
+    if (!navigator.onLine || !cur || !cur.creditor_name || !(Number(cur.amount_paid) > 0) || autoInFlight.get('duesForm')) return;
+    autoInFlight.set('duesForm', true);
+    try {
+      const sub = await submitEntry(
+        'dues_paid',
+        cur.entry_date,
+        cur,
+        cur.attachments,
+        '',
+        { clientKey: cur.client_key, existingId: cur.saved_id, autosave: true, silent: true }
+      );
+      if (sub && sub.id) {
+        cur.saved_id = sub.id;
+        cur.auto_status = '⚡ ऑटो-सेव हो गया · लाइव';
+        setAutoBadge('dues-autosave-status', cur.auto_status, 'saved');
+      }
+    } finally {
+      autoInFlight.set('duesForm', false);
+    }
+  }, 1800));
 }
 
 async function deleteSubmission(id, label = '') {
@@ -463,6 +914,7 @@ async function deleteSubmission(id, label = '') {
           toast(res.error || 'हटाया नहीं जा सका');
           return;
         }
+        broadcastLive({ type: 'rw:submission_delete', id });
         toast('🗑️ एंट्री हटा दी गई');
         await bootstrap();
       });
@@ -808,6 +1260,8 @@ function renderTopbar() {
     render();
   });
   bar.querySelector('#rw-logout-btn')?.addEventListener('click', async () => {
+    rwLiveChannel?.destroy?.();
+    rwLiveChannel = null;
     await sb.auth.signOut();
     state.session = null;
     state.token = null;
@@ -964,6 +1418,7 @@ function renderHome() {
         <textarea id="home-plan-txt" rows="3" placeholder="आज का प्लान, ज़रूरी नोट, सामान की सूची या रिमाइंडर यहीं लिखें...">${esc(state.planForm.plan_text)}</textarea>
       </div>
 
+      <div id="plan-autosave-status" class="rw-auto-status ${state.planForm.saved_id ? 'saved' : ''}" ${state.planForm.auto_status ? '' : 'hidden'}>${esc(state.planForm.auto_status)}</div>
       <button type="button" class="rw-btn primary full" id="home-save-plan">💾 प्लान और नोट सेव करें</button>
 
       ${plansForDate.length ? `
@@ -1007,6 +1462,7 @@ function renderHome() {
         <textarea id="wl-work-done" rows="2" placeholder="आज क्या काम किया और किस ग्राहक का काम हुआ — नोट लिखें...">${esc(state.workForm.work_done)}</textarea>
       </div>
 
+      <div id="work-autosave-status" class="rw-auto-status ${state.workForm.saved_id ? 'saved' : ''}" ${state.workForm.auto_status ? '' : 'hidden'}>${esc(state.workForm.auto_status)}</div>
       <button type="button" class="rw-btn in full" id="home-save-work">✅ आज का काम सेव करें</button>
 
       ${workForDate.length ? `
@@ -1047,7 +1503,7 @@ function renderMoneyIn() {
       ${todayInSubs.map((s) => `
         <div class="rw-hist-row in">
           <div style="min-width:0;flex:1">
-            <div style="font-weight:800;font-size:15px">${esc(s.summary_title)}</div>
+            <div style="font-weight:800;font-size:15px">${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
             <div style="font-size:12.5px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
           </div>
           <div class="rw-hist-amt in num">+${money(s.total_amount)}</div>
@@ -1143,6 +1599,7 @@ function renderMoneyIn() {
           </div>
         ` : ''}
 
+        <div id="in-autosave-status" class="rw-auto-status ${f.saved_id ? 'saved' : ''}" ${f.auto_status ? '' : 'hidden'}>${esc(f.auto_status)}</div>
         <div class="rw-btn-row">
           <button type="button" class="rw-btn in full" id="in-submit">✅ पैसा आया सेव करें</button>
         </div>
@@ -1232,6 +1689,7 @@ function renderMoneyIn() {
         </div>
       ` : ''}
 
+      <div id="rec-autosave-status" class="rw-auto-status ${r.saved_id ? 'saved' : ''}" ${r.auto_status ? '' : 'hidden'}>${esc(r.auto_status)}</div>
       <div class="rw-btn-row">
         <button type="button" class="rw-btn in full" id="rec-submit">✅ बकाया वसूली सेव करें</button>
       </div>
@@ -1306,7 +1764,7 @@ function renderMoneyOut() {
                 ${savedEntries.map((se) => `
                   <div class="rw-worker-saved-row">
                     <div>
-                      <strong>✅ ${attStatusLabel(se.attendance_status)} · ${money(se.paid_today)}</strong>
+                      <strong>${attStatusLabel(se.attendance_status)} · ${money(se.paid_today)}</strong> ${statusPillHtml(se.status)}
                       <span style="color:var(--ink-soft)"> · ${modeLabel(se.payment_mode)} · ${fmtDateTime(se.created_at)}</span>
                     </div>
                     <button type="button" class="rw-icon-del" style="min-width:32px;min-height:32px" data-del-sub="${esc(se.sub_id)}" data-del-lbl="${esc(w.worker_name)} (${money(se.paid_today)})" title="हटाएँ">🗑️</button>
@@ -1349,6 +1807,7 @@ function renderMoneyOut() {
                   </div>
                 </div>
 
+                <div id="w-autosave-${i}" class="rw-auto-status ${w.saved_id ? 'saved' : ''}" ${w.auto_status ? '' : 'hidden'}>${esc(w.auto_status)}</div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px">
                   <div class="rw-hint" style="margin:0;font-weight:700">
                     बाक़ी देना: <span class="num" style="color:${rem > 0 ? 'var(--out)' : 'var(--in)'}">${money(Math.max(0, rem))}</span>
@@ -1409,6 +1868,7 @@ function renderMoneyOut() {
                   <button type="button" class="rw-btn soft sm" id="iexp-mic" title="बोलकर लिखें" style="min-height:54px">🎙️</button>
                 </div>
 
+                <div id="iexp-autosave-status" class="rw-auto-status ${ie.saved_id ? 'saved' : ''}" ${ie.auto_status ? '' : 'hidden'}>${esc(ie.auto_status)}</div>
                 <div class="rw-inline-save-row">
                   <button type="button" class="rw-btn out full" id="iexp-save" style="min-height:46px" ${ie.saving ? 'disabled' : ''}>
                     ${ie.saving ? 'सेव हो रहा है…' : '✅ सेव करें'}
@@ -1433,7 +1893,7 @@ function renderMoneyOut() {
             return `
               <div class="rw-hist-row out">
                 <div style="min-width:0;flex:1">
-                  <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)}</div>
+                  <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
                   ${noteTxt ? `<div style="font-size:13px;color:var(--ink);margin-top:2px">📝 ${esc(noteTxt)}</div>` : ''}
                   <div style="font-size:12px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
                 </div>
@@ -1512,6 +1972,7 @@ function renderMoneyOut() {
         </div>
       ` : ''}
 
+      <div id="dues-autosave-status" class="rw-auto-status ${df.saved_id ? 'saved' : ''}" ${df.auto_status ? '' : 'hidden'}>${esc(df.auto_status)}</div>
       <button type="button" class="rw-btn out full" id="dues-submit">✅ बकाया भुगतान सेव करें</button>
 
       ${todayDuesSubs.length ? `
@@ -1520,7 +1981,7 @@ function renderMoneyOut() {
           ${todayDuesSubs.map((s) => `
             <div class="rw-hist-row out">
               <div style="min-width:0;flex:1">
-                <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)}</div>
+                <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
                 <div style="font-size:12px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
               </div>
               <div class="rw-hist-amt out num">-${money(s.total_amount)}</div>
@@ -1629,7 +2090,7 @@ function renderHistory() {
         return `
           <div class="rw-hist-row ${isIn ? 'in' : 'out'}">
             <div style="min-width:0;flex:1">
-              <div style="font-weight:800;font-size:15px">${isIn ? '⬇️' : '⬆️'} ${esc(s.summary_title)}</div>
+              <div style="font-weight:800;font-size:15px">${isIn ? '⬇️' : '⬆️'} ${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
               <div style="font-size:12.5px;color:var(--ink-soft)">
                 ${fmtDate(s.entry_date)} · ${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}
               </div>
@@ -1695,14 +2156,19 @@ function bindEvents(root) {
     state.homeDate = e.target.value || state.today;
     render();
   });
-  root.querySelector('#home-plan-txt')?.addEventListener('input', (e) => { state.planForm.plan_text = e.target.value; });
+  root.querySelector('#home-plan-txt')?.addEventListener('input', (e) => {
+    state.planForm.plan_text = e.target.value;
+    scheduleAutoSavePlan();
+  });
   root.querySelector('#plan-mic')?.addEventListener('click', () => {
     startVoiceInput((txt) => {
       state.planForm.plan_text = state.planForm.plan_text ? `${state.planForm.plan_text}\n${txt}` : txt;
+      scheduleAutoSavePlan();
       render();
     });
   });
   root.querySelector('#home-save-plan')?.addEventListener('click', async () => {
+    clearAutoTimer('plan');
     const planText = state.planForm.plan_text.trim();
     if (!planText) {
       toast('कृपया आज का प्लान या नोट लिखें');
@@ -1710,21 +2176,40 @@ function bindEvents(root) {
     }
     const res = await api('/api/rw/daily-plans', {
       method: 'POST',
-      body: { entry_date: state.homeDate, plan_text: planText, note_text: '' },
+      body: {
+        entry_date: state.homeDate,
+        plan_text: planText,
+        note_text: '',
+        client_key: state.planForm.client_key,
+        existing_id: state.planForm.saved_id || undefined,
+      },
     });
     if (!res.ok) {
       toast(res.error || 'सेव नहीं हो पाया');
       return;
     }
-    state.planForm = { plan_text: '' };
+    const saved = res.item || res.plan;
+    state.planForm = { plan_text: '', client_key: makeKey('pln'), saved_id: '', auto_status: '' };
+    saveFormCache();
+    broadcastLive({ type: 'rw:plan', id: saved?.id || '' });
     toast('✅ आज का प्लान और नोट सेव हो गया!');
     await bootstrap();
   });
   root.querySelectorAll('[data-del-plan]').forEach((b) => {
     b.addEventListener('click', async () => {
-      const res = await api(`/api/rw/daily-plans/${encodeURIComponent(b.dataset.delPlan)}`, { method: 'DELETE' });
-      if (res.ok) { toast('🗑️ प्लान हटा दिया गया'); await bootstrap(); }
-      else toast(res.error || 'हटाया नहीं जा सका');
+      const id = b.dataset.delPlan;
+      const res = await api(`/api/rw/daily-plans/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (res.ok) {
+        if (state.planForm.saved_id === id) {
+          state.planForm.saved_id = '';
+          state.planForm.client_key = makeKey('pln');
+          state.planForm.auto_status = '';
+          saveFormCache();
+        }
+        broadcastLive({ type: 'rw:plan_delete', id });
+        toast('🗑️ प्लान हटा दिया गया');
+        await bootstrap();
+      } else toast(res.error || 'हटाया नहीं जा सका');
     });
   });
 
@@ -1735,6 +2220,7 @@ function bindEvents(root) {
       const idx = state.workForm.worker_ids.indexOf(id);
       if (idx >= 0) state.workForm.worker_ids.splice(idx, 1);
       else state.workForm.worker_ids.push(id);
+      scheduleAutoSaveWork();
       render();
     });
   });
@@ -1743,15 +2229,23 @@ function bindEvents(root) {
     render();
     if (state.workForm.show_custom) document.getElementById('wl-custom-emp')?.focus();
   });
-  root.querySelector('#wl-custom-emp')?.addEventListener('input', (e) => { state.workForm.custom_worker = e.target.value; });
-  root.querySelector('#wl-work-done')?.addEventListener('input', (e) => { state.workForm.work_done = e.target.value; });
+  root.querySelector('#wl-custom-emp')?.addEventListener('input', (e) => {
+    state.workForm.custom_worker = e.target.value;
+    scheduleAutoSaveWork();
+  });
+  root.querySelector('#wl-work-done')?.addEventListener('input', (e) => {
+    state.workForm.work_done = e.target.value;
+    scheduleAutoSaveWork();
+  });
   root.querySelector('#work-mic')?.addEventListener('click', () => {
     startVoiceInput((txt) => {
       state.workForm.work_done = state.workForm.work_done ? `${state.workForm.work_done} ${txt}` : txt;
+      scheduleAutoSaveWork();
       render();
     });
   });
   root.querySelector('#home-save-work')?.addEventListener('click', async () => {
+    clearAutoTimer('work');
     const selectedWorkers = state.workers.filter((w) => state.workForm.worker_ids.includes(w.id));
     const names = selectedWorkers.map((w) => w.name);
     const custom = state.workForm.custom_worker.trim();
@@ -1773,21 +2267,35 @@ function bindEvents(root) {
         worker_names: names,
         work_done: workDone,
         project_label: '',
+        client_key: state.workForm.client_key,
+        existing_id: state.workForm.saved_id || undefined,
       },
     });
     if (!res.ok) {
       toast(res.error || 'सेव नहीं हो पाया');
       return;
     }
-    state.workForm = { worker_ids: [], custom_worker: '', show_custom: false, work_done: '' };
+    state.workForm = { worker_ids: [], custom_worker: '', show_custom: false, work_done: '', client_key: makeKey('wrk'), saved_id: '', auto_status: '' };
+    saveFormCache();
+    broadcastLive({ type: 'rw:work', id: res.item?.id || '' });
     toast('✅ आज का काम सेव हो गया!');
     await bootstrap();
   });
   root.querySelectorAll('[data-del-work]').forEach((b) => {
     b.addEventListener('click', async () => {
-      const res = await api(`/api/rw/work-logs/${encodeURIComponent(b.dataset.delWork)}`, { method: 'DELETE' });
-      if (res.ok) { toast('🗑️ काम की एंट्री हटा दी गई'); await bootstrap(); }
-      else toast(res.error || 'हटाया नहीं जा सका');
+      const id = b.dataset.delWork;
+      const res = await api(`/api/rw/work-logs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (res.ok) {
+        if (state.workForm.saved_id === id) {
+          state.workForm.saved_id = '';
+          state.workForm.client_key = makeKey('wrk');
+          state.workForm.auto_status = '';
+          saveFormCache();
+        }
+        broadcastLive({ type: 'rw:work_delete', id });
+        toast('🗑️ काम की एंट्री हटा दी गई');
+        await bootstrap();
+      } else toast(res.error || 'हटाया नहीं जा सका');
     });
   });
 
@@ -1795,12 +2303,24 @@ function bindEvents(root) {
   root.querySelectorAll('[data-in-tab]').forEach((b) => {
     b.addEventListener('click', () => { state.moneyInTab = b.dataset.inTab; render(); });
   });
-  root.querySelector('#in-date')?.addEventListener('change', (e) => { state.inForm.entry_date = e.target.value; render(); });
+  root.querySelector('#in-date')?.addEventListener('change', (e) => {
+    state.inForm.entry_date = e.target.value;
+    scheduleAutoSaveMoneyIn();
+    render();
+  });
   root.querySelectorAll('[data-src-type]').forEach((b) => {
-    b.addEventListener('click', () => { state.inForm.sources[Number(b.dataset.srcType)].source = b.dataset.val; render(); });
+    b.addEventListener('click', () => {
+      state.inForm.sources[Number(b.dataset.srcType)].source = b.dataset.val;
+      scheduleAutoSaveMoneyIn();
+      render();
+    });
   });
   root.querySelectorAll('[data-src-mode]').forEach((b) => {
-    b.addEventListener('click', () => { state.inForm.sources[Number(b.dataset.srcMode)].payment_mode = b.dataset.val; render(); });
+    b.addEventListener('click', () => {
+      state.inForm.sources[Number(b.dataset.srcMode)].payment_mode = b.dataset.val;
+      scheduleAutoSaveMoneyIn();
+      render();
+    });
   });
   root.querySelectorAll('[data-src-qr]').forEach((b) => {
     b.addEventListener('click', () => {
@@ -1813,6 +2333,7 @@ function bindEvents(root) {
         onDone: (finalAmt) => {
           src.payment_mode = 'upi';
           if (finalAmt) src.amount = finalAmt;
+          scheduleAutoSaveMoneyIn();
           render();
           toast('UPI पेमेंट सेट हो गया ✓');
         },
@@ -1828,10 +2349,15 @@ function bindEvents(root) {
         const totEl = root.querySelector('#in-total-amt');
         if (totEl) totEl.textContent = money(tot);
       }
+      scheduleAutoSaveMoneyIn();
     });
   });
   root.querySelectorAll('[data-del-src]').forEach((b) => {
-    b.addEventListener('click', () => { state.inForm.sources.splice(Number(b.dataset.delSrc), 1); render(); });
+    b.addEventListener('click', () => {
+      state.inForm.sources.splice(Number(b.dataset.delSrc), 1);
+      scheduleAutoSaveMoneyIn();
+      render();
+    });
   });
   root.querySelector('#in-add-src')?.addEventListener('click', () => {
     state.inForm.sources.push({ source: 'customer_payment', customer_name: '', customer_phone: '', amount: '', payment_mode: 'cash', note: '' });
@@ -1839,13 +2365,16 @@ function bindEvents(root) {
   });
   root.querySelector('#in-photo')?.addEventListener('change', async (e) => {
     const url = await uploadReceiptFile(e.target.files?.[0]);
-    if (url) { state.inForm.attachments.push(url); render(); }
+    if (url) { state.inForm.attachments.push(url); scheduleAutoSaveMoneyIn(); render(); }
   });
   root.querySelector('#in-voice')?.addEventListener('click', () => {
-    startVoiceInput((txt) => { state.inForm.voice_note = txt; render(); });
+    startVoiceInput((txt) => { state.inForm.voice_note = txt; scheduleAutoSaveMoneyIn(); render(); });
   });
   root.querySelector('#in-submit')?.addEventListener('click', () => {
+    clearAutoTimer('inForm');
     submitEntry('money_received', state.inForm.entry_date, { sources: state.inForm.sources }, state.inForm.attachments, state.inForm.voice_note, {
+      clientKey: state.inForm.client_key,
+      existingId: state.inForm.saved_id,
       onSuccess: () => {
         resetInForm();
         toast('✅ पैसा आया सेव हो गया!');
@@ -1854,7 +2383,7 @@ function bindEvents(root) {
   });
 
   // Customer Recovery bindings
-  root.querySelector('#rec-date')?.addEventListener('change', (e) => { state.recForm.entry_date = e.target.value; render(); });
+  root.querySelector('#rec-date')?.addEventListener('change', (e) => { state.recForm.entry_date = e.target.value; scheduleAutoSaveRecovery(); render(); });
   root.querySelector('#rec-cust')?.addEventListener('change', (e) => {
     const c = state.customers.find((x) => x.id === e.target.value);
     state.recForm.customer_id = c ? c.id : '';
@@ -1863,6 +2392,7 @@ function bindEvents(root) {
     state.recForm.order_id = '';
     state.recForm.order_label = '';
     state.recForm.previous_outstanding = c ? Number(c.outstanding) || 0 : 0;
+    scheduleAutoSaveRecovery();
     render();
   });
   root.querySelector('#rec-order')?.addEventListener('change', (e) => {
@@ -1871,6 +2401,7 @@ function bindEvents(root) {
     state.recForm.order_id = o ? o.id : '';
     state.recForm.order_label = o ? `#${o.order_number}` : '';
     state.recForm.previous_outstanding = o ? Number(o.due) || 0 : (c ? Number(c.outstanding) || 0 : 0);
+    scheduleAutoSaveRecovery();
     render();
   });
   root.querySelector('#rec-amt')?.addEventListener('input', (e) => {
@@ -1878,10 +2409,18 @@ function bindEvents(root) {
     const rem = Math.max(0, Math.round(((Number(state.recForm.previous_outstanding) || 0) - (Number(e.target.value) || 0)) * 100) / 100);
     const remEl = root.querySelector('#rec-rem');
     if (remEl) remEl.textContent = money(rem);
+    scheduleAutoSaveRecovery();
   });
-  root.querySelector('#rec-note')?.addEventListener('input', (e) => { state.recForm.note = e.target.value; });
+  root.querySelector('#rec-note')?.addEventListener('input', (e) => {
+    state.recForm.note = e.target.value;
+    scheduleAutoSaveRecovery();
+  });
   root.querySelectorAll('[data-rec-mode]').forEach((b) => {
-    b.addEventListener('click', () => { state.recForm.payment_mode = b.dataset.recMode; render(); });
+    b.addEventListener('click', () => {
+      state.recForm.payment_mode = b.dataset.recMode;
+      scheduleAutoSaveRecovery();
+      render();
+    });
   });
   root.querySelector('#rec-show-qr')?.addEventListener('click', () => {
     const r = state.recForm;
@@ -1893,6 +2432,7 @@ function bindEvents(root) {
       onDone: (finalAmt) => {
         r.payment_mode = 'upi';
         if (finalAmt) r.received_today = finalAmt;
+        scheduleAutoSaveRecovery();
         render();
         toast('UPI पेमेंट सेट हो गया ✓');
       },
@@ -1900,10 +2440,10 @@ function bindEvents(root) {
   });
   root.querySelector('#rec-photo')?.addEventListener('change', async (e) => {
     const url = await uploadReceiptFile(e.target.files?.[0]);
-    if (url) { state.recForm.attachments.push(url); render(); }
+    if (url) { state.recForm.attachments.push(url); scheduleAutoSaveRecovery(); render(); }
   });
   root.querySelector('#rec-voice')?.addEventListener('click', () => {
-    startVoiceInput((txt) => { state.recForm.voice_note = txt; render(); });
+    startVoiceInput((txt) => { state.recForm.voice_note = txt; scheduleAutoSaveRecovery(); render(); });
   });
   root.querySelector('#rec-new-cust')?.addEventListener('click', () => {
     openModal({
@@ -1939,7 +2479,10 @@ function bindEvents(root) {
     });
   });
   root.querySelector('#rec-submit')?.addEventListener('click', () => {
+    clearAutoTimer('recForm');
     submitEntry('customer_recovery', state.recForm.entry_date, state.recForm, state.recForm.attachments, state.recForm.voice_note, {
+      clientKey: state.recForm.client_key,
+      existingId: state.recForm.saved_id,
       onSuccess: () => {
         resetRecForm();
         toast('✅ बकाया वसूली सेव हो गई!');
@@ -1958,7 +2501,8 @@ function bindEvents(root) {
   // Collapsible Karigar Accordion Toggle (clicking name again collapses!)
   root.querySelectorAll('[data-w-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const w = state.attForm.workers[Number(btn.dataset.wToggle)];
+      const idx = Number(btn.dataset.wToggle);
+      const w = state.attForm.workers[idx];
       w.expanded = !w.expanded;
       if (w.expanded && w.paid_today === '') {
         const already = getWorkerEntriesOnDate(w.worker_id, w.worker_name, state.attForm.entry_date);
@@ -1974,30 +2518,39 @@ function bindEvents(root) {
       const w = state.attForm.workers[Number(btn.dataset.wAddAgain)];
       w.expanded = true;
       w.paid_today = '';
+      w.client_key = makeKey(`att_${w.worker_id}`);
+      w.saved_id = '';
+      w.auto_status = '';
       render();
     });
   });
 
   root.querySelectorAll('[data-w-st]').forEach((b) => {
     b.addEventListener('click', () => {
-      const [idx, st] = b.dataset.wSt.split(':');
-      const w = state.attForm.workers[Number(idx)];
+      const [idxStr, st] = b.dataset.wSt.split(':');
+      const idx = Number(idxStr);
+      const w = state.attForm.workers[idx];
       w.attendance_status = st;
       w.paid_today = String(calcWage(w.daily_wage, st, w.overtime_pay));
+      scheduleAutoSaveWorker(idx);
       render();
     });
   });
   root.querySelectorAll('[data-w-mode]').forEach((b) => {
     b.addEventListener('click', () => {
-      const [idx, mode] = b.dataset.wMode.split(':');
-      state.attForm.workers[Number(idx)].payment_mode = mode;
+      const [idxStr, mode] = b.dataset.wMode.split(':');
+      const idx = Number(idxStr);
+      state.attForm.workers[idx].payment_mode = mode;
+      scheduleAutoSaveWorker(idx);
       render();
     });
   });
   root.querySelectorAll('[data-w-f]').forEach((inp) => {
     inp.addEventListener('input', () => {
-      const [idx, field] = inp.dataset.wF.split(':');
-      state.attForm.workers[Number(idx)][field] = inp.value;
+      const [idxStr, field] = inp.dataset.wF.split(':');
+      const idx = Number(idxStr);
+      state.attForm.workers[idx][field] = inp.value;
+      scheduleAutoSaveWorker(idx);
     });
   });
 
@@ -2007,6 +2560,7 @@ function bindEvents(root) {
       const idx = Number(btn.dataset.wSave);
       const w = state.attForm.workers[idx];
       if (!w || w.saving) return;
+      clearAutoTimer(`worker_${idx}`);
       w.saving = true;
       render();
       const dt = state.attForm.entry_date || state.today;
@@ -2028,6 +2582,8 @@ function bindEvents(root) {
         [],
         '',
         {
+          clientKey: w.client_key,
+          existingId: w.saved_id,
           allowAdditional: existing.length > 0,
           confirmDup: existing.length > 0,
           onSuccess: () => {
@@ -2036,6 +2592,9 @@ function bindEvents(root) {
             w.paid_today = '';
             w.overtime_hours = '';
             w.overtime_pay = '';
+            w.client_key = makeKey(`att_${w.worker_id}`);
+            w.saved_id = '';
+            w.auto_status = '';
             toast(`✅ ${w.worker_name} की मज़दूरी सेव हो गई!`);
           },
         }
@@ -2051,6 +2610,7 @@ function bindEvents(root) {
   root.querySelectorAll('[data-open-exp-cat]').forEach((b) => {
     b.addEventListener('click', () => {
       const code = b.dataset.openExpCat;
+      clearAutoTimer('inlineExp');
       if (state.inlineExp.category_code === code) {
         resetInlineExp('');
         render();
@@ -2067,24 +2627,29 @@ function bindEvents(root) {
     });
   });
   root.querySelector('#iexp-close')?.addEventListener('click', () => {
+    clearAutoTimer('inlineExp');
     resetInlineExp('');
     render();
   });
   root.querySelector('#iexp-amt')?.addEventListener('input', (e) => {
     state.inlineExp.amount = e.target.value;
+    scheduleAutoSaveInlineExp();
   });
   root.querySelector('#iexp-note')?.addEventListener('input', (e) => {
     state.inlineExp.note = e.target.value;
+    scheduleAutoSaveInlineExp();
   });
   root.querySelectorAll('[data-iexp-mode]').forEach((b) => {
     b.addEventListener('click', () => {
       state.inlineExp.payment_mode = b.dataset.iexpMode;
+      scheduleAutoSaveInlineExp();
       render();
     });
   });
   root.querySelector('#iexp-mic')?.addEventListener('click', () => {
     startVoiceInput((txt) => {
       state.inlineExp.note = state.inlineExp.note ? `${state.inlineExp.note} ${txt}` : txt;
+      scheduleAutoSaveInlineExp();
       render();
     });
   });
@@ -2092,12 +2657,14 @@ function bindEvents(root) {
     const url = await uploadReceiptFile(e.target.files?.[0]);
     if (url) {
       state.inlineExp.attachments.push(url);
+      scheduleAutoSaveInlineExp();
       render();
     }
   });
   root.querySelector('#iexp-save')?.addEventListener('click', async () => {
     const ie = state.inlineExp;
     if (ie.saving) return;
+    clearAutoTimer('inlineExp');
     const amt = Number(ie.amount);
     if (!(amt > 0)) {
       toast('कृपया रक़म (₹) लिखें');
@@ -2123,6 +2690,8 @@ function bindEvents(root) {
       ie.attachments,
       '',
       {
+        clientKey: ie.client_key,
+        existingId: ie.saved_id,
         onSuccess: () => {
           resetInlineExp('');
           toast(`✅ ${cat?.hi || 'खर्च'} (${money(amt)}) सेव हो गया!`);
@@ -2159,6 +2728,7 @@ function bindEvents(root) {
       state.duesForm.creditor_name = c ? c.name : '';
       state.duesForm.previous_outstanding = c ? Number(c.remaining_due) || 0 : 0;
     }
+    scheduleAutoSaveDues();
     render();
   });
   root.querySelector('#dues-amt')?.addEventListener('input', (e) => {
@@ -2166,14 +2736,22 @@ function bindEvents(root) {
     const rem = Math.max(0, Math.round(((Number(state.duesForm.previous_outstanding) || 0) - (Number(e.target.value) || 0)) * 100) / 100);
     const remEl = root.querySelector('#dues-rem');
     if (remEl) remEl.textContent = money(rem);
+    scheduleAutoSaveDues();
   });
-  root.querySelector('#dues-note')?.addEventListener('input', (e) => { state.duesForm.note = e.target.value; });
+  root.querySelector('#dues-note')?.addEventListener('input', (e) => {
+    state.duesForm.note = e.target.value;
+    scheduleAutoSaveDues();
+  });
   root.querySelectorAll('[data-dues-mode]').forEach((b) => {
-    b.addEventListener('click', () => { state.duesForm.payment_mode = b.dataset.duesMode; render(); });
+    b.addEventListener('click', () => {
+      state.duesForm.payment_mode = b.dataset.duesMode;
+      scheduleAutoSaveDues();
+      render();
+    });
   });
   root.querySelector('#dues-photo')?.addEventListener('change', async (e) => {
     const url = await uploadReceiptFile(e.target.files?.[0]);
-    if (url) { state.duesForm.attachments.push(url); render(); }
+    if (url) { state.duesForm.attachments.push(url); scheduleAutoSaveDues(); render(); }
   });
   root.querySelector('#dues-new-cred')?.addEventListener('click', () => {
     openModal({
@@ -2209,7 +2787,10 @@ function bindEvents(root) {
     });
   });
   root.querySelector('#dues-submit')?.addEventListener('click', () => {
+    clearAutoTimer('duesForm');
     submitEntry('dues_paid', state.duesForm.entry_date, state.duesForm, state.duesForm.attachments, '', {
+      clientKey: state.duesForm.client_key,
+      existingId: state.duesForm.saved_id,
       onSuccess: () => {
         resetDuesForm();
         toast('✅ बकाया भुगतान सेव हो गया!');
@@ -2304,6 +2885,13 @@ async function init() {
     render();
   });
   window.addEventListener('offline', () => render());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.user) {
+      const ae = document.activeElement;
+      const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
+      bootstrap({ skipRender: Boolean(typing) }).catch(() => {});
+    }
+  });
 
   const { data } = await sb.auth.getSession();
   if (data?.session) {

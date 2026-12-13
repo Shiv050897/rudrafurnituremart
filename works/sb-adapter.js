@@ -1,17 +1,25 @@
 // Direct Supabase Adapter for RUDRA WORKS
-// Enables RUDRA WORKS to run seamlessly on static hosts (Cloudflare Pages / rudrafurnituremart.com)
-// as well as whenever the local Express /api/rw/* proxy is unavailable.
+// Runs seamlessly on static hosts (Cloudflare Pages / rudrafurnituremart.com)
+// Persists all RUDRA WORKS submissions into the shared Pending Approval queue (visible live in Manager App /app/)
+// and supports duplicate-free Auto-Save + Manual Save via idempotent client_key upsert.
+
+import {
+  encodeRwSubmissionRow,
+  decodeRwSubmissionRow,
+  encodeRwWorkRow,
+  decodeRwWorkRow,
+  isTaggedRwPlan,
+  fetchApprovalsState,
+  saveApprovalDecision,
+  cleanStr,
+  cleanNum,
+  cleanMode,
+  todayIST,
+  daysAgoIST,
+} from '../shared/rw-live.js?v=1';
 
 export const RW_CATEGORIES_FALLBACK = [
-  {
-    code: 'raw_material',
-    icon: '🪵',
-    hi: 'कच्चा माल',
-    en: 'Raw Material',
-    ledger: 'raw_material',
-    isHousehold: false,
-    subItems: [],
-  },
+  { code: 'raw_material', icon: '🪵', hi: 'कच्चा माल', en: 'Raw Material', ledger: 'raw_material', isHousehold: false, subItems: [] },
   { code: 'diesel_petrol', icon: '⛽', hi: 'डीजल / पेट्रोल', en: 'Diesel / Petrol', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
   { code: 'vehicle_rent', icon: '🚚', hi: 'गाड़ी किराया', en: 'Vehicle Rent', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
   { code: 'loading_unloading', icon: '📦', hi: 'सामान चढ़ाना-उतारना', en: 'Loading / Unloading', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
@@ -26,20 +34,8 @@ export const RW_CATEGORIES_FALLBACK = [
 ];
 
 const CAT_BY_CODE = new Map(RW_CATEGORIES_FALLBACK.map((c) => [c.code, c]));
-const LOCAL_STORE_KEY = 'rw_direct_sb_local_v1';
+const LOCAL_STORE_KEY = 'rw_direct_sb_local_v2';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function todayIST() {
-  return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-}
-
-function daysAgoIST(days) {
-  return new Date(Date.now() + 330 * 60000 - days * 86400000).toISOString().slice(0, 10);
-}
-
-function cleanStr(v, max = 260) {
-  return String(v ?? '').trim().slice(0, max);
-}
 
 function cleanPhone(v) {
   let d = String(v ?? '').replace(/\D/g, '');
@@ -53,14 +49,8 @@ function cleanDate(v) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : todayIST();
 }
 
-function cleanMode(v) {
-  const m = String(v || 'cash').toLowerCase();
-  return ['cash', 'upi', 'bank', 'mixed'].includes(m) ? m : 'cash';
-}
-
 function num(v) {
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
+  return cleanNum(v);
 }
 
 function loadLocalExtras() {
@@ -88,7 +78,7 @@ function saveLocalExtras(data) {
       creditors: (data.creditors || []).slice(0, 200),
     }));
   } catch {
-    // ignore storage quota errors
+    // ignore quota errors
   }
 }
 
@@ -107,16 +97,12 @@ async function resolveTeamUser(sb) {
       .eq('user_id', user.id)
       .maybeSingle();
     role = String(roleRow?.role || '').toLowerCase();
-  } catch {
-    // try rpc fallback below
-  }
+  } catch { /* fallback */ }
   if (!role) {
     try {
       const { data: rpcRole } = await sb.rpc('my_role');
       if (typeof rpcRole === 'string') role = rpcRole.toLowerCase();
-    } catch {
-      // ignore
-    }
+    } catch { /* ignore */ }
   }
 
   if (!['admin', 'staff', 'senior_carpenter'].includes(role)) {
@@ -186,6 +172,7 @@ function cashbookRowToSubmission(row, workerByName) {
 
   return {
     id: `cb_${row.id}`,
+    cashbook_raw_id: row.id,
     rw_code: `CB-${String(row.id).slice(0, 6).toUpperCase()}`,
     sub_type: subType,
     entry_group: isIn ? 'money_in' : 'money_out',
@@ -241,9 +228,10 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       rpcProjects,
       rpcPaySettings,
       sbCashbook,
-      sbPlans,
+      sbDayPlansAll,
       sbWorkLogs,
       sbStoreSetting,
+      approvalsState,
     ] = await Promise.all([
       safe(sb.from('shop_workers').select('id,name,phone,work_type,daily_wage,is_active').order('name'), []),
       safe(sb.rpc('workshop_attendance', { p_date: today }), null),
@@ -262,12 +250,14 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       safe(sb.rpc('erp_projects_list'), []),
       safe(sb.rpc('get_public_payment_settings'), null),
       safe(sb.from('shop_cashbook').select('id,entry_date,direction,category,amount,mode,party,note,created_at').gte('entry_date', since).order('entry_date', { ascending: false }).order('created_at', { ascending: false }).limit(500), []),
-      safe(sb.from('day_plans').select('id,user_id,plan_date,title,note,created_at').gte('plan_date', daysAgoIST(60)).order('created_at', { ascending: false }).limit(150), []),
+      safe(sb.from('day_plans').select('id,user_id,plan_date,title,note,created_at').gte('plan_date', daysAgoIST(90)).order('created_at', { ascending: false }).limit(400), []),
       safe(sb.from('daily_work_log').select('id,worker_id,work_date,work,qty,created_at').gte('work_date', daysAgoIST(60)).order('created_at', { ascending: false }).limit(300), []),
       safe(sb.from('site_settings').select('value').eq('key', 'rudra_works_store_v1').maybeSingle(), null),
+      fetchApprovalsState(sb),
     ]);
 
     const mirror = sbStoreSetting?.value && typeof sbStoreSetting.value === 'object' ? sbStoreSetting.value : {};
+    const decisionMap = approvalsState?.decisions || {};
 
     // Workers merge
     const workerMap = new Map();
@@ -410,23 +400,58 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       });
     }
 
-    // Submissions from shop_cashbook + local extras
-    const cbSubs = (Array.isArray(sbCashbook) ? sbCashbook : []).map((row) => cashbookRowToSubmission(row, workerByName));
-    const allSubs = [...local.submissions, ...cbSubs].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    // Separate day_plans into:
+    //  (a) Pending/decided RUDRA WORKS submissions (⚡RW|...)
+    //  (b) RUDRA WORKS work logs fallback (⚡RWW|...)
+    //  (c) Genuine daily plans
+    const dpRows = Array.isArray(sbDayPlansAll) ? sbDayPlansAll : [];
+    const rwQueuedSubs = [];
+    const rwQueuedWork = [];
+    const realPlans = [];
+    const linkedCashbookIds = new Set();
 
-    // Daily Plans from day_plans + local extras
-    const sbPlanList = (Array.isArray(sbPlans) ? sbPlans : []).map((p) => ({
-      id: `dp_${p.id}`,
-      entry_date: String(p.plan_date || today).slice(0, 10),
-      plan_text: cleanStr(p.title, 400),
-      note_text: cleanStr(p.note, 400),
-      created_by: p.user_id,
-      created_by_name: user.name,
-      created_at: p.created_at || new Date().toISOString(),
-    }));
-    const daily_plans = [...local.daily_plans, ...sbPlanList].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    for (const row of dpRows) {
+      const decSub = decodeRwSubmissionRow(row, decisionMap);
+      if (decSub) {
+        if (decSub.cashbook_id) linkedCashbookIds.add(String(decSub.cashbook_id));
+        rwQueuedSubs.push(decSub);
+        continue;
+      }
+      const decWork = decodeRwWorkRow(row);
+      if (decWork) {
+        rwQueuedWork.push(decWork);
+        continue;
+      }
+      if (!isTaggedRwPlan(row.title)) {
+        realPlans.push({
+          id: `dp_${row.id}`,
+          entry_date: String(row.plan_date || today).slice(0, 10),
+          plan_text: cleanStr(row.title, 400),
+          note_text: cleanStr(row.note, 400),
+          created_by: row.user_id,
+          created_by_name: row.user_id === user.id ? user.name : 'टीम',
+          created_at: row.created_at || new Date().toISOString(),
+        });
+      }
+    }
 
-    // Work Logs from daily_work_log + local extras
+    // Submissions: RUDRA WORKS pending/approved queue + shop_cashbook (excluding rows already linked to a queue item) + local
+    const cbSubs = (Array.isArray(sbCashbook) ? sbCashbook : [])
+      .filter((row) => !linkedCashbookIds.has(String(row.id)))
+      .map((row) => cashbookRowToSubmission(row, workerByName));
+
+    const seenSubIds = new Set();
+    const allSubs = [];
+    for (const s of [...rwQueuedSubs, ...local.submissions, ...cbSubs]) {
+      if (!s?.id || seenSubIds.has(s.id)) continue;
+      seenSubIds.add(s.id);
+      allSubs.push(s);
+    }
+    allSubs.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+    const daily_plans = [...local.daily_plans, ...realPlans].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+    // Work Logs from daily_work_log + day_plans ⚡RWW| + local extras
     const sbWorkList = (Array.isArray(sbWorkLogs) ? sbWorkLogs : []).map((wl) => {
       const w = workerById.get(wl.worker_id);
       return {
@@ -439,7 +464,8 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         created_at: wl.created_at || new Date().toISOString(),
       };
     });
-    const work_logs = [...local.work_logs, ...sbWorkList].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const work_logs = [...rwQueuedWork, ...local.work_logs, ...sbWorkList]
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 
     // Payment QR Settings
     const rawQrUrl = cleanStr(rpcPaySettings?.upi_qr_url, 400);
@@ -471,12 +497,15 @@ export async function directSupabaseApi(sb, url, opts = {}) {
     };
   }
 
-  // 2. POST /api/rw/submissions
+  // 2. POST /api/rw/submissions (ALWAYS enters Pending Approval Queue + supports idempotent client_key/existing_id Auto-Save upsert!)
   if (method === 'POST' && url === '/api/rw/submissions') {
     const subType = cleanStr(body.sub_type, 40);
     const entryDate = cleanDate(body.entry_date);
     const p = body.payload && typeof body.payload === 'object' ? body.payload : {};
-    const rowsToInsert = [];
+    const clientKey = cleanStr(body.client_key, 40);
+    const existingId = cleanStr(body.existing_id, 80);
+    const autosaved = Boolean(body.autosave);
+
     let summaryTitle = '';
     let totalAmount = 0;
     let paymentMode = 'cash';
@@ -490,19 +519,10 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       totalAmount = Math.round(sources.reduce((sum, s) => sum + num(s.amount), 0) * 100) / 100;
       paymentMode = cleanMode(sources[0].payment_mode);
       const srcLabel = (s) => (s.source === 'furniture_sale' ? 'फ़र्नीचर बिक्री' : s.source === 'other_income' ? 'अन्य आमदनी' : 'ग्राहक से पैसा');
-      summaryTitle = sources.length === 1 ? `${srcLabel(sources[0])}${sources[0].customer_name ? ' · ' + cleanStr(sources[0].customer_name, 60) : ''}` : `${sources.length} स्रोत से पैसा आया`;
-      noteOut = cleanStr(sources[0].note, 260);
-      for (const s of sources) {
-        rowsToInsert.push({
-          entry_date: entryDate,
-          direction: 'in',
-          category: srcLabel(s),
-          amount: num(s.amount),
-          mode: cleanMode(s.payment_mode) === 'mixed' ? 'cash' : cleanMode(s.payment_mode),
-          party: cleanStr(s.customer_name || user.name, 120),
-          note: cleanStr(s.note, 280) || null,
-        });
-      }
+      summaryTitle = sources.length === 1
+        ? `${srcLabel(sources[0])}${sources[0].customer_name ? ' · ' + cleanStr(sources[0].customer_name, 60) : ''}`
+        : `${sources.length} स्रोत से पैसा आया`;
+      noteOut = cleanStr(sources[0].note || p.note, 260);
     } else if (subType === 'customer_recovery') {
       entryGroup = 'money_in';
       const amt = num(p.received_today);
@@ -511,15 +531,6 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       paymentMode = cleanMode(p.payment_mode);
       const cname = cleanStr(p.customer_name, 120) || 'ग्राहक';
       summaryTitle = `पुराना बकाया मिला · ${cname}`;
-      rowsToInsert.push({
-        entry_date: entryDate,
-        direction: 'in',
-        category: 'पुराना बकाया मिला',
-        amount: amt,
-        mode: paymentMode === 'mixed' ? 'cash' : paymentMode,
-        party: cname,
-        note: noteOut || null,
-      });
     } else if (subType === 'daily_expenses') {
       entryGroup = 'money_out';
       const exps = (Array.isArray(p.expenses) ? p.expenses : []).filter((e) => num(e.amount) > 0);
@@ -529,18 +540,6 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       const cat0 = CAT_BY_CODE.get(exps[0].category_code);
       summaryTitle = cat0 ? cat0.hi : 'अन्य खर्च';
       noteOut = cleanStr(exps[0].description || p.note, 280);
-      for (const ex of exps) {
-        const c = CAT_BY_CODE.get(ex.category_code);
-        rowsToInsert.push({
-          entry_date: entryDate,
-          direction: 'out',
-          category: c ? c.hi : 'अन्य खर्च',
-          amount: num(ex.amount),
-          mode: cleanMode(ex.payment_mode) === 'mixed' ? 'cash' : cleanMode(ex.payment_mode),
-          party: cleanStr(ex.paid_to || user.name, 120),
-          note: cleanStr(ex.description || p.note, 280) || null,
-        });
-      }
     } else if (subType === 'dues_paid') {
       entryGroup = 'money_out';
       const amt = num(p.amount_paid);
@@ -549,94 +548,76 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       paymentMode = cleanMode(p.payment_mode);
       const credName = cleanStr(p.creditor_name, 120) || 'सप्लायर';
       summaryTitle = `बकाया चुकाया · ${credName}`;
-      rowsToInsert.push({
-        entry_date: entryDate,
-        direction: 'out',
-        category: 'बकाया चुकाया',
-        amount: amt,
-        mode: paymentMode === 'mixed' ? 'cash' : paymentMode,
-        party: credName,
-        note: noteOut || null,
-      });
     } else if (subType === 'attendance_wages') {
       entryGroup = 'money_out';
       const workers = Array.isArray(p.workers) ? p.workers : [];
       if (!workers.length) return { ok: false, _status: 400, error: 'कारीगर चुनें' };
-      const attMap = { present: 'present', half_day: 'half', absent: 'absent', leave: 'paid_leave' };
       totalAmount = Math.round(workers.reduce((sum, w) => sum + num(w.paid_today), 0) * 100) / 100;
       paymentMode = cleanMode(workers[0].payment_mode);
       summaryTitle = `हाज़िरी और मज़दूरी · ${cleanStr(workers[0].worker_name, 80)}`;
-
-      for (const w of workers) {
-        const sbStatus = attMap[w.attendance_status] || 'present';
-        if (UUID_RE.test(String(w.worker_id || ''))) {
-          // Mark attendance (works for admin, staff, AND senior_carpenter!)
-          try {
-            const { error: rpcErr } = await sb.rpc('workshop_mark_attendance', {
-              p_worker: w.worker_id,
-              p_status: sbStatus,
-              p_date: entryDate,
-            });
-            if (rpcErr) {
-              await sb.from('shop_attendance').upsert(
-                { worker_id: w.worker_id, work_date: entryDate, status: sbStatus, overtime_hours: num(w.overtime_hours) },
-                { onConflict: 'worker_id,work_date' }
-              );
-            }
-          } catch {
-            // non-blocking
-          }
-          if (num(w.paid_today) > 0) {
-            try {
-              await sb.from('shop_worker_payments').insert({
-                worker_id: w.worker_id,
-                amount: num(w.paid_today),
-                kind: 'wage',
-                mode: cleanMode(w.payment_mode) === 'upi' ? 'upi' : 'cash',
-                paid_on: entryDate,
-                note: cleanStr(w.attendance_status, 80),
-              });
-            } catch {
-              // non-blocking
-            }
-          }
-        }
-        if (num(w.paid_today) > 0) {
-          rowsToInsert.push({
-            entry_date: entryDate,
-            direction: 'out',
-            category: 'मज़दूरी',
-            amount: num(w.paid_today),
-            mode: cleanMode(w.payment_mode) === 'mixed' ? 'cash' : cleanMode(w.payment_mode),
-            party: cleanStr(w.worker_name, 120),
-            note: cleanStr(w.attendance_status, 80),
-          });
-        }
-      }
     } else {
       return { ok: false, _status: 400, error: 'अमान्य एंट्री प्रकार' };
     }
 
-    let persistedToSupabase = false;
-    let firstInsertedId = '';
-    if (rowsToInsert.length > 0) {
-      try {
-        const { data: ins, error: insErr } = await sb.from('shop_cashbook').insert(rowsToInsert).select('id');
-        if (!insErr && Array.isArray(ins) && ins.length > 0) {
-          persistedToSupabase = true;
-          firstInsertedId = ins[0].id;
+    const encoded = encodeRwSubmissionRow({
+      sub_type: subType,
+      entry_date: entryDate,
+      total_amount: totalAmount,
+      payment_mode: paymentMode,
+      summary_title: summaryTitle,
+      payload: p,
+      client_key: clientKey,
+      user_name: user.name,
+      autosaved,
+    });
+
+    let savedRow = null;
+    try {
+      // Idempotent UPDATE when an auto-saved row already exists
+      if (existingId.startsWith('rwdp_')) {
+        const dpId = existingId.slice(5);
+        if (UUID_RE.test(dpId)) {
+          const { data, error } = await sb
+            .from('day_plans')
+            .update({ plan_date: encoded.plan_date, title: encoded.title, note: encoded.note })
+            .eq('id', dpId)
+            .select('id,user_id,plan_date,title,note,created_at')
+            .maybeSingle();
+          if (!error && data) savedRow = data;
         }
-      } catch {
-        persistedToSupabase = false;
       }
-    } else if (subType === 'attendance_wages') {
-      // Zero-paid attendance mark: record locally so card shows status immediately
-      persistedToSupabase = false;
+      if (!savedRow) {
+        const { data, error } = await sb
+          .from('day_plans')
+          .insert({
+            plan_date: encoded.plan_date,
+            title: encoded.title,
+            note: encoded.note,
+          })
+          .select('id,user_id,plan_date,title,note,created_at')
+          .single();
+        if (!error && data) savedRow = data;
+      }
+    } catch {
+      savedRow = null;
     }
 
+    if (savedRow) {
+      const subObj = decodeRwSubmissionRow(savedRow, {});
+      // Preserve full payload fields for immediate UI rendering
+      subObj.current_payload = p;
+      subObj.payload = p;
+      return { ok: true, _status: existingId ? 200 : 201, submission: subObj };
+    }
+
+    // Offline/RLS fallback to local storage (idempotent by clientKey / existingId)
+    const existingIdx = local.submissions.findIndex(
+      (s) => (existingId && s.id === existingId) || (clientKey && s.client_key === clientKey)
+    );
     const subObj = {
-      id: persistedToSupabase && firstInsertedId ? `cb_${firstInsertedId}` : `loc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      rw_code: `RW-${Date.now().toString().slice(-5)}`,
+      id: existingIdx >= 0 ? local.submissions[existingIdx].id : `loc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      client_key: clientKey,
+      rw_code: existingIdx >= 0 ? local.submissions[existingIdx].rw_code : `RW-${Date.now().toString().slice(-5)}`,
       sub_type: subType,
       entry_group: entryGroup,
       entry_date: entryDate,
@@ -644,23 +625,37 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       payment_mode: paymentMode,
       summary_title: summaryTitle,
       notes: noteOut,
-      status: persistedToSupabase ? 'approved' : 'pending',
-      created_at: new Date().toISOString(),
+      status: 'pending',
+      autosaved,
+      submitted_by: user.id,
+      submitted_by_name: user.name,
+      created_at: existingIdx >= 0 ? local.submissions[existingIdx].created_at : new Date().toISOString(),
       current_payload: p,
       payload: p,
     };
-
-    if (!persistedToSupabase) {
-      local.submissions.unshift(subObj);
-      saveLocalExtras(local);
-    }
-
+    if (existingIdx >= 0) local.submissions[existingIdx] = subObj;
+    else local.submissions.unshift(subObj);
+    saveLocalExtras(local);
     return { ok: true, _status: 201, submission: subObj };
   }
 
   // 3. DELETE /api/rw/submissions/:id
   if (method === 'DELETE' && url.startsWith('/api/rw/submissions/')) {
     const id = decodeURIComponent(url.slice('/api/rw/submissions/'.length));
+    if (id.startsWith('rwdp_')) {
+      const uuid = id.slice(5);
+      const { error } = await sb.from('day_plans').delete().eq('id', uuid);
+      if (error && user.isManager) {
+        await saveApprovalDecision(sb, id, {
+          status: 'deleted',
+          reviewed_by: user.name,
+          reviewed_at: new Date().toISOString(),
+        });
+        return { ok: true, _status: 200 };
+      }
+      if (error) return { ok: false, _status: 403, error: 'यह एंट्री हटाने की अनुमति नहीं है' };
+      return { ok: true, _status: 200 };
+    }
     if (id.startsWith('cb_')) {
       const uuid = id.slice(3);
       const { error } = await sb.from('shop_cashbook').delete().eq('id', uuid);
@@ -676,50 +671,62 @@ export async function directSupabaseApi(sb, url, opts = {}) {
     return { ok: false, _status: 404, error: 'एंट्री नहीं मिली' };
   }
 
-  // 4. POST /api/rw/daily-plans
+  // 4. POST /api/rw/daily-plans (Supports idempotent Auto-Save upsert by existing_id!)
   if (method === 'POST' && url === '/api/rw/daily-plans') {
     const entryDate = cleanDate(body.entry_date);
     const planText = cleanStr(body.plan_text, 200);
     const noteText = cleanStr(body.note_text, 300);
+    const existingId = cleanStr(body.existing_id, 80);
     if (!planText && !noteText) return { ok: false, _status: 400, error: 'कृपया आज का प्लान या नोट लिखें' };
+
+    const titleVal = planText || noteText.slice(0, 200);
+    const noteVal = planText && noteText ? noteText : null;
+
     try {
-      const { data, error } = await sb
-        .from('day_plans')
-        .insert({
-          plan_date: entryDate,
-          title: planText || noteText.slice(0, 200),
-          note: planText && noteText ? noteText : null,
-        })
-        .select('id,plan_date,title,note,created_at')
-        .single();
-      if (!error && data) {
-        return {
-          ok: true,
-          _status: 201,
-          plan: {
-            id: `dp_${data.id}`,
-            entry_date: data.plan_date,
-            plan_text: data.title,
-            note_text: data.note || '',
-            created_by_name: user.name,
-            created_at: data.created_at,
-          },
-        };
+      let data = null;
+      if (existingId.startsWith('dp_') && UUID_RE.test(existingId.slice(3))) {
+        const res = await sb
+          .from('day_plans')
+          .update({ plan_date: entryDate, title: titleVal, note: noteVal })
+          .eq('id', existingId.slice(3))
+          .select('id,plan_date,title,note,created_at')
+          .maybeSingle();
+        if (!res.error && res.data) data = res.data;
       }
-    } catch {
-      // fallback to local
-    }
+      if (!data) {
+        const res = await sb
+          .from('day_plans')
+          .insert({ plan_date: entryDate, title: titleVal, note: noteVal })
+          .select('id,plan_date,title,note,created_at')
+          .single();
+        if (!res.error && res.data) data = res.data;
+      }
+      if (data) {
+        const planObj = {
+          id: `dp_${data.id}`,
+          entry_date: data.plan_date,
+          plan_text: data.title,
+          note_text: data.note || '',
+          created_by_name: user.name,
+          created_at: data.created_at,
+        };
+        return { ok: true, _status: existingId ? 200 : 201, item: planObj, plan: planObj };
+      }
+    } catch { /* fallback */ }
+
+    const idx = existingId ? local.daily_plans.findIndex((p) => p.id === existingId) : -1;
     const item = {
-      id: `locp_${Date.now()}`,
+      id: idx >= 0 ? local.daily_plans[idx].id : `locp_${Date.now()}`,
       entry_date: entryDate,
       plan_text: planText,
       note_text: noteText,
       created_by_name: user.name,
-      created_at: new Date().toISOString(),
+      created_at: idx >= 0 ? local.daily_plans[idx].created_at : new Date().toISOString(),
     };
-    local.daily_plans.unshift(item);
+    if (idx >= 0) local.daily_plans[idx] = item;
+    else local.daily_plans.unshift(item);
     saveLocalExtras(local);
-    return { ok: true, _status: 201, plan: item };
+    return { ok: true, _status: 201, item, plan: item };
   }
 
   // 5. DELETE /api/rw/daily-plans/:id
@@ -735,50 +742,93 @@ export async function directSupabaseApi(sb, url, opts = {}) {
     return { ok: true, _status: 200 };
   }
 
-  // 6. POST /api/rw/work-logs
+  // 6. POST /api/rw/work-logs (Supports idempotent Auto-Save upsert + shared day_plans sync for carpenters!)
   if (method === 'POST' && url === '/api/rw/work-logs') {
     const entryDate = cleanDate(body.entry_date);
     const workerIds = Array.isArray(body.worker_ids) ? body.worker_ids.filter((x) => UUID_RE.test(String(x || ''))) : [];
     const workerNames = Array.isArray(body.worker_names) ? body.worker_names.map((n) => cleanStr(n, 80)).filter(Boolean) : [];
     const workDone = cleanStr(body.work_done, 500);
     const projectLabel = cleanStr(body.project_label, 120);
+    const existingId = cleanStr(body.existing_id, 80);
+    const clientKey = cleanStr(body.client_key, 40);
     if (!workerNames.length) return { ok: false, _status: 400, error: 'कृपया कारीगर का नाम चुनें' };
     if (!workDone) return { ok: false, _status: 400, error: 'आज क्या काम किया वह लिखें' };
 
-    let savedInSb = false;
-    if (workerIds.length > 0) {
-      try {
-        const rows = workerIds.map((wid) => ({
-          work_date: entryDate,
-          worker_id: wid,
-          work: workDone,
-          qty: projectLabel || null,
-        }));
-        const { error } = await sb.from('daily_work_log').insert(rows);
-        if (!error) savedInSb = true;
-      } catch {
-        savedInSb = false;
+    // Always store/update via day_plans ⚡RWW| for carpenters OR when daily_work_log update isn't supported,
+    // so both Auto-Save upsert and cross-device live visibility in Manager App ALWAYS succeed!
+    const encodedWork = encodeRwWorkRow({
+      entry_date: entryDate,
+      worker_names: workerNames,
+      work_done: workDone,
+      client_key: clientKey,
+      user_name: user.name,
+    });
+
+    let savedDp = null;
+    try {
+      if (existingId.startsWith('rwwdp_') && UUID_RE.test(existingId.slice(6))) {
+        const res = await sb
+          .from('day_plans')
+          .update({ plan_date: encodedWork.plan_date, title: encodedWork.title, note: encodedWork.note })
+          .eq('id', existingId.slice(6))
+          .select('id,plan_date,title,note,created_at')
+          .maybeSingle();
+        if (!res.error && res.data) savedDp = res.data;
       }
+      if (!savedDp) {
+        const res = await sb
+          .from('day_plans')
+          .insert({ plan_date: encodedWork.plan_date, title: encodedWork.title, note: encodedWork.note })
+          .select('id,plan_date,title,note,created_at')
+          .single();
+        if (!res.error && res.data) savedDp = res.data;
+      }
+    } catch { /* fallback */ }
+
+    // Also mirror final (non-autosave) entries to daily_work_log when Manager/Admin submits with worker UUIDs
+    if (!body.autosave && user.isManager && workerIds.length > 0 && !existingId.startsWith('rwwdp_')) {
+      try {
+        await sb.from('daily_work_log').insert(
+          workerIds.map((wid) => ({
+            work_date: entryDate,
+            worker_id: wid,
+            work: workDone,
+            qty: projectLabel || null,
+          }))
+        );
+      } catch { /* non-blocking */ }
     }
-    if (!savedInSb) {
-      const item = {
-        id: `locw_${Date.now()}`,
-        entry_date: entryDate,
-        worker_ids: workerIds,
-        worker_names: workerNames,
-        work_done: workDone,
-        project_label: projectLabel,
-        created_at: new Date().toISOString(),
-      };
-      local.work_logs.unshift(item);
-      saveLocalExtras(local);
+
+    if (savedDp) {
+      const item = decodeRwWorkRow(savedDp);
+      item.worker_ids = workerIds;
+      return { ok: true, _status: existingId ? 200 : 201, item };
     }
-    return { ok: true, _status: 201 };
+
+    const idx = existingId ? local.work_logs.findIndex((w) => w.id === existingId) : -1;
+    const item = {
+      id: idx >= 0 ? local.work_logs[idx].id : `locw_${Date.now()}`,
+      entry_date: entryDate,
+      worker_ids: workerIds,
+      worker_names: workerNames,
+      work_done: workDone,
+      project_label: projectLabel,
+      created_at: idx >= 0 ? local.work_logs[idx].created_at : new Date().toISOString(),
+    };
+    if (idx >= 0) local.work_logs[idx] = item;
+    else local.work_logs.unshift(item);
+    saveLocalExtras(local);
+    return { ok: true, _status: 201, item };
   }
 
   // 7. DELETE /api/rw/work-logs/:id
   if (method === 'DELETE' && url.startsWith('/api/rw/work-logs/')) {
     const id = decodeURIComponent(url.slice('/api/rw/work-logs/'.length));
+    if (id.startsWith('rwwdp_')) {
+      const { error } = await sb.from('day_plans').delete().eq('id', id.slice(6));
+      if (error) return { ok: false, _status: 403, error: 'हटाया नहीं जा सका' };
+      return { ok: true, _status: 200 };
+    }
     if (id.startsWith('dwl_')) {
       const { error } = await sb.from('daily_work_log').delete().eq('id', id.slice(4));
       if (error) return { ok: false, _status: 403, error: 'हटाया नहीं जा सका' };

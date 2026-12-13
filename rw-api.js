@@ -1389,6 +1389,36 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     const validated = validateAndNormalizePayload(subType, body.payload, lookups.workers);
     if (!validated.ok) return res.status(400).json({ ok: false, error: validated.error });
 
+    const clientKey = cleanStr(body.client_key, 64);
+    const existingId = cleanStr(body.existing_id, 80);
+    const isAutosave = Boolean(body.autosave);
+
+    // Idempotent Auto-Save / Manual Save upsert: update existing pending submission in-place (zero duplicates!)
+    const existingPending = (existingId || clientKey)
+      ? store.submissions.find(
+          (s) =>
+            s.status === 'pending' &&
+            s.submitted_by === auth.user.id &&
+            ((existingId && s.id === existingId) || (clientKey && s.client_key === clientKey))
+        )
+      : null;
+
+    if (existingPending) {
+      const nowIso = new Date().toISOString();
+      existingPending.entry_date = entryDate;
+      existingPending.total_amount = validated.totalAmount;
+      existingPending.payment_mode = validated.paymentMode;
+      existingPending.summary_title = validated.summaryTitle;
+      existingPending.notes = cleanStr(body.notes || validated.payload.note, 400);
+      existingPending.voice_note = cleanStr(body.voice_note ?? existingPending.voice_note, 600);
+      if (Array.isArray(body.attachments)) existingPending.attachments = cleanAttachments(body.attachments);
+      existingPending.current_payload = structuredClone(validated.payload);
+      existingPending.autosaved = isAutosave;
+      existingPending.updated_at = nowIso;
+      await saveStore(store, auth.user.isManager ? auth.user.token : null);
+      return res.status(200).json({ ok: true, submission: existingPending, updated: true });
+    }
+
     // Prevent duplicate attendance for same worker and date UNLESS user explicitly adds an additional payment/entry
     if (subType === 'attendance_wages' && !body.allow_additional) {
       const existingOnDate = new Set();
@@ -1412,7 +1442,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     }
 
     // Soft duplicate warning check (same submitter, date, sub_type, totalAmount within 30 min)
-    if (!body.confirm_duplicate) {
+    if (!body.confirm_duplicate && !isAutosave) {
       const thirtyMinAgo = Date.now() - 30 * 60 * 1000;
       const dup = store.submissions.find(
         (s) =>
@@ -1440,6 +1470,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     const submission = {
       id: crypto.randomUUID(),
+      client_key: clientKey || null,
+      autosaved: isAutosave,
       rw_code: rwCode,
       entry_group: validated.entryGroup,
       sub_type: subType,
@@ -1594,6 +1626,35 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     const prevStatus = sub.status;
     const nowIso = new Date().toISOString();
+
+    // Optional manager inline edit of amount/note while approving
+    if (action === 'approve') {
+      if (req.body?.edited_amount !== undefined && req.body?.edited_amount !== null && req.body?.edited_amount !== '') {
+        const nextAmt = num(req.body.edited_amount);
+        if (nextAmt >= 0) {
+          sub.total_amount = nextAmt;
+          const cp = sub.current_payload || {};
+          if (sub.sub_type === 'daily_expenses' && Array.isArray(cp.expenses) && cp.expenses.length === 1) {
+            cp.expenses[0].amount = nextAmt;
+          } else if (sub.sub_type === 'money_received' && Array.isArray(cp.sources) && cp.sources.length === 1) {
+            cp.sources[0].amount = nextAmt;
+          } else if (sub.sub_type === 'customer_recovery') {
+            cp.received_today = nextAmt;
+          } else if (sub.sub_type === 'dues_paid') {
+            cp.amount_paid = nextAmt;
+          } else if (sub.sub_type === 'attendance_wages' && Array.isArray(cp.workers) && cp.workers.length === 1) {
+            cp.workers[0].paid_today = nextAmt;
+          }
+        }
+      }
+      if (req.body?.edited_note !== undefined && req.body?.edited_note !== null) {
+        sub.notes = cleanStr(req.body.edited_note, 400);
+        if (sub.current_payload && typeof sub.current_payload === 'object') {
+          sub.current_payload.note = sub.notes;
+        }
+      }
+    }
+
     sub.status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'correction_requested';
     sub.reviewed_by = auth.user.id;
     sub.reviewed_by_email = auth.user.email;
@@ -2030,8 +2091,26 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     const store = await loadStore();
     if (!Array.isArray(store.daily_plans)) store.daily_plans = [];
+    const existingId = cleanStr(req.body?.existing_id, 80);
+    const clientKey = cleanStr(req.body?.client_key, 64);
+    const existing = (existingId || clientKey)
+      ? store.daily_plans.find(
+          (p) =>
+            p.created_by === auth.user.id &&
+            ((existingId && p.id === existingId) || (clientKey && p.client_key === clientKey))
+        )
+      : null;
+    if (existing) {
+      existing.entry_date = entryDate;
+      existing.plan_text = planText;
+      existing.note_text = noteText;
+      existing.updated_at = new Date().toISOString();
+      await saveStore(store, auth.user.isManager ? auth.user.token : null);
+      return res.status(200).json({ ok: true, item: existing, plan: existing, updated: true });
+    }
     const item = {
       id: `rwp_${crypto.randomBytes(6).toString('hex')}`,
+      client_key: clientKey || null,
       entry_date: entryDate,
       plan_text: planText,
       note_text: noteText,
@@ -2041,7 +2120,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     };
     store.daily_plans.push(item);
     await saveStore(store, auth.user.isManager ? auth.user.token : null);
-    return res.status(201).json({ ok: true, item });
+    return res.status(201).json({ ok: true, item, plan: item });
   });
 
   app.delete('/api/rw/daily-plans/:id', async (req, res) => {
@@ -2082,8 +2161,28 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     const store = await loadStore();
     if (!Array.isArray(store.work_logs)) store.work_logs = [];
+    const existingId = cleanStr(req.body?.existing_id, 80);
+    const clientKey = cleanStr(req.body?.client_key, 64);
+    const existing = (existingId || clientKey)
+      ? store.work_logs.find(
+          (w) =>
+            w.created_by === auth.user.id &&
+            ((existingId && w.id === existingId) || (clientKey && w.client_key === clientKey))
+        )
+      : null;
+    if (existing) {
+      existing.entry_date = entryDate;
+      existing.worker_ids = workerIds;
+      existing.worker_names = workerNames;
+      existing.work_done = workDone;
+      existing.project_label = projectLabel;
+      existing.updated_at = new Date().toISOString();
+      await saveStore(store, auth.user.isManager ? auth.user.token : null);
+      return res.status(200).json({ ok: true, item: existing, updated: true });
+    }
     const item = {
       id: `rww_${crypto.randomBytes(6).toString('hex')}`,
+      client_key: clientKey || null,
       entry_date: entryDate,
       worker_ids: workerIds,
       worker_names: workerNames,
@@ -2097,7 +2196,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     // Best-effort sync to Manager App daily_work_log when valid worker UUIDs exist
     const validUuids = workerIds.filter((id) => isUuid(id));
-    if (validUuids.length > 0 && auth.user.isManager) {
+    if (!req.body?.autosave && validUuids.length > 0 && auth.user.isManager) {
       try {
         await fetch(`${SUPABASE_URL}/rest/v1/daily_work_log`, {
           method: 'POST',
@@ -2111,7 +2210,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
             validUuids.map((wid) => ({
               worker_id: wid,
               work_date: entryDate,
-              work_done: projectLabel ? `[${projectLabel}] ${workDone}` : workDone,
+              work: projectLabel ? `[${projectLabel}] ${workDone}` : workDone,
             }))
           ),
         });

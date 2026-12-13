@@ -10,6 +10,8 @@ import { createInventoryPlus } from './inventory-plus.js?v=1';
 import { createAnalyticsModule } from './analytics.js?v=1';
 import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
+import { createRwApprovalsModule } from './rw-approvals.js?v=1';
+import { isTaggedRwPlan } from '../shared/rw-live.js?v=1';
 
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 const $ = (s) => document.querySelector(s);
@@ -84,6 +86,7 @@ async function start() {
   if (!started) { started = true; setupForms(); }
   if (myRole !== 'senior_carpenter') await loadWorkers();
   $('#bell').hidden = false; startReminderWatch();
+  if (myRole !== 'senior_carpenter') getRwApprovalsMod().startLive();
   const initialTab = (location.hash || (myRole === 'senior_carpenter' ? '#work' : '#home')).slice(1);
   initBackTrap(initialTab);
   showTab(initialTab);
@@ -105,6 +108,7 @@ $('#login-form').addEventListener('submit', async (e) => {
 async function logOut() {
   if (!confirm('बाहर निकलें? / Log out?')) return;
   try { if (remTimer) clearInterval(remTimer); } catch { /* ignore */ }
+  try { _rwApprovalsMod?.stopLive?.(); } catch { /* ignore */ }
   try {
     const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription();
     if (sub) { await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
@@ -181,8 +185,30 @@ function getKhataMod() {
   return _khataMod;
 }
 
-const loaders = { khata: () => getKhataMod().loadKhata(), projects: () => getProjectsMod().loadProjects(), plan: loadPlan, inv: loadInv, refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: () => { if (!pendingWorkerProfileId) closeWorkerProfile(true); renderWorkers(); } };
-const UNDER_MORE = ['khata', 'projects', 'plan', 'inv', 'refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
+let _rwApprovalsMod = null;
+let _rwPendingCount = 0;
+function getRwApprovalsMod() {
+  if (!_rwApprovalsMod) {
+    _rwApprovalsMod = createRwApprovalsModule({
+      supabase, $, esc, rupee, toast,
+      getWorkers: () => workers,
+      onDataApproved: () => {
+        if (currentTab === 'home') loadHome();
+        if (currentTab === 'cash') loadCash();
+        if (currentTab === 'att') loadAttendance();
+      },
+      onPendingCount: (n) => {
+        const changed = n !== _rwPendingCount;
+        _rwPendingCount = n;
+        if (changed && currentTab === 'home') loadHome();
+      },
+    });
+  }
+  return _rwApprovalsMod;
+}
+
+const loaders = { rwapprove: () => getRwApprovalsMod().load(), khata: () => getKhataMod().loadKhata(), projects: () => getProjectsMod().loadProjects(), plan: loadPlan, inv: loadInv, refer: loadRefer, sync: loadSync, custs: loadCusts, daywork: loadDayWork, remind: loadRemind, order: openOrderForm, tasks: loadTasks, kpi: loadKpi, report: loadReport, mytasks: loadMyTasks, myearn: loadMyEarn, bills: loadBills, recv: loadRecv, accounts: loadAccounts, gst: loadGst, work: loadWork, watt: loadWatt, history: () => loadHistory(true), bin: loadBin, export: loadExport, more: loadTeam, home: loadHome, att: loadAttendance, cash: loadCash, orders: loadOrders, wage: loadWages, month: loadMonth, workers: () => { if (!pendingWorkerProfileId) closeWorkerProfile(true); renderWorkers(); } };
+const UNDER_MORE = ['rwapprove', 'khata', 'projects', 'plan', 'inv', 'refer', 'sync', 'custs', 'daywork', 'remind', 'more', 'wage', 'month', 'workers', 'export', 'history', 'bin', 'gst', 'accounts', 'bills', 'order', 'tasks', 'kpi', 'report', 'myearn'];
 const CARP_TABS = ['projects', 'work', 'mytasks', 'watt', 'recv', 'myearn', 'remind', 'refer', 'inv', 'plan', 'more'];
 const navStack = [];
 let currentTab = null;
@@ -387,6 +413,9 @@ async function loadHome() {
     ]);
     const n = (logged || 0) + (tdone || 0);
     items.unshift(['🏁', outc?.outcome ? `आज का पूरा काम: ${n} काम दर्ज · नतीजा लिखा ✓` : `आज का पूरा काम लिखें — अभी ${n} काम दर्ज`, outc?.outcome ? `Today's completed work: ${n} logged · outcome saved` : `Fill today's completed work — ${n} logged so far`, 'daywork', outc?.outcome ? 'ok' : 'warn']);
+    if (_rwPendingCount > 0) {
+      items.unshift(['🛠️', `RUDRA WORKS: ${_rwPendingCount} एंट्री मंज़ूरी बाकी`, `${_rwPendingCount} RUDRA WORKS entries waiting for approval`, 'rwapprove', 'warn']);
+    }
   }
   $('#todo').innerHTML = items.map(([ic, hi, en, go, cls, seg]) => `<button type="button" class="todo-item ${cls}" data-to="${go}" data-seg="${seg || ''}"><span class="ic">${ic}</span><span><b>${hi}</b><small>${en}</small></span><span class="go">›</span></button>`).join('');
   $('#todo').querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.seg) ordSeg = b.dataset.seg; showTab(b.dataset.to); }));
@@ -7178,8 +7207,10 @@ async function loadPlan() {
     planDay === todayISO() ? supabase.from('day_plans').select('id,title,plan_date,plan_time,reminder_id').eq('user_id', planUid).eq('status', 'pending').lt('plan_date', planDay).order('plan_date', { ascending: false }).limit(30) : Promise.resolve({ data: [] }),
   ]);
   if (error) { $('#plan-pending').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
-  const rows = data || []; const pend = rows.filter((r) => r.status === 'pending'), done = rows.filter((r) => r.status === 'done');
-  $('#plan-chips').innerHTML = `<span class="chip half">⏳ बाक़ी ${pend.length}</span><span class="chip in">✅ हो गया ${done.length}</span>${(old || []).length ? `<span class="chip out">📌 पुराना बाक़ी ${old.length}</span>` : ''}`;
+  const rows = (data || []).filter((r) => !isTaggedRwPlan(r.title));
+  const cleanOld = (old || []).filter((r) => !isTaggedRwPlan(r.title));
+  const pend = rows.filter((r) => r.status === 'pending'), done = rows.filter((r) => r.status === 'done');
+  $('#plan-chips').innerHTML = `<span class="chip half">⏳ बाक़ी ${pend.length}</span><span class="chip in">✅ हो गया ${done.length}</span>${cleanOld.length ? `<span class="chip out">📌 पुराना बाक़ी ${cleanOld.length}</span>` : ''}`;
   if (planDay === todayISO()) { const q = $('#qa-plan'); if (q) { q.textContent = pend.length || ''; q.hidden = !pend.length; } }
   const row = (r) => `<div class="item plan-item ${r.status}" data-nofold><div class="item-top">
       <button type="button" class="plan-tick ${r.status === 'done' ? 'on' : ''}" data-ptick="${r.id}" aria-label="${r.status === 'done' ? 'वापस बाक़ी करें' : 'हो गया'}"></button>
@@ -7188,10 +7219,10 @@ async function loadPlan() {
   $('#plan-pending').innerHTML = pend.length ? pend.map(row).join('') : `<div class="empty">${rows.length ? '🎉 सब काम हो गए!' : 'अभी कुछ नहीं लिखा। ऊपर से आज का काम जोड़ें।'}<br><small>${rows.length ? 'All done!' : 'Nothing planned yet.'}</small></div>`;
   $('#plan-done').innerHTML = done.length ? done.map(row).join('') : '<div class="empty">अभी कुछ नहीं हुआ।<br><small>Nothing done yet.</small></div>';
   $('#plan-done-n').textContent = done.length ? `· ${done.length}` : '';
-  $('#plan-old').innerHTML = (old || []).length ? `<details class="card plan-old"><summary>📌 पिछले दिनों का बाक़ी काम <small class="en">Pending from earlier days</small> <b>${old.length}</b></summary>
-      <div class="list">${old.map((r) => `<div class="item" data-nofold><div class="item-top"><div><div class="item-name">${esc(r.title)}</div><div class="item-sub">${hiDate(r.plan_date)}</div></div><button type="button" class="btn btn-soft small" data-pbring="${r.id}">⬇️ आज में<small>Move to today</small></button></div></div>`).join('')}</div>
+  $('#plan-old').innerHTML = cleanOld.length ? `<details class="card plan-old"><summary>📌 पिछले दिनों का बाक़ी काम <small class="en">Pending from earlier days</small> <b>${cleanOld.length}</b></summary>
+      <div class="list">${cleanOld.map((r) => `<div class="item" data-nofold><div class="item-top"><div><div class="item-name">${esc(r.title)}</div><div class="item-sub">${hiDate(r.plan_date)}</div></div><button type="button" class="btn btn-soft small" data-pbring="${r.id}">⬇️ आज में<small>Move to today</small></button></div></div>`).join('')}</div>
       <button type="button" class="btn btn-soft small" id="plan-bring-all">⬇️ सब आज में लाएँ<small>Move all to today</small></button></details>` : '';
-  bindPlan(rows.concat(old || []));
+  bindPlan(rows.concat(cleanOld));
 }
 function bindPlan(all) {
   const find = (id) => all.find((r) => r.id === id);
@@ -7225,7 +7256,7 @@ async function loadPlanTeam() {
     supabase.rpc('team_people'),
   ]);
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
-  const by = {}; (data || []).forEach((r) => { (by[r.user_id] = by[r.user_id] || []).push(r); });
+  const by = {}; (data || []).filter((r) => !isTaggedRwPlan(r.title)).forEach((r) => { (by[r.user_id] = by[r.user_id] || []).push(r); });
   const WHO = { admin: '👑 एडमिन', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर' };
   const ppl = (people || []).filter((p) => by[p.id]).concat(Object.keys(by).filter((id) => !(people || []).some((p) => p.id === id)).map((id) => ({ id, email: '', role: '' })));
   box.innerHTML = ppl.length ? `<div class="list">${ppl.map((p) => { const rs = by[p.id]; const dn = rs.filter((r) => r.status === 'done').length;
