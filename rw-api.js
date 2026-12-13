@@ -122,6 +122,8 @@ function createEmptyStore() {
     synced_creditors: [],
     synced_projects: [],
     synced_at: null,
+    daily_plans: [],
+    work_logs: [],
   };
 }
 
@@ -1336,6 +1338,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         attendance_taken: attendanceTaken,
         notifications: myNotifications,
         payment_settings: lookups.payment_settings,
+        daily_plans: [...(store.daily_plans || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 150),
+        work_logs: [...(store.work_logs || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 300),
       });
     }
 
@@ -1366,6 +1370,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       attendance_taken: attendanceTaken,
       notifications: myNotifications,
       payment_settings: lookups.payment_settings,
+      daily_plans: [...(store.daily_plans || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 150),
+      work_logs: [...(store.work_logs || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 300),
     });
   });
 
@@ -1383,8 +1389,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     const validated = validateAndNormalizePayload(subType, body.payload, lookups.workers);
     if (!validated.ok) return res.status(400).json({ ok: false, error: validated.error });
 
-    // Prevent duplicate attendance for same worker and date (unless prior entry was rejected)
-    if (subType === 'attendance_wages') {
+    // Prevent duplicate attendance for same worker and date UNLESS user explicitly adds an additional payment/entry
+    if (subType === 'attendance_wages' && !body.allow_additional) {
       const existingOnDate = new Set();
       for (const s of store.submissions) {
         if (s.sub_type === 'attendance_wages' && s.entry_date === entryDate && s.status !== 'rejected') {
@@ -1969,5 +1975,168 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     store.creditors.push(creditor);
     await saveStore(store, auth.user.isManager ? auth.user.token : null);
     return res.status(201).json({ ok: true, creditor });
+  });
+
+  // 10. Delete Submission (Owner can delete own pending/correction entry; Manager/Admin can delete any)
+  app.delete('/api/rw/submissions/:id', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const store = await loadStore();
+    const idx = store.submissions.findIndex((s) => s.id === req.params.id);
+    if (idx < 0) return res.status(404).json({ ok: false, error: 'एंट्री नहीं मिली · Entry not found' });
+    const sub = store.submissions[idx];
+
+    if (sub.submitted_by !== auth.user.id && !auth.user.isManager) {
+      return res.status(403).json({ ok: false, error: 'आप केवल अपनी एंट्री हटा सकते हैं · Not your submission' });
+    }
+    if (sub.status === 'approved' && !auth.user.isManager) {
+      return res.status(403).json({ ok: false, error: 'मंज़ूर हो चुकी एंट्री केवल मैनेजर हटा सकते हैं · Approved entry requires manager' });
+    }
+
+    store.submissions.splice(idx, 1);
+    store.ledgers = store.ledgers.filter((l) => l.submission_id !== sub.id);
+    store.audit_logs.push({
+      id: crypto.randomUUID(),
+      submission_id: sub.id,
+      rw_code: sub.rw_code,
+      action: 'deleted',
+      previous_status: sub.status,
+      new_status: 'deleted',
+      actor_id: auth.user.id,
+      actor_email: auth.user.email,
+      actor_name: auth.user.name,
+      actor_role: auth.user.role,
+      reason: cleanStr(req.body?.reason || 'Deleted by user', 200),
+      payload_snapshot: structuredClone(sub.current_payload),
+      created_at: new Date().toISOString(),
+    });
+
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.json({ ok: true, deleted_id: sub.id });
+  });
+
+  // 11. Today's Plan & Notes (Home Screen)
+  app.post('/api/rw/daily-plans', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const entryDate = cleanDate(req.body?.entry_date);
+    const planText = cleanStr(req.body?.plan_text, 600);
+    const noteText = cleanStr(req.body?.note_text, 600);
+    if (!planText && !noteText) {
+      return res.status(400).json({ ok: false, error: 'कृपया आज का प्लान या नोट लिखें · Please write a plan or note' });
+    }
+
+    const store = await loadStore();
+    if (!Array.isArray(store.daily_plans)) store.daily_plans = [];
+    const item = {
+      id: `rwp_${crypto.randomBytes(6).toString('hex')}`,
+      entry_date: entryDate,
+      plan_text: planText,
+      note_text: noteText,
+      created_by: auth.user.id,
+      created_by_name: auth.user.name,
+      created_at: new Date().toISOString(),
+    };
+    store.daily_plans.push(item);
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.status(201).json({ ok: true, item });
+  });
+
+  app.delete('/api/rw/daily-plans/:id', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const store = await loadStore();
+    if (!Array.isArray(store.daily_plans)) store.daily_plans = [];
+    const idx = store.daily_plans.findIndex((p) => p.id === req.params.id);
+    if (idx < 0) return res.status(404).json({ ok: false, error: 'Not found' });
+    if (store.daily_plans[idx].created_by !== auth.user.id && !auth.user.isManager) {
+      return res.status(403).json({ ok: false, error: 'अनुमति नहीं · Not allowed' });
+    }
+    store.daily_plans.splice(idx, 1);
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.json({ ok: true });
+  });
+
+  // 12. Work Done Today (with Employee Names)
+  app.post('/api/rw/work-logs', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const entryDate = cleanDate(req.body?.entry_date);
+    const workDone = cleanStr(req.body?.work_done, 500);
+    const projectLabel = cleanStr(req.body?.project_label, 140);
+    const rawIds = Array.isArray(req.body?.worker_ids) ? req.body.worker_ids : [];
+    const rawNames = Array.isArray(req.body?.worker_names) ? req.body.worker_names : [];
+    const workerIds = rawIds.map((x) => cleanStr(x, 80)).filter(Boolean).slice(0, 20);
+    const workerNames = rawNames.map((x) => cleanStr(x, 100)).filter(Boolean).slice(0, 20);
+
+    if (!workerNames.length) {
+      return res.status(400).json({ ok: false, error: 'कृपया कारीगर का नाम चुनें · Select at least one employee' });
+    }
+    if (!workDone) {
+      return res.status(400).json({ ok: false, error: 'आज क्या काम किया वह लिखें · Enter work done today' });
+    }
+
+    const store = await loadStore();
+    if (!Array.isArray(store.work_logs)) store.work_logs = [];
+    const item = {
+      id: `rww_${crypto.randomBytes(6).toString('hex')}`,
+      entry_date: entryDate,
+      worker_ids: workerIds,
+      worker_names: workerNames,
+      work_done: workDone,
+      project_label: projectLabel,
+      created_by: auth.user.id,
+      created_by_name: auth.user.name,
+      created_at: new Date().toISOString(),
+    };
+    store.work_logs.push(item);
+
+    // Best-effort sync to Manager App daily_work_log when valid worker UUIDs exist
+    const validUuids = workerIds.filter((id) => isUuid(id));
+    if (validUuids.length > 0 && auth.user.isManager) {
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/daily_work_log`, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${auth.user.token}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify(
+            validUuids.map((wid) => ({
+              worker_id: wid,
+              work_date: entryDate,
+              work_done: projectLabel ? `[${projectLabel}] ${workDone}` : workDone,
+            }))
+          ),
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.status(201).json({ ok: true, item });
+  });
+
+  app.delete('/api/rw/work-logs/:id', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const store = await loadStore();
+    if (!Array.isArray(store.work_logs)) store.work_logs = [];
+    const idx = store.work_logs.findIndex((w) => w.id === req.params.id);
+    if (idx < 0) return res.status(404).json({ ok: false, error: 'Not found' });
+    if (store.work_logs[idx].created_by !== auth.user.id && !auth.user.isManager) {
+      return res.status(403).json({ ok: false, error: 'अनुमति नहीं · Not allowed' });
+    }
+    store.work_logs.splice(idx, 1);
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.json({ ok: true });
   });
 }
