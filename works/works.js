@@ -946,9 +946,10 @@ async function syncAllDrafts() {
   let sent = 0;
   let failed = 0;
   try {
-    for (const d of prepared) {
+    for (let i = 0; i < prepared.length; i++) {
+      const d = prepared[i];
       if (!navigator.onLine) {
-        remaining.push(d, ...prepared.slice(prepared.indexOf(d) + 1));
+        remaining.push(...prepared.slice(i));
         break;
       }
       try {
