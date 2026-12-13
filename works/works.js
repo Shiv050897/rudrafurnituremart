@@ -41,14 +41,37 @@ const state = {
     upi_mc: '',
   },
   // Home forms
-  planForm: { plan_text: '', note_text: '' },
-  workForm: { worker_ids: [], custom_worker: '', work_done: '', project_label: '' },
+  planForm: { plan_text: '' },
+  workForm: { worker_ids: [], custom_worker: '', show_custom: false, work_done: '' },
   // Money In & Out forms
   inForm: null,
   recForm: null,
   attForm: null,
   duesForm: null,
+  inlineExp: { category_code: '', amount: '', payment_mode: 'cash', note: '', attachments: [], saving: false },
 };
+
+function resetInlineExp(categoryCode = '') {
+  state.inlineExp = {
+    category_code: categoryCode,
+    amount: '',
+    payment_mode: 'cash',
+    note: '',
+    attachments: [],
+    saving: false,
+  };
+}
+
+function extractEntryNote(s) {
+  if (!s) return '';
+  return String(
+    s.notes ||
+    s.payload?.expenses?.[0]?.description ||
+    s.payload?.note ||
+    s.payload?.sources?.[0]?.note ||
+    ''
+  ).trim();
+}
 
 function calcWage(rate, status, otPay = 0) {
   const r = Number(rate) || 0;
@@ -708,158 +731,7 @@ async function openQuickQrModal({ amount = '', customerName = '', phone = '', no
   });
 }
 
-// ---------- Instant Quick Expense Modal (On Tapping Any Expense Category Card!) ----------
-function openQuickExpenseModal(catCode, entryDate) {
-  const cat = state.categories.find((c) => c.code === catCode) || state.categories[0];
-  if (!cat) return;
-
-  const exp = {
-    category_code: cat.code,
-    sub_item_code: cat.subItems?.length ? cat.subItems[0].code : '',
-    amount: '',
-    payment_mode: 'cash',
-    description: '',
-    paid_to: '',
-    project_id: '',
-    customer_project_label: '',
-    attachments: [],
-    voice_note: '',
-  };
-
-  openModal({
-    title: `${cat.icon} ${esc(cat.hi)}`,
-    html: `
-      ${cat.code === 'home_expenses' ? `<p class="rw-hint" style="color:var(--warn);font-weight:700;margin-top:0">🏠 घर का खर्च अलग से दर्ज होगा।</p>` : ''}
-
-      ${cat.subItems?.length ? `
-        <div class="rw-field">
-          <label>कच्चे माल का प्रकार चुनें</label>
-          <div class="rw-subitem-grid" id="qexp-subs">
-            ${cat.subItems.map((si, idx) => `
-              <button type="button" class="rw-sub-chip ${idx === 0 ? 'active' : ''}" data-qexp-sub="${esc(si.code)}">
-                ${esc(si.hi)}
-              </button>
-            `).join('')}
-          </div>
-        </div>
-      ` : ''}
-
-      <div class="rw-field">
-        <label>रक़म (₹) *</label>
-        <input type="number" inputmode="decimal" class="big-amt" id="qexp-amt" placeholder="0" autofocus>
-      </div>
-
-      <div class="rw-field">
-        <label>भुगतान का तरीका</label>
-        <div class="rw-mode-row cols-2">
-          <button type="button" class="rw-choice-btn out active" data-qexp-mode="cash">💵 नक़द</button>
-          <button type="button" class="rw-choice-btn out" data-qexp-mode="upi">📲 UPI</button>
-        </div>
-      </div>
-
-      <div class="rw-field">
-        <label>क्या ख़रीदा / विवरण (वैकल्पिक)</label>
-        <div style="display:flex;gap:8px">
-          <input type="text" id="qexp-desc" placeholder="जैसे: 10 प्लाईवुड शीट / डीज़ल" style="flex:1">
-          <button type="button" class="rw-btn soft sm" id="qexp-mic" title="बोलकर लिखें">🎙️</button>
-        </div>
-      </div>
-
-      <div class="rw-grid-2 stack-sm">
-        <div class="rw-field">
-          <label>किसे दिया (वैकल्पिक)</label>
-          <input type="text" id="qexp-paidto" placeholder="दुकान / व्यक्ति का नाम">
-        </div>
-        ${state.projects.length ? `
-          <div class="rw-field">
-            <label>ग्राहक / प्रोजेक्ट (वैकल्पिक)</label>
-            <select id="qexp-proj">
-              <option value="">— कोई विशेष नहीं —</option>
-              ${state.projects.map((p) => `<option value="${esc(p.id)}">${esc(p.project_code)} · ${esc(p.customer_name)}</option>`).join('')}
-            </select>
-          </div>
-        ` : ''}
-      </div>
-
-      <div class="rw-media-row" style="margin-top:4px">
-        <label class="rw-upload-label">📷 बिल / रसीद फ़ोटो<input type="file" accept="image/*" capture="environment" id="qexp-photo" hidden></label>
-        <span id="qexp-photo-st" class="rw-hint" style="margin:0"></span>
-      </div>
-
-      <div class="rw-btn-row" style="margin-top:14px">
-        <button type="button" class="rw-btn out full" id="qexp-save">✅ खर्च सेव करें</button>
-      </div>
-    `,
-    onBind: (el) => {
-      const amtEl = el.querySelector('#qexp-amt');
-      setTimeout(() => amtEl?.focus(), 60);
-
-      el.querySelectorAll('[data-qexp-sub]').forEach((b) => {
-        b.addEventListener('click', () => {
-          exp.sub_item_code = b.dataset.qexpSub;
-          el.querySelectorAll('[data-qexp-sub]').forEach((x) => x.classList.toggle('active', x === b));
-        });
-      });
-
-      el.querySelectorAll('[data-qexp-mode]').forEach((b) => {
-        b.addEventListener('click', () => {
-          exp.payment_mode = b.dataset.qexpMode;
-          el.querySelectorAll('[data-qexp-mode]').forEach((x) => x.classList.toggle('active', x === b));
-        });
-      });
-
-      el.querySelector('#qexp-mic')?.addEventListener('click', () => {
-        startVoiceInput((txt) => {
-          const inp = el.querySelector('#qexp-desc');
-          if (inp) inp.value = inp.value ? `${inp.value} ${txt}` : txt;
-        });
-      });
-
-      el.querySelector('#qexp-photo')?.addEventListener('change', async (e) => {
-        const url = await uploadReceiptFile(e.target.files?.[0]);
-        if (url) {
-          exp.attachments.push(url);
-          const st = el.querySelector('#qexp-photo-st');
-          if (st) st.textContent = `📷 ${exp.attachments.length} फ़ोटो जुड़ी ✓`;
-        }
-      });
-
-      el.querySelector('#qexp-save')?.addEventListener('click', async () => {
-        const amt = Number(amtEl?.value);
-        if (!(amt > 0)) {
-          toast('कृपया रक़म (₹) लिखें');
-          amtEl?.focus();
-          return;
-        }
-        exp.amount = amt;
-        exp.description = el.querySelector('#qexp-desc')?.value.trim() || '';
-        exp.paid_to = el.querySelector('#qexp-paidto')?.value.trim() || '';
-        const projId = el.querySelector('#qexp-proj')?.value || '';
-        if (projId) {
-          const p = state.projects.find((x) => x.id === projId);
-          if (p) {
-            exp.project_id = p.id;
-            exp.customer_project_label = `${p.project_code} · ${p.customer_name}`;
-          }
-        }
-        const saveBtn = el.querySelector('#qexp-save');
-        saveBtn.disabled = true;
-        saveBtn.textContent = 'सेव हो रहा है…';
-        closeModal();
-        await submitEntry(
-          'daily_expenses',
-          entryDate || state.today,
-          { expenses: [exp] },
-          exp.attachments,
-          exp.voice_note,
-          {
-            onSuccess: () => toast(`✅ ${cat.hi} (${money(amt)}) सेव हो गया!`),
-          }
-        );
-      });
-    },
-  });
-}
+// (Daily expenses now open inline inside the Money Out page — no pop-up modal!)
 
 // ---------- Topbar & Bottom Nav ----------
 function renderTopbar() {
@@ -1042,21 +914,15 @@ function renderHome() {
       <div class="rw-qr-banner-arrow">→</div>
     </button>
 
-    <!-- CARD 1: TODAY'S PLAN & NOTES -->
+    <!-- CARD 1: TODAY'S PLAN & NOTES (Single Concise Note Box) -->
     <section class="rw-card">
       <div class="rw-card-head">
         <h2>📝 आज का प्लान और नोट</h2>
         <button type="button" class="rw-btn soft sm" id="plan-mic">🎙️ बोलकर</button>
       </div>
 
-      <div class="rw-field">
-        <label>आज का प्लान (क्या-क्या करना है)</label>
-        <textarea id="home-plan-txt" rows="2" placeholder="जैसे: बेड की पॉलिश पूरी करनी है, शर्मा जी का सोफा डिलीवरी करना है...">${esc(state.planForm.plan_text)}</textarea>
-      </div>
-
-      <div class="rw-field">
-        <label>ज़रूरी नोट (वैकल्पिक)</label>
-        <textarea id="home-note-txt" rows="2" placeholder="कोई ज़रूरी बात, सामान की सूची या रिमाइंडर लिखें...">${esc(state.planForm.note_text)}</textarea>
+      <div class="rw-field" style="margin-bottom:10px">
+        <textarea id="home-plan-txt" rows="3" placeholder="आज का प्लान, ज़रूरी नोट, सामान की सूची या रिमाइंडर यहीं लिखें...">${esc(state.planForm.plan_text)}</textarea>
       </div>
 
       <button type="button" class="rw-btn primary full" id="home-save-plan">💾 प्लान और नोट सेव करें</button>
@@ -1066,8 +932,8 @@ function renderHome() {
           ${plansForDate.map((p) => `
             <div class="rw-log-item">
               <div class="rw-log-body">
-                ${p.plan_text ? `<div class="rw-log-title">📋 प्लान:</div><div class="rw-log-text">${esc(p.plan_text)}</div>` : ''}
-                ${p.note_text ? `<div class="rw-log-title" style="margin-top:${p.plan_text ? '6px' : '0'}">🗒️ नोट:</div><div class="rw-log-text">${esc(p.note_text)}</div>` : ''}
+                ${p.plan_text ? `<div class="rw-log-text">${esc(p.plan_text)}</div>` : ''}
+                ${p.note_text ? `<div class="rw-log-text" style="margin-top:4px">${esc(p.note_text)}</div>` : ''}
                 <div class="rw-log-meta">👤 ${esc(p.created_by_name || '')} · ⏰ ${fmtDateTime(p.created_at)}</div>
               </div>
               <button type="button" class="rw-icon-del" data-del-plan="${esc(p.id)}" title="हटाएँ">🗑️</button>
@@ -1077,34 +943,29 @@ function renderHome() {
       ` : `<p class="rw-hint" style="margin:10px 0 0;text-align:center">इस तारीख़ के लिए अभी कोई प्लान / नोट नहीं लिखा है।</p>`}
     </section>
 
-    <!-- CARD 2: WORK DONE TODAY WITH EMPLOYEE NAMES -->
+    <!-- CARD 2: WORK DONE TODAY WITH EMPLOYEE NAMES (Concise Single Note Box) -->
     <section class="rw-card">
       <div class="rw-card-head">
         <h2>🔨 आज किया गया काम</h2>
         <button type="button" class="rw-btn soft sm" id="work-mic">🎙️ बोलकर</button>
       </div>
 
-      <div class="rw-field">
-        <label>कारीगर का नाम चुनें (एक या अधिक चुनें)</label>
-        ${activeWorkers.length ? `
-          <div class="rw-emp-chips">
-            ${activeWorkers.map((w) => {
-              const on = state.workForm.worker_ids.includes(w.id);
-              return `<button type="button" class="rw-emp-chip ${on ? 'active' : ''}" data-wl-emp="${esc(w.id)}">${on ? '✓ ' : ''}👷 ${esc(w.name)}</button>`;
-            }).join('')}
-          </div>
-        ` : `<p class="rw-hint">कारीगर सूची लोड नहीं है — नीचे नाम लिख सकते हैं।</p>`}
-        <input type="text" id="wl-custom-emp" value="${esc(state.workForm.custom_worker)}" placeholder="या अन्य कारीगर का नाम लिखें (वैकल्पिक)">
+      <div class="rw-field" style="margin-bottom:10px">
+        <label>कारीगर चुनें</label>
+        <div class="rw-emp-chips">
+          ${activeWorkers.map((w) => {
+            const on = state.workForm.worker_ids.includes(w.id);
+            return `<button type="button" class="rw-emp-chip ${on ? 'active' : ''}" data-wl-emp="${esc(w.id)}">${on ? '✓ ' : ''}👷 ${esc(w.name)}</button>`;
+          }).join('')}
+          <button type="button" class="rw-emp-chip ${state.workForm.show_custom ? 'active' : ''}" id="wl-toggle-custom">+ अन्य नाम</button>
+        </div>
+        ${(state.workForm.show_custom || !activeWorkers.length) ? `
+          <input type="text" id="wl-custom-emp" value="${esc(state.workForm.custom_worker)}" placeholder="कारीगर का नाम लिखें" style="margin-top:6px">
+        ` : ''}
       </div>
 
-      <div class="rw-field">
-        <label>आज क्या काम किया? *</label>
-        <textarea id="wl-work-done" rows="2" placeholder="जैसे: 2 दरवाजे बनाए, अलमारी का पल्ला फ़िट किया, बेड की घिसाई की...">${esc(state.workForm.work_done)}</textarea>
-      </div>
-
-      <div class="rw-field">
-        <label>ग्राहक / ऑर्डर का नाम (वैकल्पिक)</label>
-        <input type="text" id="wl-project" value="${esc(state.workForm.project_label)}" placeholder="जैसे: राजेश जी का डबल बेड">
+      <div class="rw-field" style="margin-bottom:10px">
+        <textarea id="wl-work-done" rows="2" placeholder="आज क्या काम किया और किस ग्राहक का काम हुआ — नोट लिखें...">${esc(state.workForm.work_done)}</textarea>
       </div>
 
       <button type="button" class="rw-btn in full" id="home-save-work">✅ आज का काम सेव करें</button>
@@ -1464,37 +1325,84 @@ function renderMoneyOut() {
       }).join('') : `<div class="rw-empty">अभी कोई कारीगर सूची में नहीं है।</div>`}
     </section>
 
-    <!-- BLOCK B: रोज़ का खर्च (Tap ANY Category -> Instant Amount & Save Sheet!) -->
+    <!-- BLOCK B: रोज़ का खर्च (In-Page Intact Compact Amount + Note Box — No Pop-up!) -->
     <section class="rw-card" id="block-expenses">
       <div class="rw-card-head">
         <h2>🧾 रोज़ का खर्च</h2>
         ${todayExpSubs.length ? `<span class="num" style="font-weight:800;color:var(--out-dark)">आज: ${money(todayExpSubs.reduce((s, e) => s + (Number(e.total_amount) || 0), 0))}</span>` : ''}
       </div>
-      <p class="rw-hint" style="margin-top:0">किसी भी खर्च पर दबाएँ — तुरंत रक़म भरने और सेव करने का बॉक्स खुल जाएगा।</p>
+      <p class="rw-hint" style="margin-top:0">किसी भी खर्च पर दबाएँ — रक़म और नोट बॉक्स यहीं खुल जाएगा।</p>
 
       <div class="rw-cat-grid">
-        ${state.categories.map((c) => `
-          <button type="button" class="rw-cat-card" data-open-exp-cat="${esc(c.code)}">
-            <span class="ico">${c.icon}</span>
-            <b>${esc(c.hi)}</b>
-            <small>${esc(c.en)}</small>
-          </button>
-        `).join('')}
+        ${state.categories.map((c) => {
+          const isOpen = state.inlineExp.category_code === c.code;
+          const ie = state.inlineExp;
+          return `
+            <button type="button" class="rw-cat-card ${isOpen ? 'selected' : ''}" data-open-exp-cat="${esc(c.code)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+              <span class="ico">${c.icon}</span>
+              <b>${esc(c.hi)}</b>
+              <small>${esc(c.en)}</small>
+            </button>
+            ${isOpen ? `
+              <div class="rw-inline-exp-box" id="rw-inline-exp-box">
+                <div class="rw-inline-exp-head">
+                  <div class="rw-inline-exp-title">${c.icon} ${esc(c.hi)}</div>
+                  <button type="button" class="rw-inline-close" id="iexp-close" title="बंद करें">✕</button>
+                </div>
+                ${c.code === 'home_expenses' ? `<div style="font-size:12px;color:var(--warn);font-weight:700;margin-bottom:8px">🏠 घर का खर्च अलग दर्ज होगा</div>` : ''}
+
+                <div class="rw-inline-amt-row">
+                  <div class="rw-field">
+                    <label>रक़म (₹) *</label>
+                    <input type="number" inputmode="decimal" class="big-amt" id="iexp-amt" value="${esc(ie.amount)}" placeholder="0">
+                  </div>
+                  <div class="rw-field">
+                    <label>तरीका</label>
+                    <div class="rw-mode-row cols-2">
+                      <button type="button" class="rw-choice-btn out ${ie.payment_mode === 'cash' ? 'active' : ''}" data-iexp-mode="cash">💵 नक़द</button>
+                      <button type="button" class="rw-choice-btn out ${ie.payment_mode === 'upi' ? 'active' : ''}" data-iexp-mode="upi">📲 UPI</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="rw-inline-note-row">
+                  <textarea id="iexp-note" rows="2" placeholder="नोट लिखें — क्या ख़रीदा, किसे दिया या विवरण...">${esc(ie.note)}</textarea>
+                  <button type="button" class="rw-btn soft sm" id="iexp-mic" title="बोलकर लिखें" style="min-height:54px">🎙️</button>
+                </div>
+
+                <div class="rw-inline-save-row">
+                  <button type="button" class="rw-btn out full" id="iexp-save" style="min-height:46px" ${ie.saving ? 'disabled' : ''}>
+                    ${ie.saving ? 'सेव हो रहा है…' : '✅ सेव करें'}
+                  </button>
+                  <label class="rw-inline-cam-btn" title="बिल फ़ोटो जोड़ें">
+                    📷
+                    ${ie.attachments.length ? `<span class="rw-inline-cam-badge">${ie.attachments.length}</span>` : ''}
+                    <input type="file" accept="image/*" capture="environment" id="iexp-photo" hidden>
+                  </label>
+                </div>
+              </div>
+            ` : ''}
+          `;
+        }).join('')}
       </div>
 
       ${todayExpSubs.length ? `
         <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
           <div style="font-weight:800;font-size:14px;margin-bottom:8px;color:var(--walnut)">📋 आज के दर्ज खर्च (${todayExpSubs.length})</div>
-          ${todayExpSubs.map((s) => `
-            <div class="rw-hist-row out">
-              <div style="min-width:0;flex:1">
-                <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)}</div>
-                <div style="font-size:12px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
+          ${todayExpSubs.map((s) => {
+            const noteTxt = extractEntryNote(s);
+            return `
+              <div class="rw-hist-row out">
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)}</div>
+                  ${noteTxt ? `<div style="font-size:13px;color:var(--ink);margin-top:2px">📝 ${esc(noteTxt)}</div>` : ''}
+                  <div style="font-size:12px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
+                </div>
+                <div class="rw-hist-amt out num">-${money(s.total_amount)}</div>
+                <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
               </div>
-              <div class="rw-hist-amt out num">-${money(s.total_amount)}</div>
-              <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
-            </div>
-          `).join('')}
+            `;
+          }).join('')}
         </div>
       ` : ''}
     </section>
@@ -1678,6 +1586,7 @@ function renderHistory() {
 
       ${filteredSubs.length ? filteredSubs.map((s) => {
         const isIn = s.entry_group === 'money_in';
+        const noteTxt = extractEntryNote(s);
         return `
           <div class="rw-hist-row ${isIn ? 'in' : 'out'}">
             <div style="min-width:0;flex:1">
@@ -1685,7 +1594,7 @@ function renderHistory() {
               <div style="font-size:12.5px;color:var(--ink-soft)">
                 ${fmtDate(s.entry_date)} · ${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}
               </div>
-              ${s.notes ? `<div style="font-size:12.5px;color:var(--ink);margin-top:2px">📝 ${esc(s.notes)}</div>` : ''}
+              ${noteTxt ? `<div style="font-size:12.5px;color:var(--ink);margin-top:2px">📝 ${esc(noteTxt)}</div>` : ''}
             </div>
             <div class="rw-hist-amt ${isIn ? 'in' : 'out'} num">${isIn ? '+' : '-'}${money(s.total_amount)}</div>
             <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
@@ -1748,7 +1657,6 @@ function bindEvents(root) {
     render();
   });
   root.querySelector('#home-plan-txt')?.addEventListener('input', (e) => { state.planForm.plan_text = e.target.value; });
-  root.querySelector('#home-note-txt')?.addEventListener('input', (e) => { state.planForm.note_text = e.target.value; });
   root.querySelector('#plan-mic')?.addEventListener('click', () => {
     startVoiceInput((txt) => {
       state.planForm.plan_text = state.planForm.plan_text ? `${state.planForm.plan_text}\n${txt}` : txt;
@@ -1757,20 +1665,19 @@ function bindEvents(root) {
   });
   root.querySelector('#home-save-plan')?.addEventListener('click', async () => {
     const planText = state.planForm.plan_text.trim();
-    const noteText = state.planForm.note_text.trim();
-    if (!planText && !noteText) {
+    if (!planText) {
       toast('कृपया आज का प्लान या नोट लिखें');
       return;
     }
     const res = await api('/api/rw/daily-plans', {
       method: 'POST',
-      body: { entry_date: state.homeDate, plan_text: planText, note_text: noteText },
+      body: { entry_date: state.homeDate, plan_text: planText, note_text: '' },
     });
     if (!res.ok) {
       toast(res.error || 'सेव नहीं हो पाया');
       return;
     }
-    state.planForm = { plan_text: '', note_text: '' };
+    state.planForm = { plan_text: '' };
     toast('✅ आज का प्लान और नोट सेव हो गया!');
     await bootstrap();
   });
@@ -1792,9 +1699,13 @@ function bindEvents(root) {
       render();
     });
   });
+  root.querySelector('#wl-toggle-custom')?.addEventListener('click', () => {
+    state.workForm.show_custom = !state.workForm.show_custom;
+    render();
+    if (state.workForm.show_custom) document.getElementById('wl-custom-emp')?.focus();
+  });
   root.querySelector('#wl-custom-emp')?.addEventListener('input', (e) => { state.workForm.custom_worker = e.target.value; });
   root.querySelector('#wl-work-done')?.addEventListener('input', (e) => { state.workForm.work_done = e.target.value; });
-  root.querySelector('#wl-project')?.addEventListener('input', (e) => { state.workForm.project_label = e.target.value; });
   root.querySelector('#work-mic')?.addEventListener('click', () => {
     startVoiceInput((txt) => {
       state.workForm.work_done = state.workForm.work_done ? `${state.workForm.work_done} ${txt}` : txt;
@@ -1822,14 +1733,14 @@ function bindEvents(root) {
         worker_ids: selectedWorkers.map((w) => w.id),
         worker_names: names,
         work_done: workDone,
-        project_label: state.workForm.project_label.trim(),
+        project_label: '',
       },
     });
     if (!res.ok) {
       toast(res.error || 'सेव नहीं हो पाया');
       return;
     }
-    state.workForm = { worker_ids: [], custom_worker: '', work_done: '', project_label: '' };
+    state.workForm = { worker_ids: [], custom_worker: '', show_custom: false, work_done: '' };
     toast('✅ आज का काम सेव हो गया!');
     await bootstrap();
   });
@@ -2097,11 +2008,92 @@ function bindEvents(root) {
     });
   });
 
-  // Instant-Tap Expense Category -> Opens Quick Amount & Save Modal right there!
+  // In-Page Inline Expense Toggle & Save (replaces pop-up modal)
   root.querySelectorAll('[data-open-exp-cat]').forEach((b) => {
     b.addEventListener('click', () => {
-      openQuickExpenseModal(b.dataset.openExpCat, state.attForm.entry_date || state.today);
+      const code = b.dataset.openExpCat;
+      if (state.inlineExp.category_code === code) {
+        resetInlineExp('');
+        render();
+        return;
+      }
+      resetInlineExp(code);
+      render();
+      setTimeout(() => {
+        const box = document.getElementById('rw-inline-exp-box');
+        const amtEl = document.getElementById('iexp-amt');
+        box?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        amtEl?.focus();
+      }, 40);
     });
+  });
+  root.querySelector('#iexp-close')?.addEventListener('click', () => {
+    resetInlineExp('');
+    render();
+  });
+  root.querySelector('#iexp-amt')?.addEventListener('input', (e) => {
+    state.inlineExp.amount = e.target.value;
+  });
+  root.querySelector('#iexp-note')?.addEventListener('input', (e) => {
+    state.inlineExp.note = e.target.value;
+  });
+  root.querySelectorAll('[data-iexp-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.inlineExp.payment_mode = b.dataset.iexpMode;
+      render();
+    });
+  });
+  root.querySelector('#iexp-mic')?.addEventListener('click', () => {
+    startVoiceInput((txt) => {
+      state.inlineExp.note = state.inlineExp.note ? `${state.inlineExp.note} ${txt}` : txt;
+      render();
+    });
+  });
+  root.querySelector('#iexp-photo')?.addEventListener('change', async (e) => {
+    const url = await uploadReceiptFile(e.target.files?.[0]);
+    if (url) {
+      state.inlineExp.attachments.push(url);
+      render();
+    }
+  });
+  root.querySelector('#iexp-save')?.addEventListener('click', async () => {
+    const ie = state.inlineExp;
+    if (ie.saving) return;
+    const amt = Number(ie.amount);
+    if (!(amt > 0)) {
+      toast('कृपया रक़म (₹) लिखें');
+      document.getElementById('iexp-amt')?.focus();
+      return;
+    }
+    const cat = state.categories.find((c) => c.code === ie.category_code);
+    ie.saving = true;
+    render();
+    const noteText = ie.note.trim();
+    const ok = await submitEntry(
+      'daily_expenses',
+      state.attForm.entry_date || state.today,
+      {
+        expenses: [{
+          category_code: ie.category_code,
+          amount: amt,
+          payment_mode: ie.payment_mode || 'cash',
+          description: noteText,
+        }],
+        note: noteText,
+      },
+      ie.attachments,
+      '',
+      {
+        onSuccess: () => {
+          resetInlineExp('');
+          toast(`✅ ${cat?.hi || 'खर्च'} (${money(amt)}) सेव हो गया!`);
+        },
+      }
+    );
+    if (!ok) {
+      ie.saving = false;
+      render();
+    }
   });
 
   // Dues Paid bindings
