@@ -573,7 +573,25 @@ export async function directSupabaseApi(sb, url, opts = {}) {
 
     let savedRow = null;
     try {
-      // Idempotent UPDATE when an auto-saved row already exists
+      // Recover an earlier successful upload when the phone lost its response.
+      // A stable client_key makes offline retries idempotent instead of creating duplicate rows.
+      if (!existingId && clientKey) {
+        try {
+          const { data: priorRows } = await sb
+            .from('day_plans')
+            .select('id,user_id,plan_date,title,note,created_at')
+            .eq('plan_date', entryDate)
+            .like('title', `${RW_SUB_PREFIX}${subType}|%`)
+            .order('created_at', { ascending: false })
+            .limit(100);
+          const prior = (priorRows || []).find((row) => {
+            try { return JSON.parse(row.note || '{}').k === clientKey; } catch { return false; }
+          });
+          if (prior?.id) existingId = `rwdp_${prior.id}`;
+        } catch { /* continue with normal insert if lookup is unavailable */ }
+      }
+
+      // Idempotent UPDATE when an auto-saved row or prior offline sync already exists
       if (existingId.startsWith('rwdp_')) {
         const dpId = existingId.slice(5);
         if (UUID_RE.test(dpId)) {
