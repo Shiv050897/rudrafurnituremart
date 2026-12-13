@@ -25,6 +25,7 @@ const BLOCKED_PREFIXES = [
   '/_headers',
   '/node_modules',
   '/supabase',
+  '/functions',
   '/README.md',
 ];
 

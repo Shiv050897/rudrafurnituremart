@@ -2,6 +2,7 @@
 // mountTeam(element, supabaseClient, { myEmail }) — add / remove logins, set passwords, change roles.
 // Everything goes through the "team-admin" function, which checks the caller is the owner.
 const FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/team-admin';
+const PROD_PROXY_FN = 'https://rudrafurnituremart.com/api/team-admin';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
 const PROXY_FN = '/api/team-admin';
 const ROLE = { staff: ['👔', 'MD', 'MD'], senior_carpenter: ['🔨', 'सीनियर कारीगर', 'Senior carpenter'], admin: ['👑', 'एडमिन', 'Admin'] };
@@ -22,27 +23,36 @@ async function getFreshAccessToken(supabase) {
 }
 
 async function fallbackTeamListFromDb(supabase) {
+  // Primary direct read: team_people() RPC (already live in Supabase & returns id, name, email, role)
+  try {
+    const [pplRes, invRes] = await Promise.all([
+      supabase.rpc('team_people'),
+      supabase.from('staff_invites').select('email,role'),
+    ]);
+    if (!pplRes.error && Array.isArray(pplRes.data)) {
+      const byEmail = new Map();
+      for (const p of pplRes.data) {
+        const em = String(p.email || '').trim().toLowerCase();
+        if (!em) continue;
+        byEmail.set(em, {
+          email: em,
+          role: p.role || 'staff',
+          status: 'active',
+          last_sign_in_at: null,
+        });
+      }
+      for (const inv of Array.isArray(invRes.data) ? invRes.data : []) {
+        const em = String(inv.email || '').trim().toLowerCase();
+        if (em && !byEmail.has(em)) {
+          byEmail.set(em, { email: em, role: inv.role || 'staff', status: 'invited', last_sign_in_at: null });
+        }
+      }
+      if (byEmail.size > 0) return { ok: true, team: [...byEmail.values()] };
+    }
+  } catch { /* try next */ }
   try {
     const { data: rpcList, error: rpcErr } = await supabase.rpc('team_admin_list');
     if (!rpcErr && Array.isArray(rpcList)) return { ok: true, team: rpcList };
-  } catch { /* try table query */ }
-  try {
-    const [auRes, invRes] = await Promise.all([
-      supabase.from('admin_users').select('user_id,email,role,created_at').order('created_at', { ascending: true }),
-      supabase.from('staff_invites').select('email,role'),
-    ]);
-    if (!auRes.error && Array.isArray(auRes.data)) {
-      const byEmail = new Map();
-      for (const r of auRes.data) {
-        const em = String(r.email || r.user_id || '').toLowerCase();
-        if (em) byEmail.set(em, { email: em, role: r.role || 'staff', status: 'active', last_sign_in_at: null });
-      }
-      for (const inv of Array.isArray(invRes.data) ? invRes.data : []) {
-        const em = String(inv.email || '').toLowerCase();
-        if (em && !byEmail.has(em)) byEmail.set(em, { email: em, role: inv.role || 'staff', status: 'invited', last_sign_in_at: null });
-      }
-      return { ok: true, team: [...byEmail.values()] };
-    }
   } catch { /* ignore */ }
   return null;
 }
@@ -62,36 +72,32 @@ async function callTeamAdmin(supabase, body) {
   };
 
   const isProdSite = /^(www\.)?rudrafurnituremart\.com$/i.test(window.location.hostname || '');
-  const tryProxy = async () => {
+  const tryUrl = async (url, extra = {}) => {
     try {
-      const r = await fetch(PROXY_FN, { ...init, credentials: 'same-origin' });
+      const r = await fetch(url, { ...init, ...extra });
       const ct = String(r.headers.get('content-type') || '').toLowerCase();
       if (r.status !== 404 && r.status !== 405 && ct.includes('application/json')) {
         const data = await r.json().catch(() => null);
         if (data && typeof data === 'object') return data;
       }
-    } catch { /* proxy unavailable */ }
+    } catch { /* fall through */ }
     return null;
   };
-  const tryDirect = async () => {
-    try {
-      const r = await fetch(FN, init);
-      const data = await r.json().catch(() => null);
-      if (data && typeof data === 'object') return data;
-      return { ok: false, message: `सर्वर त्रुटि (${r.status}) · Server error` };
-    } catch {
-      return null;
-    }
-  };
 
-  // On rudrafurnituremart.com (Cloudflare Pages static host), hit Supabase Edge Function directly first.
-  // On preview / Express server origins, hit same-origin proxy first to avoid Edge Function CORS blocks.
-  const first = isProdSite ? await tryDirect() : await tryProxy();
-  if (first) return first;
-  const second = isProdSite ? await tryProxy() : await tryDirect();
-  if (second) return second;
+  // Order:
+  // 1) Same-origin /api/team-admin (Express server or Cloudflare Pages Function)
+  // 2) Direct Supabase Edge Function (works on rudrafurnituremart.com)
+  // 3) Production Cloudflare Pages proxy (works on preview/run.app origins too)
+  const urls = isProdSite
+    ? [[FN, {}], [PROXY_FN, { credentials: 'same-origin' }]]
+    : [[PROXY_FN, { credentials: 'same-origin' }], [PROD_PROXY_FN, {}], [FN, {}]];
 
-  // If listing team members failed due to CORS on a preview domain, read directly via Supabase RLS
+  for (const [u, extra] of urls) {
+    const res = await tryUrl(u, extra);
+    if (res) return res;
+  }
+
+  // Fallback for reading team list directly from Supabase RPC (team_people)
   if (body?.action === 'list') {
     const fb = await fallbackTeamListFromDb(supabase);
     if (fb) return fb;
@@ -100,13 +106,12 @@ async function callTeamAdmin(supabase, body) {
   if (!navigator.onLine) {
     return { ok: false, message: 'इंटरनेट बंद है · You appear to be offline' };
   }
-  if (!isProdSite) {
-    return {
-      ok: false,
-      message: 'टीम लॉगिन सेवा इस प्रीव्यू लिंक पर ब्लॉक है — कृपया rudrafurnituremart.com/admin/ से खोलें · Open rudrafurnituremart.com/admin/ to manage team logins',
-    };
-  }
-  return { ok: false, message: 'टीम सेवा से संपर्क नहीं हो पाया — कृपया दोबारा कोशिश करें · Could not reach team service, please retry' };
+  return {
+    ok: false,
+    message: isProdSite
+      ? 'टीम सेवा से संपर्क नहीं हो पाया — कृपया दोबारा कोशिश करें · Could not reach team service, please retry'
+      : 'कृपया rudrafurnituremart.com/admin/ से खोलकर टीम लॉगिन बदलें · Please open rudrafurnituremart.com/admin/ to edit team logins',
+  };
 }
 const CSS = `
 .rt-team{--ok:#15803D;--bad:#B42318;--ln:#E2D0B3;font-size:16px}
