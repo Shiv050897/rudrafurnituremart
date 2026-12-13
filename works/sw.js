@@ -1,4 +1,4 @@
-const CACHE = 'rudra-works-v4';
+const CACHE = 'rudra-works-v6';
 const ASSETS = [
   './',
   'index.html',

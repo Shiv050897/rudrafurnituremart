@@ -70,10 +70,15 @@ async function start() {
   if (!session) return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
   const { data: role } = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
   if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। एडमिन से बात करें। / This account is not allowed.'); }
+  if (role.role === 'senior_carpenter') {
+    lock('कारीगर खाता केवल RUDRA WORKS ऐप के लिए है — RUDRA WORKS खुल रहा है… / Redirecting to RUDRA WORKS…');
+    location.replace('/works/');
+    return;
+  }
   $('#locked').hidden = true; $('#app').hidden = false; document.body.classList.add('signed-in');
   myRole = role.role; myEmail = session.user.email;
   document.body.classList.toggle('role-owner', myRole === 'admin');
-  document.body.classList.toggle('role-carp', myRole === 'senior_carpenter');
+  document.body.classList.toggle('role-carp', false);
   $('#who').textContent = '👤 ' + session.user.email + ' · ' + ROLE_NAME[myRole];
   $('#team-card').hidden = myRole !== 'admin';
   if (!started) { started = true; setupForms(); }
@@ -1681,6 +1686,34 @@ async function loadWorkers() {
   workerFreq = counts;
   workers = sortWorkersByFreq(wRes.data || []);
   workerLogins = lg.data || {};
+  syncMasterToRudraWorks({
+    workers: (wRes.data || []).map((w) => ({
+      id: w.id,
+      name: w.name,
+      phone: w.phone || '',
+      role: baseWorkType(w),
+      daily_wage: Number(w.daily_wage) || 0,
+      active: w.is_active !== false,
+    })),
+  });
+}
+
+async function syncMasterToRudraWorks(patch) {
+  if (myRole !== 'admin' && myRole !== 'staff') return;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+    await fetch('/api/rw/sync-master', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(patch),
+    });
+  } catch {
+    // non-blocking background sync to RUDRA WORKS
+  }
 }
 function setWorkerPayType(pt) {
   const f = $('#worker-form');
@@ -7028,6 +7061,21 @@ async function loadDues() {
   const { data, error } = await supabase.rpc('dues_list');
   if (error) { $('#dues-list').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   dues = data; renderDues();
+  if (Array.isArray(data?.rows)) {
+    const openRows = data.rows.filter((r) => !r.settled_at);
+    const creditors = openRows
+      .filter((r) => r.kind === 'we_owe')
+      .map((r) => ({
+        id: `sb_${r.id}`,
+        name: r.party,
+        phone: r.phone || '',
+        opening_due: Number(r.amount) || 0,
+        paid_total: Number(r.paid) || 0,
+        remaining_due: Number(r.left) || 0,
+        note: r.note || '',
+      }));
+    if (creditors.length) syncMasterToRudraWorks({ creditors });
+  }
 }
 function renderDues() {
   const d = dues || { rows: [], we_owe: 0, they_owe: 0 };

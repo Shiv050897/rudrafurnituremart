@@ -32,6 +32,12 @@ const state = {
   kpis: {},
   attendance_taken: [],
   notifications: [],
+  payment_settings: {
+    upi_id: '',
+    upi_name: 'Rudra Furniture Mart',
+    upi_qr_url: '/images/upi-qr-phonepe.png',
+    upi_mc: '',
+  },
   lastConfirmed: null,
   resubmitId: null, // when carpenter is fixing a correction_requested entry
   resubmitCode: null,
@@ -83,6 +89,37 @@ function resetAttForm() {
     payment_mode: 'cash',
   }));
   state.attForm = { entry_date: dt, workers: rows, note: '' };
+}
+
+function syncAttFormWorkers() {
+  if (!state.attForm) {
+    resetAttForm();
+    return;
+  }
+  const existingById = new Map((state.attForm.workers || []).map((r) => [r.worker_id, r]));
+  state.attForm.workers = (state.workers || [])
+    .filter((w) => w.active !== false)
+    .map((w) => {
+      const prev = existingById.get(w.id);
+      if (prev) {
+        return {
+          ...prev,
+          worker_name: w.name,
+          daily_wage: Number(w.daily_wage) || 0,
+        };
+      }
+      return {
+        worker_id: w.id,
+        worker_name: w.name,
+        daily_wage: Number(w.daily_wage) || 0,
+        selected: false,
+        attendance_status: 'present',
+        overtime_hours: '',
+        overtime_pay: '',
+        paid_today: '',
+        payment_mode: 'cash',
+      };
+    });
 }
 
 function resetExpForm() {
@@ -264,6 +301,12 @@ async function bootstrap() {
   state.kpis = res.kpis || {};
   state.attendance_taken = res.attendance_taken || [];
   state.notifications = res.notifications || [];
+  if (res.payment_settings) {
+    state.payment_settings = {
+      ...state.payment_settings,
+      ...res.payment_settings,
+    };
+  }
 
   // Default mode by role on first load
   if (!state._modeInit) {
@@ -275,7 +318,7 @@ async function bootstrap() {
   }
   if (!state.inForm) resetInForm();
   if (!state.recForm) resetRecForm();
-  if (!state.attForm || !state.attForm.workers.length) resetAttForm();
+  syncAttFormWorkers();
   if (!state.expForm) resetExpForm();
   if (!state.duesForm) resetDuesForm();
   render();
@@ -401,6 +444,204 @@ function handleInstallClick() {
   });
 }
 
+function buildUpiUri(amt, note = '') {
+  const ps = state.payment_settings || {};
+  if (!ps.upi_id) return '';
+  const pn = ps.upi_name || 'Rudra Furniture Mart';
+  const a = Number(amt);
+  const amtPart = Number.isFinite(a) && a > 0 ? `&am=${a.toFixed(2)}` : '';
+  const mcPart = ps.upi_mc ? `&mc=${encodeURIComponent(ps.upi_mc)}` : '';
+  const tn = String(note || 'Rudra Furniture Mart').trim().slice(0, 60);
+  return `upi://pay?pa=${encodeURIComponent(ps.upi_id)}&pn=${encodeURIComponent(pn)}${mcPart}${amtPart}&cu=INR&tn=${encodeURIComponent(tn)}`;
+}
+
+function buildQrImageUrl(data, px = 320) {
+  return `https://api.qrserver.com/v1/create-qr-code/?size=${px}x${px}&ecc=M&margin=12&data=${encodeURIComponent(data)}`;
+}
+
+async function ensurePaymentSettings() {
+  if (state.payment_settings?.upi_id) return state.payment_settings;
+  try {
+    const { data } = await sb.rpc('get_public_payment_settings');
+    if (data && typeof data === 'object') {
+      const rawQr = String(data.upi_qr_url || '').trim();
+      const safeQr = /^(\/[a-zA-Z0-9._/-]+|https:\/\/[a-zA-Z0-9.-]+\/[^\s"'<>]+)$/.test(rawQr)
+        ? rawQr
+        : '/images/upi-qr-phonepe.png';
+      state.payment_settings = {
+        upi_id: String(data.upi_id || '').trim(),
+        upi_name: String(data.upi_name || 'Rudra Furniture Mart').trim(),
+        upi_qr_url: safeQr,
+        upi_mc: String(data.upi_mc || '').trim(),
+      };
+    }
+  } catch {
+    // keep default local shop QR image
+  }
+  return state.payment_settings;
+}
+
+async function openQuickQrModal({ amount = '', customerName = '', phone = '', note = '', onDone = null } = {}) {
+  const ps = await ensurePaymentSettings();
+  const hi = getLang() === 'hi';
+  let curAmt = Number(amount) > 0 ? String(Math.round(Number(amount) * 100) / 100) : '';
+  let curNote = String(note || customerName || '').trim();
+  let tab = curAmt && ps.upi_id ? 'amount' : 'shop';
+  const shopQrSrc = ps.upi_qr_url || (ps.upi_id ? buildQrImageUrl(buildUpiUri(0, 'Rudra Furniture Mart')) : '/images/upi-qr-phonepe.png');
+
+  openModal({
+    title: hi ? '📱 तुरंत पेमेंट QR कोड' : '📱 Quick Payment QR',
+    html: `
+      <div class="rw-seg" style="margin-bottom:12px">
+        <button type="button" class="${tab === 'shop' ? 'active' : ''}" data-qr-tab="shop">🏪 ${hi ? 'दुकान का QR' : 'Shop QR'}</button>
+        <button type="button" class="${tab === 'amount' ? 'active' : ''}" data-qr-tab="amount">💰 ${hi ? 'रक़म वाला QR' : 'Amount QR'}</button>
+      </div>
+
+      <div id="qr-amt-controls" ${tab === 'amount' ? '' : 'hidden'}>
+        <div class="rw-field" style="margin-bottom:8px">
+          <label>${hi ? 'पेमेंट रक़म (₹)' : 'Payment Amount (₹)'}</label>
+          <input type="number" inputmode="decimal" class="big-amt" id="qr-amt-inp" value="${esc(curAmt)}" placeholder="0">
+        </div>
+        <div class="rw-qr-chips">
+          ${[500, 1000, 2000, 5000, 10000].map((v) => `<button type="button" class="rw-qr-chip" data-qr-chip="${v}">₹${v.toLocaleString('en-IN')}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="rw-qr-stage">
+        <div class="rw-qr-badge" id="qr-amt-badge" ${Number(curAmt) > 0 ? '' : 'hidden'}></div>
+        <div class="rw-qr-box">
+          <img id="qr-img" src="${esc(shopQrSrc)}" alt="${hi ? 'रुद्र फ़र्नीचर मार्ट पेमेंट QR' : 'Rudra Furniture Mart Payment QR'}" width="240" height="240">
+        </div>
+        <div class="rw-qr-merchant">${esc(ps.upi_name || 'Rudra Furniture Mart')}</div>
+        ${ps.upi_id ? `<div class="rw-qr-upi-pill"><span>${esc(ps.upi_id)}</span></div>` : ''}
+        <p class="rw-hint" id="qr-scan-hint" style="margin:6px 0 0;text-align:center"></p>
+      </div>
+
+      <div class="rw-btn-row" style="margin-top:12px">
+        ${ps.upi_id ? `<button type="button" class="rw-btn soft sm" id="qr-copy-upi" style="flex:1">📋 ${hi ? 'UPI कॉपी' : 'Copy UPI'}</button>` : ''}
+        <button type="button" class="rw-btn soft sm" id="qr-wa-share" style="flex:1">💬 WhatsApp</button>
+      </div>
+
+      <div class="rw-btn-row" style="margin-top:10px">
+        <button type="button" class="rw-btn in full" id="qr-paid-done">
+          ✅ ${onDone
+            ? (hi ? 'पेमेंट मिल गया (UPI चुनें)' : 'Payment Received (Use UPI)')
+            : (hi ? 'पेमेंट मिल गया — एंट्री भरें' : 'Payment Received — Record Entry')}
+        </button>
+      </div>
+    `,
+    onBind: (el) => {
+      const img = el.querySelector('#qr-img');
+      const amtWrap = el.querySelector('#qr-amt-controls');
+      const amtInp = el.querySelector('#qr-amt-inp');
+      const badge = el.querySelector('#qr-amt-badge');
+      const hint = el.querySelector('#qr-scan-hint');
+
+      const refreshQr = () => {
+        const a = Number(curAmt);
+        const hasAmt = Number.isFinite(a) && a > 0;
+        el.querySelectorAll('[data-qr-tab]').forEach((b) => b.classList.toggle('active', b.dataset.qrTab === tab));
+        amtWrap.hidden = tab !== 'amount';
+
+        if (hasAmt) {
+          badge.hidden = false;
+          badge.textContent = `${hi ? 'पेमेंट रक़म' : 'Amount'}: ${money(a)}${customerName ? ' · ' + customerName : ''}`;
+        } else {
+          badge.hidden = true;
+        }
+
+        if (tab === 'amount' && hasAmt && ps.upi_id) {
+          const uri = buildUpiUri(a, curNote || 'Rudra Furniture Mart');
+          img.onerror = () => { img.src = shopQrSrc; };
+          img.src = buildQrImageUrl(uri, 320);
+          hint.textContent = hi
+            ? 'PhonePe, GPay या Paytm से स्कैन करें — रक़म अपने आप भर जाएगी।'
+            : 'Scan with PhonePe, GPay or Paytm — exact amount fills automatically.';
+        } else {
+          img.onerror = () => {
+            if (ps.upi_id) img.src = buildQrImageUrl(buildUpiUri(0, 'Rudra Furniture Mart'), 320);
+          };
+          img.src = shopQrSrc;
+          hint.textContent = tab === 'amount' && !ps.upi_id
+            ? (hi ? 'ऊपर दुकान का QR स्कैन कर के रक़म भरें।' : 'Scan the shop QR above and enter the amount.')
+            : (hi ? 'ग्राहक को दिखाएँ — PhonePe, GPay, Paytm या किसी भी UPI ऐप से स्कैन करें।' : 'Show customer to scan with PhonePe, GPay, Paytm or any UPI app.');
+        }
+      };
+
+      el.querySelectorAll('[data-qr-tab]').forEach((b) => {
+        b.addEventListener('click', () => {
+          tab = b.dataset.qrTab;
+          refreshQr();
+          if (tab === 'amount') amtInp?.focus();
+        });
+      });
+
+      amtInp?.addEventListener('input', () => {
+        curAmt = amtInp.value;
+        refreshQr();
+      });
+
+      el.querySelectorAll('[data-qr-chip]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          curAmt = chip.dataset.qrChip;
+          if (amtInp) amtInp.value = curAmt;
+          tab = 'amount';
+          refreshQr();
+        });
+      });
+
+      el.querySelector('#qr-copy-upi')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(ps.upi_id);
+          toast(hi ? 'UPI ID कॉपी हो गई ✓' : 'UPI ID copied ✓');
+        } catch {
+          toast(ps.upi_id);
+        }
+      });
+
+      el.querySelector('#qr-wa-share')?.addEventListener('click', () => {
+        const a = Number(curAmt);
+        const cleanPh = String(phone || '').replace(/\D/g, '').slice(-10);
+        const msgText = [
+          `नमस्ते${customerName ? ' ' + customerName + ' जी' : ''} 🙏`,
+          `${ps.upi_name || 'Rudra Furniture Mart'} के लिए UPI पेमेंट विवरण:`,
+          Number.isFinite(a) && a > 0 ? `रक़म / Amount: ₹${Math.round(a).toLocaleString('en-IN')}` : '',
+          ps.upi_id ? `UPI ID: ${ps.upi_id}` : '',
+          `भुगतान के बाद स्क्रीनशॉट भेज दें। धन्यवाद!`,
+        ].filter(Boolean).join('\n');
+        const waUrl = `https://wa.me/${cleanPh.length === 10 ? '91' + cleanPh : ''}?text=${encodeURIComponent(msgText)}`;
+        const aEl = document.createElement('a');
+        aEl.href = waUrl;
+        aEl.target = '_blank';
+        aEl.rel = 'noopener';
+        aEl.click();
+      });
+
+      el.querySelector('#qr-paid-done')?.addEventListener('click', () => {
+        const finalAmt = Number(curAmt) > 0 ? String(Math.round(Number(curAmt) * 100) / 100) : '';
+        closeModal();
+        if (typeof onDone === 'function') {
+          onDone(finalAmt);
+          return;
+        }
+        // Jump straight into Money In -> Money Received with UPI pre-selected
+        state.mode = 'carpenter';
+        state.view = 'money_in';
+        state.moneyInTab = 'received';
+        if (!state.inForm || !state.inForm.sources?.length) resetInForm();
+        const first = state.inForm.sources[0];
+        first.payment_mode = 'upi';
+        if (finalAmt) first.amount = finalAmt;
+        if (customerName && !first.customer_name) first.customer_name = customerName;
+        render();
+        toast(hi ? 'UPI मोड चुन लिया गया — अब जमा करें ✓' : 'UPI selected — review and submit ✓');
+      });
+
+      refreshQr();
+    },
+  });
+}
+
 function renderTopbar() {
   const bar = document.getElementById('rw-topbar');
   const loggedIn = Boolean(state.user);
@@ -420,11 +661,11 @@ function renderTopbar() {
       </a>
     </div>
     <div class="rw-top-actions">
+      ${loggedIn ? `<button type="button" class="rw-top-btn qr" id="rw-quick-qr-top" title="${getLang() === 'hi' ? 'तुरंत पेमेंट QR' : 'Quick Payment QR'}">📱 QR</button>` : ''}
       ${loggedIn && state.user.isManager ? `
         <button type="button" class="rw-top-btn gold" id="rw-toggle-mode">
           ${state.mode === 'manager' ? '🔨 ' + t('carpenterMode') : '📊 ' + t('managerMode')}
         </button>
-        <a class="rw-top-btn" href="/app/">🧾 ${t('openOldApp')}</a>
       ` : ''}
       ${!installed ? `<button type="button" class="rw-top-btn gold" id="rw-install-top">📲 ${getLang() === 'hi' ? 'ऐप डालें' : 'Install'}</button>` : ''}
       <button type="button" class="rw-top-btn" id="rw-lang-btn">${t('langBtn')}</button>
@@ -432,6 +673,7 @@ function renderTopbar() {
     </div>
   `;
 
+  bar.querySelector('#rw-quick-qr-top')?.addEventListener('click', () => openQuickQrModal());
   bar.querySelector('#rw-install-top')?.addEventListener('click', handleInstallClick);
   bar.querySelector('#rw-lang-btn')?.addEventListener('click', () => {
     setLang(getLang() === 'hi' ? 'en' : 'hi');
@@ -586,6 +828,15 @@ function renderCarpenterHome() {
       </button>
     </div>
 
+    <button type="button" class="rw-qr-banner" id="go-quick-qr">
+      <div class="rw-qr-banner-ico">📱</div>
+      <div class="rw-qr-banner-body">
+        <strong>${hi ? 'तुरंत पेमेंट QR दिखाएँ' : 'Quick Payment QR (UPI)'}</strong>
+        <span>${hi ? 'ग्राहक को QR स्कैन करवाएँ · रक़म वाला QR बनाएं' : 'Show shop QR or generate exact-amount UPI QR'}</span>
+      </div>
+      <div class="rw-qr-banner-arrow">→</div>
+    </button>
+
     ${recentNotifs.length ? `
       <div class="rw-notif-strip">
         <h3>🔔 ${hi ? 'ताज़ा सूचनाएँ' : 'Recent Updates'}</h3>
@@ -663,6 +914,9 @@ function renderMoneyIn() {
                 <button type="button" class="rw-choice-btn in ${src.payment_mode === 'upi' ? 'active' : ''}" data-src-mode="${i}" data-val="upi">📲 ${t('upi')}</button>
                 <button type="button" class="rw-choice-btn in ${src.payment_mode === 'bank' ? 'active' : ''}" data-src-mode="${i}" data-val="bank">🏦 ${t('bank')}</button>
               </div>
+              <button type="button" class="rw-qr-inline-btn ${src.payment_mode === 'upi' ? 'highlight' : ''}" data-src-qr="${i}">
+                📱 ${hi ? 'ग्राहक को पेमेंट QR दिखाएँ' : 'Show Payment QR to Customer'}${Number(src.amount) > 0 ? ` (${money(src.amount)})` : ''}
+              </button>
             </div>
             <div class="rw-field" style="margin-bottom:0">
               <label>${t('note')} (${t('optional')})</label>
@@ -757,6 +1011,9 @@ function renderMoneyIn() {
           <button type="button" class="rw-choice-btn in ${r.payment_mode === 'upi' ? 'active' : ''}" data-rec-mode="upi">📲 ${t('upi')}</button>
           <button type="button" class="rw-choice-btn in ${r.payment_mode === 'bank' ? 'active' : ''}" data-rec-mode="bank">🏦 ${t('bank')}</button>
         </div>
+        <button type="button" class="rw-qr-inline-btn ${r.payment_mode === 'upi' ? 'highlight' : ''}" id="rec-show-qr">
+          📱 ${hi ? 'बकाया वसूली के लिए QR दिखाएँ' : 'Show Payment QR for Recovery'}${Number(r.received_today || r.previous_outstanding) > 0 ? ` (${money(r.received_today || r.previous_outstanding)})` : ''}
+        </button>
       </div>
 
       <div class="rw-field">
@@ -1170,6 +1427,7 @@ function loadCorrectionIntoForm(sub) {
 function bindCarpenterEvents(root) {
   root.querySelector('#go-money-in')?.addEventListener('click', () => { state.view = 'money_in'; render(); });
   root.querySelector('#go-money-out')?.addEventListener('click', () => { state.view = 'money_out'; render(); });
+  root.querySelector('#go-quick-qr')?.addEventListener('click', () => openQuickQrModal());
   root.querySelector('#rw-go-home')?.addEventListener('click', () => { state.resubmitId = null; state.view = 'home'; render(); });
   root.querySelector('#rw-sync-drafts')?.addEventListener('click', syncAllDrafts);
   root.querySelector('#rw-open-corr')?.addEventListener('click', () => { state.view = 'pending'; render(); });
@@ -1195,6 +1453,24 @@ function bindCarpenterEvents(root) {
   });
   root.querySelectorAll('[data-src-mode]').forEach((b) => {
     b.addEventListener('click', () => { state.inForm.sources[Number(b.dataset.srcMode)].payment_mode = b.dataset.val; render(); });
+  });
+  root.querySelectorAll('[data-src-qr]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const idx = Number(b.dataset.srcQr);
+      const src = state.inForm.sources[idx];
+      openQuickQrModal({
+        amount: src.amount,
+        customerName: src.customer_name,
+        phone: src.customer_phone,
+        note: src.note || src.customer_name || 'Rudra Furniture Mart',
+        onDone: (finalAmt) => {
+          src.payment_mode = 'upi';
+          if (finalAmt) src.amount = finalAmt;
+          render();
+          toast(getLang() === 'hi' ? 'UPI पेमेंट सेट हो गया ✓' : 'UPI payment set ✓');
+        },
+      });
+    });
   });
   root.querySelectorAll('[data-src-f]').forEach((inp) => {
     inp.addEventListener('input', () => {
@@ -1257,6 +1533,21 @@ function bindCarpenterEvents(root) {
   root.querySelector('#rec-note')?.addEventListener('input', (e) => { state.recForm.note = e.target.value; });
   root.querySelectorAll('[data-rec-mode]').forEach((b) => {
     b.addEventListener('click', () => { state.recForm.payment_mode = b.dataset.recMode; render(); });
+  });
+  root.querySelector('#rec-show-qr')?.addEventListener('click', () => {
+    const r = state.recForm;
+    openQuickQrModal({
+      amount: r.received_today || r.previous_outstanding || '',
+      customerName: r.customer_name,
+      phone: r.customer_phone,
+      note: r.order_label ? `Order ${r.order_label}` : (r.customer_name || 'Customer Due Recovery'),
+      onDone: (finalAmt) => {
+        r.payment_mode = 'upi';
+        if (finalAmt) r.received_today = finalAmt;
+        render();
+        toast(getLang() === 'hi' ? 'UPI पेमेंट सेट हो गया ✓' : 'UPI payment set ✓');
+      },
+    });
   });
   root.querySelector('#rec-photo')?.addEventListener('change', async (e) => {
     const url = await uploadReceiptFile(e.target.files?.[0]);

@@ -96,6 +96,16 @@ function cleanAttachments(arr) {
     .slice(0, 6);
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(v) {
+  return UUID_RE.test(String(v || '').trim());
+}
+
+function cleanWorkRole(wt) {
+  return cleanStr(String(wt || '').replace(/\s*\(\s*(?:ठेका|contract)\s*\)\s*/ig, ''), 60) || 'कारीगर';
+}
+
 function createEmptyStore() {
   return {
     version: 1,
@@ -107,6 +117,11 @@ function createEmptyStore() {
     customers: [],
     creditors: [],
     notifications: [],
+    synced_workers: [],
+    synced_customers: [],
+    synced_creditors: [],
+    synced_projects: [],
+    synced_at: null,
   };
 }
 
@@ -463,7 +478,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
   }
 
   async function hydrateFromSupabaseIfEmpty(store, token) {
-    if (store.submissions.length > 0 || store.seq > 0) return store;
+    const hasLocal = store.submissions.length > 0 || store.seq > 0 || (store.synced_workers && store.synced_workers.length > 0);
+    if (hasLocal) return store;
     try {
       const r = await fetch(
         `${SUPABASE_URL}/rest/v1/site_settings?select=value&key=eq.rudra_works_store_v1&limit=1`,
@@ -473,7 +489,12 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         const rows = await r.json();
         if (Array.isArray(rows) && rows[0]?.value && typeof rows[0].value === 'object') {
           const remote = { ...createEmptyStore(), ...rows[0].value };
-          if (remote.submissions.length > 0 || remote.seq > 0 || remote.workers.length > 0) {
+          if (
+            remote.submissions.length > 0 ||
+            remote.seq > 0 ||
+            remote.workers.length > 0 ||
+            (remote.synced_workers && remote.synced_workers.length > 0)
+          ) {
             await saveStore(remote);
             return remote;
           }
@@ -532,7 +553,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     }
   }
 
-  async function fetchSupabaseLookups(token, store) {
+  async function fetchSupabaseLookups(token, store, isManager = false) {
     const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` };
     const safeFetch = async (url) => {
       try {
@@ -544,40 +565,103 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         return [];
       }
     };
+    const safeRpc = async (fnName, body = {}) => {
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!r.ok) return null;
+        return await r.json();
+      } catch {
+        return null;
+      }
+    };
 
-    const [sbWorkers, sbOrders, sbPayments, sbProjects, sbDues] = await Promise.all([
-      safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,phone,role,daily_rate,active&order=name.asc`),
+    const [
+      sbWorkers,
+      sbOrders,
+      sbPayments,
+      sbProjects,
+      rpcDues,
+      sbDuesDirect,
+      rpcWorkshopAtt,
+      rpcWorkshopOrders,
+      rpcProjects,
+      rpcPaySettings,
+    ] = await Promise.all([
+      safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,phone,work_type,daily_wage,is_active&order=name.asc`),
       safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,total,status,created_at&status=neq.cancelled&order=created_at.desc&limit=250`),
       safeFetch(`${SUPABASE_URL}/rest/v1/customer_payment_submissions?select=order_id,amount,status&status=eq.verified&limit=500`),
       safeFetch(`${SUPABASE_URL}/rest/v1/projects?select=id,project_code,order_id,order_number,customer_name,project_name,status,approved_order_value&order=created_at.desc&limit=200`),
-      safeFetch(`${SUPABASE_URL}/rest/v1/shop_dues?select=id,kind,party,phone,amount,paid,note,settled_at&settled_at=is.null&limit=200`),
+      isManager ? safeRpc('dues_list', {}) : Promise.resolve(null),
+      isManager ? safeFetch(`${SUPABASE_URL}/rest/v1/shop_dues?select=id,kind,party,phone,amount,paid,note,settled_at&settled_at=is.null&limit=200`) : Promise.resolve([]),
+      safeRpc('workshop_attendance', { p_date: todayIST() }),
+      safeRpc('workshop_orders', {}),
+      safeRpc('erp_projects_list', {}),
+      safeRpc('get_public_payment_settings', {}),
     ]);
 
-    // Merge workers: Supabase shop_workers + store.workers overrides/additions
+    // Merge workers: cached Manager sync + live Supabase shop_workers + carpenter workshop_attendance RPC + store.workers overrides
     const workerMap = new Map();
+    for (const cw of Array.isArray(store.synced_workers) ? store.synced_workers : []) {
+      if (!cw?.id || !cw?.name) continue;
+      workerMap.set(cw.id, {
+        id: cw.id,
+        name: cleanStr(cw.name, 100),
+        phone: cleanPhone(cw.phone),
+        role: cleanWorkRole(cw.role || cw.work_type),
+        daily_wage: num(cw.daily_wage),
+        active: cw.active !== false && cw.is_active !== false,
+        source: 'synced',
+      });
+    }
     for (const w of sbWorkers) {
+      if (!w?.id || !w?.name) continue;
       workerMap.set(w.id, {
         id: w.id,
-        name: w.name,
-        phone: w.phone || '',
-        role: w.role || 'कारीगर',
-        daily_wage: num(w.daily_rate),
-        active: w.active !== false,
+        name: cleanStr(w.name, 100),
+        phone: cleanPhone(w.phone),
+        role: cleanWorkRole(w.work_type),
+        daily_wage: num(w.daily_wage),
+        active: w.is_active !== false,
         source: 'supabase',
       });
     }
+    const rpcWorkers = Array.isArray(rpcWorkshopAtt?.workers) ? rpcWorkshopAtt.workers : [];
+    for (const rw of rpcWorkers) {
+      if (!rw?.id || !rw?.name) continue;
+      const prev = workerMap.get(rw.id);
+      workerMap.set(rw.id, {
+        id: rw.id,
+        name: cleanStr(rw.name, 100),
+        phone: prev?.phone || cleanPhone(rw.phone),
+        role: cleanWorkRole(rw.work_type || prev?.role),
+        daily_wage: prev ? num(prev.daily_wage) : num(rw.daily_wage),
+        active: true,
+        source: prev?.source || 'supabase_rpc',
+      });
+    }
     for (const sw of store.workers) {
+      if (!sw?.id || !sw?.name) continue;
       const existing = workerMap.get(sw.id);
       workerMap.set(sw.id, {
         ...(existing || {}),
         ...sw,
+        role: cleanWorkRole(sw.role || sw.work_type || existing?.role),
         daily_wage: num(sw.daily_wage),
         active: sw.active !== false,
       });
     }
     const workers = [...workerMap.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
-    // Compute customer outstanding map from orders + verified payments + shop_dues('they_owe') + RW approved recoveries + store.customers
+    // Open dues rows from RPC (preferred) or direct table
+    const openDuesRows = Array.isArray(rpcDues?.rows)
+      ? rpcDues.rows.filter((d) => !d.settled_at)
+      : sbDuesDirect;
+
+    // Compute customer outstanding map from orders + verified payments + dues('they_owe') + cached sync + RW approved recoveries + store.customers
     const paidByOrder = new Map();
     for (const p of sbPayments) {
       paidByOrder.set(p.order_id, (paidByOrder.get(p.order_id) || 0) + num(p.amount));
@@ -609,26 +693,54 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       const c = custMap.get(key);
       if (!c.phone && phone) c.phone = cleanPhone(phone);
       c.outstanding = Math.max(0, Math.round((c.outstanding + addDue) * 100) / 100);
-      if (orderObj) c.orders.push(orderObj);
+      if (orderObj && !c.orders.some((o) => o.id === orderObj.id)) c.orders.push(orderObj);
     };
 
-    for (const o of sbOrders) {
-      const paid = (paidByOrder.get(o.id) || 0) + (rwRecoveredByOrder.get(o.id) || 0);
-      const due = Math.max(0, Math.round((num(o.total) - paid) * 100) / 100);
-      upsertCust(o.customer_name, o.phone, due, {
-        id: o.id,
-        order_number: o.order_number || o.id.slice(0, 8),
-        total: num(o.total),
-        paid,
-        due,
-      });
-    }
-    for (const d of sbDues) {
-      if (d.kind === 'they_owe') {
-        const due = Math.max(0, num(d.amount) - num(d.paid));
-        upsertCust(d.party, d.phone, due);
+    const hasLiveManagerCusts = sbOrders.length > 0 || openDuesRows.some((d) => d.kind === 'they_owe');
+    if (hasLiveManagerCusts) {
+      for (const o of sbOrders) {
+        const paid = (paidByOrder.get(o.id) || 0) + (rwRecoveredByOrder.get(o.id) || 0);
+        const due = Math.max(0, Math.round((num(o.total) - paid) * 100) / 100);
+        upsertCust(o.customer_name, o.phone, due, {
+          id: o.id,
+          order_number: o.order_number || String(o.id).slice(0, 8),
+          total: num(o.total),
+          paid,
+          due,
+        });
+      }
+      for (const d of openDuesRows) {
+        if (d.kind === 'they_owe') {
+          const due = d.left !== undefined ? num(d.left) : Math.max(0, num(d.amount) - num(d.paid));
+          upsertCust(d.party, d.phone, due);
+        }
+      }
+    } else {
+      // Carpenter fallback: use Manager-synced snapshot + workshop_orders RPC
+      for (const cc of Array.isArray(store.synced_customers) ? store.synced_customers : []) {
+        upsertCust(cc.name, cc.phone, num(cc.outstanding));
+        const target = custMap.get(cleanStr(cc.name, 120).toLowerCase());
+        if (target && Array.isArray(cc.orders)) {
+          for (const ord of cc.orders) {
+            if (ord?.id && !target.orders.some((x) => x.id === ord.id)) target.orders.push(ord);
+          }
+        }
+      }
+      if (Array.isArray(rpcWorkshopOrders)) {
+        for (const o of rpcWorkshopOrders) {
+          if (o?.customer_name) {
+            upsertCust(o.customer_name, o.phone, 0, o.id ? {
+              id: o.id,
+              order_number: o.order_number || String(o.id).slice(0, 8),
+              total: num(o.total),
+              paid: 0,
+              due: 0,
+            } : null);
+          }
+        }
       }
     }
+
     for (const sc of store.customers) {
       const baseDue = Math.max(0, num(sc.opening_due) - num(sc.recovered_total));
       upsertCust(sc.name, sc.phone, baseDue);
@@ -645,20 +757,35 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     }
     const customers = [...custMap.values()].sort((a, b) => b.outstanding - a.outstanding || a.name.localeCompare(b.name));
 
-    // Creditors / Suppliers: shop_dues('we_owe') + store.creditors
+    // Creditors / Suppliers: openDuesRows('we_owe') (or synced fallback) + store.creditors
     const credMap = new Map();
-    for (const d of sbDues) {
-      if (d.kind === 'we_owe') {
-        const rem = Math.max(0, num(d.amount) - num(d.paid));
+    const liveWeOwe = openDuesRows.filter((d) => d.kind === 'we_owe');
+    if (liveWeOwe.length > 0) {
+      for (const d of liveWeOwe) {
+        const rem = d.left !== undefined ? num(d.left) : Math.max(0, num(d.amount) - num(d.paid));
         credMap.set(`sb_${d.id}`, {
           id: `sb_${d.id}`,
-          name: d.party,
-          phone: d.phone || '',
+          name: cleanStr(d.party, 120),
+          phone: cleanPhone(d.phone),
           creditor_type: 'supplier',
           opening_due: num(d.amount),
           paid_total: num(d.paid),
           remaining_due: rem,
-          note: d.note || '',
+          note: cleanStr(d.note, 200),
+        });
+      }
+    } else {
+      for (const cc of Array.isArray(store.synced_creditors) ? store.synced_creditors : []) {
+        if (!cc?.id || !cc?.name) continue;
+        credMap.set(cc.id, {
+          id: cc.id,
+          name: cleanStr(cc.name, 120),
+          phone: cleanPhone(cc.phone),
+          creditor_type: cc.creditor_type || 'supplier',
+          opening_due: num(cc.opening_due),
+          paid_total: num(cc.paid_total),
+          remaining_due: num(cc.remaining_due),
+          note: cleanStr(cc.note, 200),
         });
       }
     }
@@ -678,22 +805,91 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     }
     const creditors = [...credMap.values()].sort((a, b) => b.remaining_due - a.remaining_due || a.name.localeCompare(b.name));
 
-    const projects = sbProjects.map((p) => ({
-      id: p.id,
-      project_code: p.project_code,
-      order_id: p.order_id,
-      order_number: p.order_number,
-      customer_name: p.customer_name,
-      project_name: p.project_name,
-      status: p.status,
-      approved_order_value: num(p.approved_order_value),
-    }));
+    // Projects: combine direct table + erp_projects_list RPC + cached synced_projects
+    const projMap = new Map();
+    const rawProjects = [
+      ...(Array.isArray(store.synced_projects) ? store.synced_projects : []),
+      ...(Array.isArray(rpcProjects) ? rpcProjects : []),
+      ...sbProjects,
+    ];
+    for (const p of rawProjects) {
+      if (!p?.id) continue;
+      projMap.set(p.id, {
+        id: p.id,
+        project_code: cleanStr(p.project_code, 60),
+        order_id: p.order_id || null,
+        order_number: cleanStr(p.order_number, 60),
+        customer_name: cleanStr(p.customer_name, 120),
+        project_name: cleanStr(p.project_name, 160),
+        status: cleanStr(p.status, 40),
+        approved_order_value: num(p.approved_order_value),
+      });
+    }
+    const projects = [...projMap.values()];
 
-    return { workers, customers, creditors, projects };
+    // When a Manager/Admin fetches fresh Supabase records, persist master cache so carpenters always stay synced
+    if (isManager) {
+      let dirty = false;
+      if (sbWorkers.length > 0) {
+        store.synced_workers = sbWorkers.map((w) => ({
+          id: w.id,
+          name: cleanStr(w.name, 100),
+          phone: cleanPhone(w.phone),
+          role: cleanWorkRole(w.work_type),
+          daily_wage: num(w.daily_wage),
+          active: w.is_active !== false,
+        }));
+        dirty = true;
+      }
+      if (hasLiveManagerCusts) {
+        store.synced_customers = customers.slice(0, 300).map((c) => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone,
+          outstanding: c.outstanding,
+          orders: c.orders.slice(0, 20),
+        }));
+        dirty = true;
+      }
+      if (liveWeOwe.length > 0) {
+        store.synced_creditors = liveWeOwe.map((d) => ({
+          id: `sb_${d.id}`,
+          name: cleanStr(d.party, 120),
+          phone: cleanPhone(d.phone),
+          creditor_type: 'supplier',
+          opening_due: num(d.amount),
+          paid_total: num(d.paid),
+          remaining_due: d.left !== undefined ? num(d.left) : Math.max(0, num(d.amount) - num(d.paid)),
+          note: cleanStr(d.note, 200),
+        }));
+        dirty = true;
+      }
+      if (sbProjects.length > 0 || (Array.isArray(rpcProjects) && rpcProjects.length > 0)) {
+        store.synced_projects = projects.slice(0, 200);
+        dirty = true;
+      }
+      if (dirty) {
+        store.synced_at = new Date().toISOString();
+        saveStore(store, token).catch(() => {});
+      }
+    }
+
+    const rawQrUrl = cleanStr(rpcPaySettings?.upi_qr_url, 400);
+    const safeQrUrl = (/^(\/[a-zA-Z0-9._/-]+|https:\/\/[a-zA-Z0-9.-]+\/[^\s"'<>]+)$/.test(rawQrUrl))
+      ? rawQrUrl
+      : '/images/upi-qr-phonepe.png';
+    const payment_settings = {
+      upi_id: cleanStr(rpcPaySettings?.upi_id, 120),
+      upi_name: cleanStr(rpcPaySettings?.upi_name, 120) || 'Rudra Furniture Mart',
+      upi_qr_url: safeQrUrl,
+      upi_mc: cleanStr(rpcPaySettings?.upi_mc, 30),
+    };
+
+    return { workers, customers, creditors, projects, payment_settings };
   }
 
   async function syncApprovedToLegacySupabase(sub, token) {
-    // Best-effort sync to existing shop_cashbook so legacy screens stay consistent
+    // Best-effort sync to existing Manager App tables (shop_cashbook, shop_attendance, shop_worker_payments)
     const headers = {
       apikey: SUPABASE_KEY,
       Authorization: `Bearer ${token}`,
@@ -703,6 +899,10 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     const dt = sub.entry_date || todayIST();
     const p = sub.current_payload || {};
     const rows = [];
+    const attRows = [];
+    const wagePayRows = [];
+    const ATT_STATUS_MAP = { present: 'present', half_day: 'half', absent: 'absent', leave: 'paid_leave' };
+
     if (sub.sub_type === 'money_received') {
       for (const s of p.sources || []) {
         if (num(s.amount) > 0) {
@@ -754,26 +954,70 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       });
     } else if (sub.sub_type === 'attendance_wages') {
       for (const w of p.workers || []) {
+        if (isUuid(w.worker_id)) {
+          attRows.push({
+            worker_id: w.worker_id,
+            work_date: dt,
+            status: ATT_STATUS_MAP[w.attendance_status] || 'present',
+            overtime_hours: num(w.overtime_hours),
+          });
+        }
         if (num(w.paid_today) > 0) {
+          const modeVal = cleanMode(w.payment_mode) === 'mixed' ? 'cash' : cleanMode(w.payment_mode);
+          if (isUuid(w.worker_id)) {
+            wagePayRows.push({
+              worker_id: w.worker_id,
+              amount: num(w.paid_today),
+              kind: 'wage',
+              mode: modeVal === 'bank' ? 'upi' : modeVal,
+              paid_on: dt,
+              note: cleanStr(`[${sub.rw_code}] ${w.attendance_status}`, 200),
+            });
+          }
           rows.push({
             entry_date: dt,
             direction: 'out',
             category: 'मज़दूरी',
             amount: num(w.paid_today),
-            mode: cleanMode(w.payment_mode) === 'mixed' ? 'cash' : cleanMode(w.payment_mode),
+            mode: modeVal,
             party: cleanStr(w.worker_name, 120),
             note: cleanStr(`[${sub.rw_code}] ${w.attendance_status}`, 280),
           });
         }
       }
     }
+
+    const syncCalls = [];
     if (rows.length > 0) {
-      try {
-        await fetch(`${SUPABASE_URL}/rest/v1/shop_cashbook`, {
+      syncCalls.push(
+        fetch(`${SUPABASE_URL}/rest/v1/shop_cashbook`, {
           method: 'POST',
           headers,
           body: JSON.stringify(rows),
-        });
+        })
+      );
+    }
+    if (attRows.length > 0) {
+      syncCalls.push(
+        fetch(`${SUPABASE_URL}/rest/v1/shop_attendance?on_conflict=worker_id,work_date`, {
+          method: 'POST',
+          headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(attRows),
+        })
+      );
+    }
+    if (wagePayRows.length > 0) {
+      syncCalls.push(
+        fetch(`${SUPABASE_URL}/rest/v1/shop_worker_payments`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(wagePayRows),
+        })
+      );
+    }
+    if (syncCalls.length > 0) {
+      try {
+        await Promise.allSettled(syncCalls);
       } catch {
         // non-blocking legacy sync
       }
@@ -1055,7 +1299,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     let store = await loadStore();
     store = await hydrateFromSupabaseIfEmpty(store, auth.user.token);
-    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const lookups = await fetchSupabaseLookups(auth.user.token, store, auth.user.isManager);
 
     const { user } = auth;
     const myNotifications = store.notifications
@@ -1091,6 +1335,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         submissions: mySubmissions,
         attendance_taken: attendanceTaken,
         notifications: myNotifications,
+        payment_settings: lookups.payment_settings,
       });
     }
 
@@ -1120,6 +1365,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       kpis: computeManagerKpis(store, lookups),
       attendance_taken: attendanceTaken,
       notifications: myNotifications,
+      payment_settings: lookups.payment_settings,
     });
   });
 
@@ -1129,7 +1375,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
 
     const store = await loadStore();
-    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const lookups = await fetchSupabaseLookups(auth.user.token, store, auth.user.isManager);
     const body = req.body || {};
     const subType = cleanStr(body.sub_type, 40);
     const entryDate = cleanDate(body.entry_date);
@@ -1260,7 +1506,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       return res.status(400).json({ ok: false, error: 'केवल सुधार माँगी गई एंट्री ही दोबारा भेजी जा सकती है · Only correction_requested entries can be resubmitted' });
     }
 
-    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const lookups = await fetchSupabaseLookups(auth.user.token, store, auth.user.isManager);
     const body = req.body || {};
     const validated = validateAndNormalizePayload(sub.sub_type, body.payload, lookups.workers);
     if (!validated.ok) return res.status(400).json({ ok: false, error: validated.error });
@@ -1414,7 +1660,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     const reason = cleanStr(req.body?.reason, 400);
     if (!reason) return res.status(400).json({ ok: false, error: 'सुधार का कारण अनिवार्य है · Mandatory audit reason required' });
 
-    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const lookups = await fetchSupabaseLookups(auth.user.token, store, auth.user.isManager);
     const validated = validateAndNormalizePayload(sub.sub_type, req.body?.payload, lookups.workers);
     if (!validated.ok) return res.status(400).json({ ok: false, error: validated.error });
 
@@ -1480,7 +1726,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
           'Content-Type': 'application/json',
           Prefer: 'return=representation',
         },
-        body: JSON.stringify({ name, phone: phone || null, role, daily_rate: dailyWage, active: true }),
+        body: JSON.stringify({ name, phone: phone || null, work_type: role, daily_wage: dailyWage, is_active: true }),
       });
       if (sbRes.ok) {
         const created = await sbRes.json();
@@ -1500,6 +1746,10 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       updated_at: new Date().toISOString(),
     };
     store.workers.push(worker);
+    if (!Array.isArray(store.synced_workers)) store.synced_workers = [];
+    const sIdx = store.synced_workers.findIndex((w) => w.id === workerId);
+    if (sIdx >= 0) store.synced_workers[sIdx] = worker;
+    else store.synced_workers.push(worker);
     await saveStore(store, auth.user.token);
     return res.status(201).json({ ok: true, worker });
   });
@@ -1513,7 +1763,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     const store = await loadStore();
     const id = req.params.id;
-    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const lookups = await fetchSupabaseLookups(auth.user.token, store, true);
     const existing = lookups.workers.find((w) => w.id === id);
     if (!existing) return res.status(404).json({ ok: false, error: 'Worker not found' });
 
@@ -1530,6 +1780,10 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     const idx = store.workers.findIndex((w) => w.id === id);
     if (idx >= 0) store.workers[idx] = updated;
     else store.workers.push(updated);
+    if (!Array.isArray(store.synced_workers)) store.synced_workers = [];
+    const sIdx = store.synced_workers.findIndex((w) => w.id === id);
+    if (sIdx >= 0) store.synced_workers[sIdx] = updated;
+    else store.synced_workers.push(updated);
 
     try {
       await fetch(`${SUPABASE_URL}/rest/v1/shop_workers?id=eq.${encodeURIComponent(id)}`, {
@@ -1543,9 +1797,9 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         body: JSON.stringify({
           name: updated.name,
           phone: updated.phone || null,
-          role: updated.role,
-          daily_rate: updated.daily_wage,
-          active: updated.active,
+          work_type: updated.role,
+          daily_wage: updated.daily_wage,
+          is_active: updated.active,
         }),
       });
     } catch {
@@ -1554,6 +1808,109 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     await saveStore(store, auth.user.token);
     return res.json({ ok: true, worker: updated });
+  });
+
+  // 7b. Manager App -> RUDRA WORKS Master Sync (Manager / Admin ONLY — 403 for Carpenters)
+  app.post('/api/rw/sync-master', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    if (!auth.user.isManager) {
+      return res.status(403).json({ ok: false, error: 'केवल मैनेजर या एडमिन सिंक कर सकते हैं · Manager or Admin only' });
+    }
+
+    const store = await loadStore();
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    let updatedCounts = { workers: 0, customers: 0, creditors: 0, projects: 0 };
+
+    if (Array.isArray(body.workers)) {
+      const cleaned = [];
+      for (const w of body.workers.slice(0, 500)) {
+        const id = cleanStr(w?.id, 80);
+        const name = cleanStr(w?.name, 100);
+        if (!id || !name) continue;
+        cleaned.push({
+          id,
+          name,
+          phone: cleanPhone(w?.phone),
+          role: cleanWorkRole(w?.role || w?.work_type),
+          daily_wage: num(w?.daily_wage),
+          active: w?.active !== false && w?.is_active !== false,
+        });
+      }
+      store.synced_workers = cleaned;
+      // Keep store.workers aligned with authoritative Supabase shop_workers updates
+      const syncedById = new Map(cleaned.map((w) => [w.id, w]));
+      store.workers = store.workers.map((sw) => (syncedById.has(sw.id) ? { ...sw, ...syncedById.get(sw.id) } : sw));
+      updatedCounts.workers = cleaned.length;
+    }
+
+    if (Array.isArray(body.customers)) {
+      const cleaned = [];
+      for (const c of body.customers.slice(0, 500)) {
+        const name = cleanStr(c?.name, 120);
+        if (!name) continue;
+        cleaned.push({
+          id: cleanStr(c?.id, 80) || `cust_${crypto.createHash('sha1').update(name.toLowerCase()).digest('hex').slice(0, 12)}`,
+          name,
+          phone: cleanPhone(c?.phone),
+          outstanding: num(c?.outstanding),
+          orders: Array.isArray(c?.orders) ? c.orders.slice(0, 20).map((o) => ({
+            id: cleanStr(o?.id, 80),
+            order_number: cleanStr(o?.order_number, 60),
+            total: num(o?.total),
+            paid: num(o?.paid),
+            due: num(o?.due),
+          })).filter((o) => o.id) : [],
+        });
+      }
+      store.synced_customers = cleaned;
+      updatedCounts.customers = cleaned.length;
+    }
+
+    if (Array.isArray(body.creditors)) {
+      const cleaned = [];
+      for (const c of body.creditors.slice(0, 500)) {
+        const id = cleanStr(c?.id, 80);
+        const name = cleanStr(c?.name, 120);
+        if (!id || !name) continue;
+        cleaned.push({
+          id,
+          name,
+          phone: cleanPhone(c?.phone),
+          creditor_type: 'supplier',
+          opening_due: num(c?.opening_due),
+          paid_total: num(c?.paid_total),
+          remaining_due: num(c?.remaining_due),
+          note: cleanStr(c?.note, 200),
+        });
+      }
+      store.synced_creditors = cleaned;
+      updatedCounts.creditors = cleaned.length;
+    }
+
+    if (Array.isArray(body.projects)) {
+      const cleaned = [];
+      for (const p of body.projects.slice(0, 300)) {
+        const id = cleanStr(p?.id, 80);
+        if (!id) continue;
+        cleaned.push({
+          id,
+          project_code: cleanStr(p?.project_code, 60),
+          order_id: p?.order_id ? cleanStr(p.order_id, 80) : null,
+          order_number: cleanStr(p?.order_number, 60),
+          customer_name: cleanStr(p?.customer_name, 120),
+          project_name: cleanStr(p?.project_name, 160),
+          status: cleanStr(p?.status, 40),
+          approved_order_value: num(p?.approved_order_value),
+        });
+      }
+      store.synced_projects = cleaned;
+      updatedCounts.projects = cleaned.length;
+    }
+
+    store.synced_at = new Date().toISOString();
+    await saveStore(store, auth.user.token);
+    return res.json({ ok: true, synced: updatedCounts, synced_at: store.synced_at });
   });
 
   // 8. Inline Add Customer (during Money In / Recovery)
