@@ -302,7 +302,7 @@ function getDrafts() {
 
 function saveDraft(sub_type, entry_date, payload, attachments = [], voice_note = '') {
   const drafts = getDrafts();
-  drafts.push({ id: 'dr_' + Date.now(), sub_type, entry_date, payload, attachments, voice_note, saved_at: new Date().toISOString() });
+  drafts.push({ id: 'dr_' + Date.now(), client_key: makeKey('offline'), sub_type, entry_date, payload, attachments, voice_note, saved_at: new Date().toISOString() });
   localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts.slice(-20)));
   toast(t('draftSaved'));
   render();
@@ -922,30 +922,65 @@ async function deleteSubmission(id, label = '') {
   });
 }
 
+let isSyncingDrafts = false;
 async function syncAllDrafts() {
+  if (isSyncingDrafts) return;
+  if (!navigator.onLine) {
+    toast('📵 इंटरनेट चालू होने पर ही डेटा सिंक होगा');
+    return;
+  }
   const drafts = getDrafts();
-  if (!drafts.length) return;
+  if (!drafts.length) {
+    toast('✅ सिंक करने के लिए कोई ऑफलाइन डेटा नहीं है');
+    return;
+  }
+
+  // Persist stable keys before sending, including drafts saved by older app versions.
+  const prepared = drafts.map((d) => ({ ...d, client_key: d.client_key || makeKey('offline') }));
+  localStorage.setItem(DRAFTS_KEY, JSON.stringify(prepared));
+  isSyncingDrafts = true;
+  const btn = document.getElementById('rw-sync-drafts');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ सिंक हो रहा है…'; }
+
   const remaining = [];
   let sent = 0;
-  for (const d of drafts) {
-    const res = await api('/api/rw/submissions', {
-      method: 'POST',
-      body: {
-        sub_type: d.sub_type,
-        entry_date: d.entry_date,
-        payload: d.payload,
-        attachments: d.attachments,
-        voice_note: d.voice_note,
-        confirm_duplicate: true,
-        allow_additional: true,
-      },
-    });
-    if (res.ok) sent++;
-    else remaining.push(d);
+  let failed = 0;
+  try {
+    for (const d of prepared) {
+      if (!navigator.onLine) {
+        remaining.push(d, ...prepared.slice(prepared.indexOf(d) + 1));
+        break;
+      }
+      try {
+        const res = await api('/api/rw/submissions', {
+          method: 'POST',
+          body: {
+            sub_type: d.sub_type,
+            entry_date: d.entry_date,
+            payload: d.payload,
+            attachments: d.attachments || [],
+            voice_note: d.voice_note || '',
+            client_key: d.client_key,
+            confirm_duplicate: true,
+            allow_additional: true,
+          },
+        });
+        if (res?.ok) sent++;
+        else { failed++; remaining.push(d); }
+      } catch {
+        failed++;
+        remaining.push(d);
+      }
+    }
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(remaining));
+    await bootstrap();
+    toast(sent
+      ? `✅ ${sent} एंट्री सिंक हुईं · ${remaining.length} बाकी`
+      : '⚠️ डेटा सिंक नहीं हुआ। ड्राफ़्ट सुरक्षित रखे गए हैं।');
+  } finally {
+    isSyncingDrafts = false;
+    render();
   }
-  localStorage.setItem(DRAFTS_KEY, JSON.stringify(remaining));
-  toast(sent > 0 ? `✅ ${sent} ड्राफ़्ट सेव हो गए` : 'ड्राफ़्ट भेजने में समस्या');
-  await bootstrap();
 }
 
 // ---------- Totals Calculator (Day-wise & Month-wise) ----------
