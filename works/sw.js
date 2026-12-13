@@ -1,10 +1,11 @@
-const CACHE = 'rudra-works-v8';
+const CACHE = 'rudra-works-v9';
 const ASSETS = [
   './',
   'index.html',
   'download.html',
   'works.css',
   'i18n.js',
+  'sb-adapter.js',
   'works.js',
   'manager.js',
   'reports.js',

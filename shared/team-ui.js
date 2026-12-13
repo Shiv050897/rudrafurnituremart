@@ -2,35 +2,111 @@
 // mountTeam(element, supabaseClient, { myEmail }) — add / remove logins, set passwords, change roles.
 // Everything goes through the "team-admin" function, which checks the caller is the owner.
 const FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/team-admin';
+const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
 const PROXY_FN = '/api/team-admin';
 const ROLE = { staff: ['👔', 'MD', 'MD'], senior_carpenter: ['🔨', 'सीनियर कारीगर', 'Senior carpenter'], admin: ['👑', 'एडमिन', 'Admin'] };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (t) => t ? new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 
+async function getFreshAccessToken(supabase) {
+  let { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (session.expires_at && session.expires_at < nowSec + 45) {
+    try {
+      const { data } = await supabase.auth.refreshSession();
+      if (data?.session) session = data.session;
+    } catch { /* use existing session */ }
+  }
+  return session?.access_token || null;
+}
+
+async function fallbackTeamListFromDb(supabase) {
+  try {
+    const { data: rpcList, error: rpcErr } = await supabase.rpc('team_admin_list');
+    if (!rpcErr && Array.isArray(rpcList)) return { ok: true, team: rpcList };
+  } catch { /* try table query */ }
+  try {
+    const [auRes, invRes] = await Promise.all([
+      supabase.from('admin_users').select('user_id,email,role,created_at').order('created_at', { ascending: true }),
+      supabase.from('staff_invites').select('email,role'),
+    ]);
+    if (!auRes.error && Array.isArray(auRes.data)) {
+      const byEmail = new Map();
+      for (const r of auRes.data) {
+        const em = String(r.email || r.user_id || '').toLowerCase();
+        if (em) byEmail.set(em, { email: em, role: r.role || 'staff', status: 'active', last_sign_in_at: null });
+      }
+      for (const inv of Array.isArray(invRes.data) ? invRes.data : []) {
+        const em = String(inv.email || '').toLowerCase();
+        if (em && !byEmail.has(em)) byEmail.set(em, { email: em, role: inv.role || 'staff', status: 'invited', last_sign_in_at: null });
+      }
+      return { ok: true, team: [...byEmail.values()] };
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
 async function callTeamAdmin(supabase, body) {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return { ok: false, message: 'दोबारा लॉग इन करें · Please log in again' };
+  const token = await getFreshAccessToken(supabase);
+  if (!token) return { ok: false, message: 'दोबारा लॉग इन करें · Please log in again' };
+
   const init = {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SB_KEY,
+      Authorization: 'Bearer ' + token,
+    },
     body: JSON.stringify(body),
   };
-  // Prefer same-origin proxy (works on all preview/deployed domains without CORS blocks)
-  try {
-    const r = await fetch(PROXY_FN, init);
-    if (r.status !== 404 && r.status !== 405) {
+
+  const isProdSite = /^(www\.)?rudrafurnituremart\.com$/i.test(window.location.hostname || '');
+  const tryProxy = async () => {
+    try {
+      const r = await fetch(PROXY_FN, { ...init, credentials: 'same-origin' });
+      const ct = String(r.headers.get('content-type') || '').toLowerCase();
+      if (r.status !== 404 && r.status !== 405 && ct.includes('application/json')) {
+        const data = await r.json().catch(() => null);
+        if (data && typeof data === 'object') return data;
+      }
+    } catch { /* proxy unavailable */ }
+    return null;
+  };
+  const tryDirect = async () => {
+    try {
+      const r = await fetch(FN, init);
       const data = await r.json().catch(() => null);
       if (data && typeof data === 'object') return data;
+      return { ok: false, message: `सर्वर त्रुटि (${r.status}) · Server error` };
+    } catch {
+      return null;
     }
-  } catch { /* fall back to direct Supabase Edge Function on static hosts */ }
-  try {
-    const r = await fetch(FN, init);
-    const data = await r.json().catch(() => null);
-    if (data && typeof data === 'object') return data;
-    return { ok: false, message: `सर्वर त्रुटि (${r.status}) · Server error` };
-  } catch {
-    return { ok: false, message: 'इंटरनेट देखें · Check internet' };
+  };
+
+  // On rudrafurnituremart.com (Cloudflare Pages static host), hit Supabase Edge Function directly first.
+  // On preview / Express server origins, hit same-origin proxy first to avoid Edge Function CORS blocks.
+  const first = isProdSite ? await tryDirect() : await tryProxy();
+  if (first) return first;
+  const second = isProdSite ? await tryProxy() : await tryDirect();
+  if (second) return second;
+
+  // If listing team members failed due to CORS on a preview domain, read directly via Supabase RLS
+  if (body?.action === 'list') {
+    const fb = await fallbackTeamListFromDb(supabase);
+    if (fb) return fb;
   }
+
+  if (!navigator.onLine) {
+    return { ok: false, message: 'इंटरनेट बंद है · You appear to be offline' };
+  }
+  if (!isProdSite) {
+    return {
+      ok: false,
+      message: 'टीम लॉगिन सेवा इस प्रीव्यू लिंक पर ब्लॉक है — कृपया rudrafurnituremart.com/admin/ से खोलें · Open rudrafurnituremart.com/admin/ to manage team logins',
+    };
+  }
+  return { ok: false, message: 'टीम सेवा से संपर्क नहीं हो पाया — कृपया दोबारा कोशिश करें · Could not reach team service, please retry' };
 }
 const CSS = `
 .rt-team{--ok:#15803D;--bad:#B42318;--ln:#E2D0B3;font-size:16px}

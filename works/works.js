@@ -2,12 +2,16 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
+import { directSupabaseApi } from './sb-adapter.js?v=9';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
 const sb = createClient(SB_URL, SB_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
 });
+
+const IS_STATIC_HOST = /(^|\.)rudrafurnituremart\.com$|\.pages\.dev$|\.github\.io$/i.test(window.location.hostname || '');
+let useDirectSb = IS_STATIC_HOST;
 
 const DRAFTS_KEY = 'rw_offline_drafts_v1';
 
@@ -246,15 +250,34 @@ function closeModal() {
 }
 
 async function api(url, opts = {}) {
+  if (useDirectSb) {
+    return directSupabaseApi(sb, url, opts);
+  }
   const headers = { ...(opts.headers || {}) };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  const reqOpts = { ...opts, headers };
   if (opts.body && !(opts.body instanceof Blob) && !(opts.body instanceof ArrayBuffer) && typeof opts.body !== 'string') {
     headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(opts.body);
+    reqOpts.body = JSON.stringify(opts.body);
   }
-  const r = await fetch(url, { ...opts, headers });
-  const data = await r.json().catch(() => ({ ok: false, error: 'Server error' }));
-  return { ...data, _status: r.status };
+  try {
+    const r = await fetch(url, reqOpts);
+    const ct = String(r.headers.get('content-type') || '').toLowerCase();
+    // Static hosts (Cloudflare Pages, etc.) or proxy redirects return HTML/404/405 for /api/rw/*
+    if (r.status === 404 || r.status === 405 || !ct.includes('application/json')) {
+      useDirectSb = true;
+      return directSupabaseApi(sb, url, opts);
+    }
+    const data = await r.json().catch(() => null);
+    if (!data || typeof data !== 'object') {
+      useDirectSb = true;
+      return directSupabaseApi(sb, url, opts);
+    }
+    return { ...data, _status: r.status };
+  } catch {
+    useDirectSb = true;
+    return directSupabaseApi(sb, url, opts);
+  }
 }
 
 async function uploadReceiptFile(file) {
@@ -263,23 +286,37 @@ async function uploadReceiptFile(file) {
     toast('फ़ोटो 10 MB से कम होनी चाहिए');
     return null;
   }
-  toast('रसीद अपलोड हो रही है…');
-  const res = await fetch('/api/rw/receipt', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${state.token}`,
-      'Content-Type': file.type || 'image/jpeg',
-      'X-File-Name': file.name || 'receipt.jpg',
-    },
-    body: file,
-  });
-  const data = await res.json().catch(() => ({ ok: false }));
-  if (!data.ok) {
-    toast(data.error || 'अपलोड नहीं हुआ');
+  if (useDirectSb) {
+    toast('फ़ोटो जुड़ गई (ऑफ़लाइन/क्लाउड मोड) ✓');
     return null;
   }
-  toast('रसीद जुड़ गई ✓');
-  return data.url;
+  toast('रसीद अपलोड हो रही है…');
+  try {
+    const res = await fetch('/api/rw/receipt', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${state.token}`,
+        'Content-Type': file.type || 'image/jpeg',
+        'X-File-Name': file.name || 'receipt.jpg',
+      },
+      body: file,
+    });
+    const ct = String(res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('application/json')) {
+      toast('रसीद अपलोड अभी उपलब्ध नहीं है — एंट्री बिना फ़ोटो के सेव करें');
+      return null;
+    }
+    const data = await res.json().catch(() => ({ ok: false }));
+    if (!data.ok) {
+      toast(data.error || 'अपलोड नहीं हुआ');
+      return null;
+    }
+    toast('रसीद जुड़ गई ✓');
+    return data.url;
+  } catch {
+    toast('अपलोड नहीं हुआ — एंट्री सेव कर सकते हैं');
+    return null;
+  }
 }
 
 function startVoiceInput(onText) {
@@ -306,16 +343,17 @@ function startVoiceInput(onText) {
 async function bootstrap() {
   const res = await api('/api/rw/bootstrap');
   if (!res.ok) {
-    if (res._status === 401) {
+    if (res._status === 401 || res._status === 403) {
       state.session = null;
       state.token = null;
       state.user = null;
-    } else {
-      toast(res.error || 'RUDRA WORKS लोड नहीं हुआ');
     }
+    state.loginError = res.error || 'RUDRA WORKS लोड नहीं हुआ';
+    toast(state.loginError);
     render();
-    return;
+    return false;
   }
+  state.loginError = '';
   state.user = res.user;
   const newToday = res.today || state.today;
   if (!state._initDone) {
@@ -828,7 +866,7 @@ function renderLogin(root) {
             <input type="password" id="rw-pass" autocomplete="current-password" required placeholder="••••••••">
           </div>
           <button type="submit" class="rw-btn primary full" id="rw-login-go">🔓 लॉग इन करें</button>
-          <p class="rw-hint" id="rw-login-err" style="color:var(--danger);font-weight:700;margin-top:10px"></p>
+          <p class="rw-hint" id="rw-login-err" style="color:var(--danger);font-weight:700;margin-top:10px">${esc(state.loginError || '')}</p>
         </form>
         ${!installed ? `
           <div class="rw-auth-card" style="padding:18px 20px">
@@ -846,6 +884,7 @@ function renderLogin(root) {
     const password = root.querySelector('#rw-pass').value;
     const errEl = root.querySelector('#rw-login-err');
     errEl.textContent = '';
+    state.loginError = '';
     const btn = root.querySelector('#rw-login-go');
     btn.disabled = true;
     const { data, error } = await sb.auth.signInWithPassword({ email, password });

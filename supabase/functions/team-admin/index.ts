@@ -23,7 +23,8 @@ const BAN = "876000h"; // ~100 years
 
 function cors(req: Request) {
   const o = req.headers.get("Origin") || "";
-  return { "Access-Control-Allow-Origin": ORIGINS.includes(o) ? o : ORIGINS[0], "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
+  const allowed = ORIGINS.includes(o) || /^https:\/\/[a-z0-9-]+\.(pages\.dev|run\.app)$/i.test(o) || /^http:\/\/localhost(:\d+)?$/i.test(o);
+  return { "Access-Control-Allow-Origin": allowed ? o : ORIGINS[0], "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
 }
 const pwProblem = (p: unknown) => typeof p !== "string" || p.length < 8 ? "पासवर्ड कम से कम 8 अक्षर का हो · Password must be at least 8 characters"
   : p.length > 72 ? "पासवर्ड बहुत लंबा है · Password too long" : !/[0-9]/.test(p) || !/[A-Za-z]/.test(p) ? "पासवर्ड में अक्षर और अंक दोनों हों · Use letters and numbers" : "";

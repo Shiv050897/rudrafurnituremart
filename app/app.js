@@ -1346,7 +1346,7 @@ let teamUi = null;
 async function loadTeam() {
   if (myRole !== 'admin') return;
   if (teamUi) { teamUi.reload(); return; }
-  const { mountTeam } = await import('../shared/team-ui.js?v=4');
+  const { mountTeam } = await import('../shared/team-ui.js?v=5');
   teamUi = mountTeam($('#team-ui'), supabase, { myEmail });
 }
 
@@ -1354,7 +1354,7 @@ let accountsUi = null;
 async function loadAccounts() {
   if (myRole !== 'admin') return;
   if (accountsUi) { accountsUi.reload(); return; }
-  const { mountAccounts } = await import('../shared/team-ui.js?v=4');
+  const { mountAccounts } = await import('../shared/team-ui.js?v=5');
   accountsUi = mountAccounts($('#accounts-ui'), supabase, { myEmail });
 }
 

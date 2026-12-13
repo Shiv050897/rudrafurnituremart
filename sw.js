@@ -2,7 +2,7 @@
 // phone so the app opens fast on a slow village network and still shows the
 // shop (address, phone, photos) when the internet is off.
 // The Rudra Management app (/app/) and admin (/admin/) are left alone.
-const VERSION = 'rudra-shop-v22';
+const VERSION = 'rudra-shop-v23';
 const SHELL = ['/', '/index.html', '/product.html', '/styles.css?v=hindi21', '/script.js?v=pay4', '/product-page.js?v=6', '/pdp.js?v=6', '/order-bill.html', '/get-app.html', '/manifest.webmanifest', '/icons/rudra-192.png', '/favicon.svg', '/images/upi-qr-phonepe.png'];
 const IMG_CACHE = 'rudra-shop-img-v1';
 const MAX_IMAGES = 120;
@@ -24,7 +24,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === location.origin && (url.pathname.startsWith('/app/') || url.pathname.startsWith('/admin/') || url.pathname === '/sw.js')) return;
+  if (url.origin === location.origin && (url.pathname.startsWith('/app/') || url.pathname.startsWith('/admin/') || url.pathname.startsWith('/works/') || url.pathname.startsWith('/api/') || url.pathname.startsWith('/shared/') || url.pathname === '/sw.js')) return;
 
   // Our own photos: show the saved copy at once, refresh in the background.
   // (Product photos from Supabase storage are left to the browser's normal cache.)
