@@ -1,0 +1,1616 @@
+import express from 'express';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
+
+export const RW_CATEGORIES = [
+  {
+    code: 'raw_material',
+    icon: '🪵',
+    hi: 'कच्चा माल',
+    en: 'Raw Material',
+    ledger: 'raw_material',
+    isHousehold: false,
+    subItems: [
+      { code: 'wood', hi: 'लकड़ी', en: 'Wood' },
+      { code: 'plywood', hi: 'प्लाईवुड', en: 'Plywood' },
+      { code: 'mdf', hi: 'MDF बोर्ड', en: 'MDF' },
+      { code: 'hardware', hi: 'हार्डवेयर', en: 'Hardware' },
+      { code: 'nails_screws', hi: 'कील और पेंच', en: 'Nails & Screws' },
+      { code: 'fevicol', hi: 'फ़ेविकोल / गोंद', en: 'Fevicol & Adhesives' },
+      { code: 'paint_polish', hi: 'पेंट और पॉलिश', en: 'Paint & Polish' },
+      { code: 'foam_fabric', hi: 'फ़ोम और कपड़ा', en: 'Foam & Fabric' },
+      { code: 'glass_fittings', hi: 'काँच और फ़िटिंग', en: 'Glass & Fittings' },
+      { code: 'other_material', hi: 'अन्य कच्चा माल', en: 'Other Materials' },
+    ],
+  },
+  { code: 'diesel_petrol', icon: '⛽', hi: 'डीजल / पेट्रोल', en: 'Diesel / Petrol', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+  { code: 'vehicle_rent', icon: '🚚', hi: 'गाड़ी किराया', en: 'Vehicle Rent', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+  { code: 'loading_unloading', icon: '📦', hi: 'सामान चढ़ाना-उतारना', en: 'Loading / Unloading', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+  { code: 'food_refreshments', icon: '🍛', hi: 'खाना-पानी', en: 'Food / Refreshments', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+  { code: 'home_expenses', icon: '🏠', hi: 'घर का खर्च', en: 'Home Expenses', ledger: 'home_expenses', isHousehold: true, subItems: [] },
+  { code: 'electricity', icon: '⚡', hi: 'बिजली खर्च', en: 'Electricity', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+  { code: 'machine_repair', icon: '🔧', hi: 'मशीन मरम्मत', en: 'Machine Repair', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+  { code: 'tools_purchase', icon: '🛠️', hi: 'औजार खरीदना', en: 'Tools Purchase', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+  { code: 'furniture_transport', icon: '🚛', hi: 'फर्नीचर ढुलाई', en: 'Furniture Transportation', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+  { code: 'customer_site', icon: '🏡', hi: 'ग्राहक साइट खर्च', en: 'Customer Site Expenses', ledger: 'project_expenses', isHousehold: false, subItems: [] },
+  { code: 'other_expenses', icon: '🧾', hi: 'अन्य खर्च', en: 'Other Expenses', ledger: 'operating_expenses', isHousehold: false, subItems: [] },
+];
+
+const CAT_MAP = new Map(RW_CATEGORIES.map((c) => [c.code, c]));
+
+const ALLOWED_RECEIPT_MIME = new Map([
+  ['image/jpeg', 'jpg'],
+  ['image/png', 'png'],
+  ['image/webp', 'webp'],
+  ['image/heic', 'heic'],
+  ['image/heif', 'heif'],
+]);
+
+const EXT_TO_RECEIPT_MIME = new Map([
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['webp', 'image/webp'],
+  ['heic', 'image/heic'],
+  ['heif', 'image/heif'],
+]);
+
+const SAFE_ATTACHMENT_RE = /^(\/uploads\/receipts\/[a-zA-Z0-9._-]+|https:\/\/[a-zA-Z0-9.-]+\/storage\/v1\/object\/.+)$/;
+
+function todayIST() {
+  return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+}
+
+function cleanStr(v, max = 240) {
+  return String(v ?? '').trim().slice(0, max);
+}
+
+function cleanPhone(v) {
+  let d = String(v ?? '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return /^[6-9][0-9]{9}$/.test(d) ? d : '';
+}
+
+function num(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+function cleanDate(v) {
+  const s = String(v || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : todayIST();
+}
+
+function cleanMode(v) {
+  const m = String(v || 'cash').toLowerCase();
+  return ['cash', 'upi', 'bank', 'mixed'].includes(m) ? m : 'cash';
+}
+
+function cleanAttachments(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .map((u) => String(u || '').trim())
+    .filter((u) => SAFE_ATTACHMENT_RE.test(u))
+    .slice(0, 6);
+}
+
+function createEmptyStore() {
+  return {
+    version: 1,
+    seq: 0,
+    submissions: [],
+    ledgers: [],
+    audit_logs: [],
+    workers: [],
+    customers: [],
+    creditors: [],
+    notifications: [],
+  };
+}
+
+export function computeWageEarned(dailyRate, status, overtimePay = 0) {
+  const rate = num(dailyRate);
+  const ot = num(overtimePay);
+  if (status === 'present') return Math.round((rate + ot) * 100) / 100;
+  if (status === 'half_day') return Math.round((rate * 0.5 + ot) * 100) / 100;
+  if (status === 'absent' || status === 'leave') return ot;
+  return 0;
+}
+
+export function postApprovedLedgers(store, sub, actor) {
+  // Remove any prior ledger entries for this submission (idempotent on admin override)
+  store.ledgers = store.ledgers.filter((l) => l.submission_id !== sub.id);
+
+  const payload = sub.current_payload || {};
+  const dt = sub.entry_date || todayIST();
+  const approvedAt = new Date().toISOString();
+  const base = {
+    submission_id: sub.id,
+    rw_code: sub.rw_code,
+    entry_date: dt,
+    approved_by: actor.id,
+    approved_by_email: actor.email,
+    approved_at: approvedAt,
+    submitted_by: sub.submitted_by,
+    submitted_by_name: sub.submitted_by_name,
+  };
+
+  const addLedger = (entry) => {
+    store.ledgers.push({
+      id: crypto.randomUUID(),
+      ...base,
+      is_new_revenue: false,
+      is_fresh_expense: false,
+      is_household: false,
+      ...entry,
+    });
+  };
+
+  if (sub.sub_type === 'money_received') {
+    const items = Array.isArray(payload.sources) ? payload.sources : [];
+    for (const it of items) {
+      const amount = num(it.amount);
+      if (amount <= 0) continue;
+      const src = it.source || 'customer_payment';
+      const isRevenue = src === 'furniture_sale' || src === 'customer_payment';
+      addLedger({
+        ledger_name: 'cash_inflow',
+        direction: 'in',
+        amount,
+        is_new_revenue: isRevenue,
+        payment_mode: cleanMode(it.payment_mode),
+        category_code: src,
+        party_name: cleanStr(it.customer_name, 120),
+        party_phone: cleanPhone(it.customer_phone),
+        order_id: it.order_id || null,
+        project_id: it.project_id || null,
+        description: cleanStr(it.note || src, 240),
+        metadata: { source: src },
+      });
+    }
+  } else if (sub.sub_type === 'customer_recovery') {
+    const received = num(payload.received_today);
+    const prevDue = num(payload.previous_outstanding);
+    const remDue = Math.max(0, Math.round((prevDue - received) * 100) / 100);
+    if (received > 0) {
+      // NEVER treat customer recovery as new sales revenue!
+      addLedger({
+        ledger_name: 'cash_inflow',
+        direction: 'in',
+        amount: received,
+        is_new_revenue: false,
+        payment_mode: cleanMode(payload.payment_mode),
+        category_code: 'customer_recovery',
+        party_name: cleanStr(payload.customer_name, 120),
+        party_phone: cleanPhone(payload.customer_phone),
+        order_id: payload.order_id || null,
+        project_id: payload.project_id || null,
+        description: cleanStr(`Outstanding recovery: ${payload.customer_name || ''}`, 240),
+        metadata: { due_before: prevDue, due_after: remDue, customer_id: payload.customer_id || null },
+      });
+      addLedger({
+        ledger_name: 'customer_receivables',
+        direction: 'in',
+        amount: received,
+        is_new_revenue: false,
+        payment_mode: cleanMode(payload.payment_mode),
+        category_code: 'customer_recovery',
+        party_name: cleanStr(payload.customer_name, 120),
+        party_phone: cleanPhone(payload.customer_phone),
+        order_id: payload.order_id || null,
+        project_id: payload.project_id || null,
+        description: cleanStr(payload.note || 'Customer outstanding recovery', 240),
+        metadata: { due_before: prevDue, due_after: remDue, customer_id: payload.customer_id || null },
+      });
+      // Update tracked customer balance if in store.customers
+      const cust = store.customers.find(
+        (c) => (payload.customer_id && c.id === payload.customer_id) ||
+          (payload.customer_name && c.name.toLowerCase() === String(payload.customer_name).toLowerCase())
+      );
+      if (cust) {
+        cust.recovered_total = Math.round(((cust.recovered_total || 0) + received) * 100) / 100;
+        cust.updated_at = approvedAt;
+      }
+    }
+  } else if (sub.sub_type === 'attendance_wages') {
+    const rows = Array.isArray(payload.workers) ? payload.workers : [];
+    for (const w of rows) {
+      const earned = computeWageEarned(w.daily_wage, w.attendance_status, w.overtime_pay);
+      const paid = num(w.paid_today);
+      const remaining = Math.round((earned - paid) * 100) / 100;
+      addLedger({
+        ledger_name: 'carpenter_attendance',
+        direction: 'memo',
+        amount: 0,
+        worker_id: w.worker_id || null,
+        party_name: cleanStr(w.worker_name, 120),
+        category_code: w.attendance_status || 'present',
+        description: cleanStr(`${w.worker_name}: ${w.attendance_status}${num(w.overtime_hours) > 0 ? ` + ${num(w.overtime_hours)}h OT` : ''}`, 240),
+        metadata: {
+          attendance_status: w.attendance_status || 'present',
+          daily_wage: num(w.daily_wage),
+          overtime_hours: num(w.overtime_hours),
+          overtime_pay: num(w.overtime_pay),
+        },
+      });
+      addLedger({
+        ledger_name: 'carpenter_wages',
+        direction: 'out',
+        amount: earned,
+        is_fresh_expense: true,
+        payment_mode: cleanMode(w.payment_mode),
+        worker_id: w.worker_id || null,
+        party_name: cleanStr(w.worker_name, 120),
+        category_code: 'daily_wages',
+        description: cleanStr(`Earned ₹${earned}, Paid ₹${paid}, Bal ₹${remaining}`, 240),
+        metadata: {
+          attendance_status: w.attendance_status || 'present',
+          daily_wage: num(w.daily_wage),
+          overtime_pay: num(w.overtime_pay),
+          wage_earned: earned,
+          paid_today: paid,
+          remaining_payable: remaining,
+        },
+      });
+      if (paid > 0) {
+        addLedger({
+          ledger_name: 'cash_outflow',
+          direction: 'out',
+          amount: paid,
+          is_fresh_expense: true,
+          payment_mode: cleanMode(w.payment_mode),
+          worker_id: w.worker_id || null,
+          party_name: cleanStr(w.worker_name, 120),
+          category_code: 'daily_wages',
+          description: cleanStr(`Wage paid to ${w.worker_name}`, 240),
+          metadata: { wage_earned: earned, paid_today: paid, remaining_payable: remaining },
+        });
+      }
+    }
+  } else if (sub.sub_type === 'daily_expenses') {
+    const items = Array.isArray(payload.expenses) ? payload.expenses : [];
+    for (const ex of items) {
+      const amount = num(ex.amount);
+      if (amount <= 0) continue;
+      const cat = CAT_MAP.get(ex.category_code) || CAT_MAP.get('other_expenses');
+      const isHousehold = cat.isHousehold === true;
+      addLedger({
+        ledger_name: 'cash_outflow',
+        direction: 'out',
+        amount,
+        is_fresh_expense: !isHousehold,
+        is_household: isHousehold,
+        payment_mode: cleanMode(ex.payment_mode),
+        category_code: cat.code,
+        sub_item_code: cleanStr(ex.sub_item_code, 60) || null,
+        party_name: cleanStr(ex.paid_to, 120),
+        order_id: ex.order_id || null,
+        project_id: ex.project_id || null,
+        description: cleanStr(ex.description || cat.en, 240),
+        metadata: { category_hi: cat.hi, category_en: cat.en, customer_project_label: cleanStr(ex.customer_project_label, 120) },
+      });
+
+      // Specific expense ledger routing
+      if (isHousehold) {
+        addLedger({
+          ledger_name: 'home_expenses',
+          direction: 'out',
+          amount,
+          is_fresh_expense: false,
+          is_household: true,
+          payment_mode: cleanMode(ex.payment_mode),
+          category_code: cat.code,
+          party_name: cleanStr(ex.paid_to, 120),
+          description: cleanStr(ex.description || cat.hi, 240),
+          metadata: { category_hi: cat.hi, category_en: cat.en },
+        });
+      } else if (cat.code === 'raw_material') {
+        addLedger({
+          ledger_name: 'raw_material',
+          direction: 'out',
+          amount,
+          is_fresh_expense: true,
+          payment_mode: cleanMode(ex.payment_mode),
+          category_code: cat.code,
+          sub_item_code: cleanStr(ex.sub_item_code, 60) || 'other_material',
+          party_name: cleanStr(ex.paid_to, 120),
+          order_id: ex.order_id || null,
+          project_id: ex.project_id || null,
+          description: cleanStr(ex.description || ex.sub_item_label || cat.hi, 240),
+          metadata: { sub_item_label: cleanStr(ex.sub_item_label, 80), customer_project_label: cleanStr(ex.customer_project_label, 120) },
+        });
+      } else {
+        addLedger({
+          ledger_name: 'operating_expenses',
+          direction: 'out',
+          amount,
+          is_fresh_expense: true,
+          payment_mode: cleanMode(ex.payment_mode),
+          category_code: cat.code,
+          party_name: cleanStr(ex.paid_to, 120),
+          order_id: ex.order_id || null,
+          project_id: ex.project_id || null,
+          description: cleanStr(ex.description || cat.hi, 240),
+          metadata: { category_hi: cat.hi, category_en: cat.en, customer_project_label: cleanStr(ex.customer_project_label, 120) },
+        });
+      }
+
+      // Also track in Project-wise Expense Ledger if linked to a customer/project or Customer Site Expense
+      if (!isHousehold && (cat.code === 'customer_site' || ex.project_id || ex.order_id || ex.customer_project_label)) {
+        addLedger({
+          ledger_name: 'project_expenses',
+          direction: 'out',
+          amount,
+          is_fresh_expense: true,
+          payment_mode: cleanMode(ex.payment_mode),
+          category_code: cat.code,
+          sub_item_code: cleanStr(ex.sub_item_code, 60) || null,
+          party_name: cleanStr(ex.paid_to, 120),
+          order_id: ex.order_id || null,
+          project_id: ex.project_id || null,
+          description: cleanStr(ex.description || cat.hi, 240),
+          metadata: { customer_project_label: cleanStr(ex.customer_project_label || ex.paid_to || 'Site Expense', 120) },
+        });
+      }
+    }
+  } else if (sub.sub_type === 'dues_paid') {
+    const paid = num(payload.amount_paid);
+    const prevDue = num(payload.previous_outstanding);
+    const remDue = Math.max(0, Math.round((prevDue - paid) * 100) / 100);
+    if (paid > 0) {
+      // NEVER double-count settling a prior liability as a fresh expense!
+      addLedger({
+        ledger_name: 'cash_outflow',
+        direction: 'out',
+        amount: paid,
+        is_fresh_expense: false,
+        payment_mode: cleanMode(payload.payment_mode),
+        category_code: cleanStr(payload.liability_type || 'supplier', 60),
+        party_name: cleanStr(payload.creditor_name, 120),
+        creditor_id: payload.creditor_id || null,
+        worker_id: payload.worker_id || null,
+        description: cleanStr(`Dues paid to ${payload.creditor_name || ''}`, 240),
+        metadata: { due_before: prevDue, due_after: remDue, liability_type: payload.liability_type || 'supplier' },
+      });
+      addLedger({
+        ledger_name: 'supplier_payables',
+        direction: 'out',
+        amount: paid,
+        is_fresh_expense: false,
+        payment_mode: cleanMode(payload.payment_mode),
+        category_code: cleanStr(payload.liability_type || 'supplier', 60),
+        party_name: cleanStr(payload.creditor_name, 120),
+        creditor_id: payload.creditor_id || null,
+        worker_id: payload.worker_id || null,
+        description: cleanStr(payload.note || 'Liability settlement', 240),
+        metadata: { due_before: prevDue, due_after: remDue, liability_type: payload.liability_type || 'supplier' },
+      });
+
+      if (payload.liability_type === 'carpenter_arrears' && payload.worker_id) {
+        addLedger({
+          ledger_name: 'carpenter_wages',
+          direction: 'out',
+          amount: 0,
+          is_fresh_expense: false,
+          payment_mode: cleanMode(payload.payment_mode),
+          worker_id: payload.worker_id,
+          party_name: cleanStr(payload.creditor_name, 120),
+          category_code: 'wage_arrears_paid',
+          description: cleanStr(`Wage arrears settled ₹${paid}`, 240),
+          metadata: { wage_earned: 0, paid_today: paid, remaining_payable: -paid },
+        });
+      }
+
+      const cred = store.creditors.find((c) => payload.creditor_id && c.id === payload.creditor_id);
+      if (cred) {
+        cred.paid_total = Math.round(((cred.paid_total || 0) + paid) * 100) / 100;
+        cred.updated_at = approvedAt;
+      }
+    }
+  }
+}
+
+export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }) {
+  const DATA_DIR = path.join(BASE_DIR, 'data');
+  const STORE_PATH = path.join(DATA_DIR, 'rudra_works_store.json');
+  const RECEIPT_UPLOAD_DIR = path.join(BASE_DIR, 'uploads', 'receipts');
+
+  let storeCache = null;
+  let writeChain = Promise.resolve();
+
+  async function loadStore() {
+    if (storeCache) return storeCache;
+    try {
+      const raw = await fs.readFile(STORE_PATH, 'utf8');
+      const parsed = JSON.parse(raw);
+      storeCache = { ...createEmptyStore(), ...parsed };
+    } catch {
+      storeCache = createEmptyStore();
+    }
+    return storeCache;
+  }
+
+  async function saveStore(store, tokenForMirror = null) {
+    storeCache = store;
+    const json = JSON.stringify(store, null, 2);
+    writeChain = writeChain.then(async () => {
+      await fs.mkdir(DATA_DIR, { recursive: true });
+      const tmp = `${STORE_PATH}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+      await fs.writeFile(tmp, json, 'utf8');
+      await fs.rename(tmp, STORE_PATH);
+    });
+    await writeChain;
+
+    // Best-effort mirror to Supabase site_settings when manager/admin token present
+    if (tokenForMirror) {
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/site_settings?on_conflict=key`, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${tokenForMirror}`,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates,return=minimal',
+          },
+          body: JSON.stringify({ key: 'rudra_works_store_v1', value: store }),
+        });
+      } catch {
+        // non-blocking mirror
+      }
+    }
+  }
+
+  async function hydrateFromSupabaseIfEmpty(store, token) {
+    if (store.submissions.length > 0 || store.seq > 0) return store;
+    try {
+      const r = await fetch(
+        `${SUPABASE_URL}/rest/v1/site_settings?select=value&key=eq.rudra_works_store_v1&limit=1`,
+        { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` } }
+      );
+      if (r.ok) {
+        const rows = await r.json();
+        if (Array.isArray(rows) && rows[0]?.value && typeof rows[0].value === 'object') {
+          const remote = { ...createEmptyStore(), ...rows[0].value };
+          if (remote.submissions.length > 0 || remote.seq > 0 || remote.workers.length > 0) {
+            await saveStore(remote);
+            return remote;
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return store;
+  }
+
+  async function verifyTeamUser(authHeader) {
+    const m = String(authHeader || '').match(/^Bearer\s+(.+)$/i);
+    if (!m) return { ok: false, status: 401, error: 'लॉग इन आवश्यक है · Login required' };
+    const token = m[1].trim();
+    if (!token) return { ok: false, status: 401, error: 'लॉग इन आवश्यक है · Login required' };
+
+    try {
+      const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+      });
+      if (!userRes.ok) {
+        return { ok: false, status: 401, error: 'सेशन समाप्त हो गया, फिर से लॉग इन करें · Session expired' };
+      }
+      const user = await userRes.json();
+      if (!user?.id) return { ok: false, status: 401, error: 'Invalid session' };
+
+      const roleRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/admin_users?select=user_id,role&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+        { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` } }
+      );
+      if (!roleRes.ok) {
+        return { ok: false, status: 403, error: 'अनुमति नहीं · Team account verification failed' };
+      }
+      const rows = await roleRes.json();
+      if (!Array.isArray(rows) || !rows[0]?.role) {
+        return { ok: false, status: 403, error: 'आपका खाता टीम में शामिल नहीं है · Not an authorized team member' };
+      }
+      const role = rows[0].role;
+      const nameFromEmail = String(user.user_metadata?.full_name || user.user_metadata?.name || (user.email || '').split('@')[0] || 'Worker').trim();
+      return {
+        ok: true,
+        user: {
+          id: user.id,
+          email: user.email || '',
+          name: nameFromEmail,
+          role, // 'admin' | 'staff' | 'senior_carpenter'
+          isManager: role === 'admin' || role === 'staff',
+          isAdmin: role === 'admin',
+          token,
+        },
+      };
+    } catch (err) {
+      console.error('RW auth error:', err);
+      return { ok: false, status: 502, error: 'Auth service unreachable' };
+    }
+  }
+
+  async function fetchSupabaseLookups(token, store) {
+    const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` };
+    const safeFetch = async (url) => {
+      try {
+        const r = await fetch(url, { headers });
+        if (!r.ok) return [];
+        const d = await r.json();
+        return Array.isArray(d) ? d : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const [sbWorkers, sbOrders, sbPayments, sbProjects, sbDues] = await Promise.all([
+      safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,phone,role,daily_rate,active&order=name.asc`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,total,status,created_at&status=neq.cancelled&order=created_at.desc&limit=250`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/customer_payment_submissions?select=order_id,amount,status&status=eq.verified&limit=500`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/projects?select=id,project_code,order_id,order_number,customer_name,project_name,status,approved_order_value&order=created_at.desc&limit=200`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/shop_dues?select=id,kind,party,phone,amount,paid,note,settled_at&settled_at=is.null&limit=200`),
+    ]);
+
+    // Merge workers: Supabase shop_workers + store.workers overrides/additions
+    const workerMap = new Map();
+    for (const w of sbWorkers) {
+      workerMap.set(w.id, {
+        id: w.id,
+        name: w.name,
+        phone: w.phone || '',
+        role: w.role || 'कारीगर',
+        daily_wage: num(w.daily_rate),
+        active: w.active !== false,
+        source: 'supabase',
+      });
+    }
+    for (const sw of store.workers) {
+      const existing = workerMap.get(sw.id);
+      workerMap.set(sw.id, {
+        ...(existing || {}),
+        ...sw,
+        daily_wage: num(sw.daily_wage),
+        active: sw.active !== false,
+      });
+    }
+    const workers = [...workerMap.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
+    // Compute customer outstanding map from orders + verified payments + shop_dues('they_owe') + RW approved recoveries + store.customers
+    const paidByOrder = new Map();
+    for (const p of sbPayments) {
+      paidByOrder.set(p.order_id, (paidByOrder.get(p.order_id) || 0) + num(p.amount));
+    }
+    const rwRecoveredByOrder = new Map();
+    const rwRecoveredByCustomer = new Map();
+    for (const l of store.ledgers) {
+      if (l.ledger_name === 'customer_receivables' && l.direction === 'in') {
+        if (l.order_id) rwRecoveredByOrder.set(l.order_id, (rwRecoveredByOrder.get(l.order_id) || 0) + num(l.amount));
+        const key = String(l.party_name || '').trim().toLowerCase();
+        if (key) rwRecoveredByCustomer.set(key, (rwRecoveredByCustomer.get(key) || 0) + num(l.amount));
+      }
+    }
+
+    const custMap = new Map();
+    const upsertCust = (name, phone, addDue, orderObj = null) => {
+      const cleanN = cleanStr(name, 120);
+      if (!cleanN) return;
+      const key = cleanN.toLowerCase();
+      if (!custMap.has(key)) {
+        custMap.set(key, {
+          id: `cust_${crypto.createHash('sha1').update(key).digest('hex').slice(0, 12)}`,
+          name: cleanN,
+          phone: cleanPhone(phone),
+          outstanding: 0,
+          orders: [],
+        });
+      }
+      const c = custMap.get(key);
+      if (!c.phone && phone) c.phone = cleanPhone(phone);
+      c.outstanding = Math.max(0, Math.round((c.outstanding + addDue) * 100) / 100);
+      if (orderObj) c.orders.push(orderObj);
+    };
+
+    for (const o of sbOrders) {
+      const paid = (paidByOrder.get(o.id) || 0) + (rwRecoveredByOrder.get(o.id) || 0);
+      const due = Math.max(0, Math.round((num(o.total) - paid) * 100) / 100);
+      upsertCust(o.customer_name, o.phone, due, {
+        id: o.id,
+        order_number: o.order_number || o.id.slice(0, 8),
+        total: num(o.total),
+        paid,
+        due,
+      });
+    }
+    for (const d of sbDues) {
+      if (d.kind === 'they_owe') {
+        const due = Math.max(0, num(d.amount) - num(d.paid));
+        upsertCust(d.party, d.phone, due);
+      }
+    }
+    for (const sc of store.customers) {
+      const baseDue = Math.max(0, num(sc.opening_due) - num(sc.recovered_total));
+      upsertCust(sc.name, sc.phone, baseDue);
+    }
+
+    // Subtract customer-level recoveries not tied to a specific order
+    for (const [key, cust] of custMap.entries()) {
+      const orderRec = cust.orders.reduce((s, o) => s + (rwRecoveredByOrder.get(o.id) || 0), 0);
+      const totalRec = rwRecoveredByCustomer.get(key) || 0;
+      const unlinkedRec = Math.max(0, totalRec - orderRec);
+      if (unlinkedRec > 0) {
+        cust.outstanding = Math.max(0, Math.round((cust.outstanding - unlinkedRec) * 100) / 100);
+      }
+    }
+    const customers = [...custMap.values()].sort((a, b) => b.outstanding - a.outstanding || a.name.localeCompare(b.name));
+
+    // Creditors / Suppliers: shop_dues('we_owe') + store.creditors
+    const credMap = new Map();
+    for (const d of sbDues) {
+      if (d.kind === 'we_owe') {
+        const rem = Math.max(0, num(d.amount) - num(d.paid));
+        credMap.set(`sb_${d.id}`, {
+          id: `sb_${d.id}`,
+          name: d.party,
+          phone: d.phone || '',
+          creditor_type: 'supplier',
+          opening_due: num(d.amount),
+          paid_total: num(d.paid),
+          remaining_due: rem,
+          note: d.note || '',
+        });
+      }
+    }
+    for (const c of store.creditors) {
+      const rem = Math.max(0, Math.round((num(c.opening_due) - num(c.paid_total)) * 100) / 100);
+      credMap.set(c.id, { ...c, remaining_due: rem });
+    }
+    // Also subtract RW approved supplier_payables for sb_ creditors
+    for (const l of store.ledgers) {
+      if (l.ledger_name === 'supplier_payables' && l.creditor_id && String(l.creditor_id).startsWith('sb_')) {
+        const c = credMap.get(l.creditor_id);
+        if (c) {
+          c.paid_total = Math.round((c.paid_total + num(l.amount)) * 100) / 100;
+          c.remaining_due = Math.max(0, Math.round((c.opening_due - c.paid_total) * 100) / 100);
+        }
+      }
+    }
+    const creditors = [...credMap.values()].sort((a, b) => b.remaining_due - a.remaining_due || a.name.localeCompare(b.name));
+
+    const projects = sbProjects.map((p) => ({
+      id: p.id,
+      project_code: p.project_code,
+      order_id: p.order_id,
+      order_number: p.order_number,
+      customer_name: p.customer_name,
+      project_name: p.project_name,
+      status: p.status,
+      approved_order_value: num(p.approved_order_value),
+    }));
+
+    return { workers, customers, creditors, projects };
+  }
+
+  async function syncApprovedToLegacySupabase(sub, token) {
+    // Best-effort sync to existing shop_cashbook so legacy screens stay consistent
+    const headers = {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    };
+    const dt = sub.entry_date || todayIST();
+    const p = sub.current_payload || {};
+    const rows = [];
+    if (sub.sub_type === 'money_received') {
+      for (const s of p.sources || []) {
+        if (num(s.amount) > 0) {
+          rows.push({
+            entry_date: dt,
+            direction: 'in',
+            category: s.source === 'furniture_sale' ? 'फ़र्नीचर बिक्री' : s.source === 'other_income' ? 'अन्य आमदनी' : 'ग्राहक से पैसा',
+            amount: num(s.amount),
+            mode: cleanMode(s.payment_mode) === 'mixed' ? 'cash' : cleanMode(s.payment_mode),
+            party: cleanStr(s.customer_name || sub.submitted_by_name, 120),
+            note: cleanStr(`[${sub.rw_code}] ${s.note || ''}`, 280),
+          });
+        }
+      }
+    } else if (sub.sub_type === 'customer_recovery' && num(p.received_today) > 0) {
+      rows.push({
+        entry_date: dt,
+        direction: 'in',
+        category: 'पुराना बकाया मिला',
+        amount: num(p.received_today),
+        mode: cleanMode(p.payment_mode) === 'mixed' ? 'cash' : cleanMode(p.payment_mode),
+        party: cleanStr(p.customer_name, 120),
+        note: cleanStr(`[${sub.rw_code}] Customer recovery`, 280),
+      });
+    } else if (sub.sub_type === 'daily_expenses') {
+      for (const ex of p.expenses || []) {
+        if (num(ex.amount) > 0) {
+          const cat = CAT_MAP.get(ex.category_code);
+          rows.push({
+            entry_date: dt,
+            direction: 'out',
+            category: cat ? cat.hi : 'अन्य खर्च',
+            amount: num(ex.amount),
+            mode: cleanMode(ex.payment_mode) === 'mixed' ? 'cash' : cleanMode(ex.payment_mode),
+            party: cleanStr(ex.paid_to || sub.submitted_by_name, 120),
+            note: cleanStr(`[${sub.rw_code}] ${ex.description || ''}`, 280),
+          });
+        }
+      }
+    } else if (sub.sub_type === 'dues_paid' && num(p.amount_paid) > 0) {
+      rows.push({
+        entry_date: dt,
+        direction: 'out',
+        category: 'बकाया चुकाया',
+        amount: num(p.amount_paid),
+        mode: cleanMode(p.payment_mode) === 'mixed' ? 'cash' : cleanMode(p.payment_mode),
+        party: cleanStr(p.creditor_name, 120),
+        note: cleanStr(`[${sub.rw_code}] ${p.note || ''}`, 280),
+      });
+    } else if (sub.sub_type === 'attendance_wages') {
+      for (const w of p.workers || []) {
+        if (num(w.paid_today) > 0) {
+          rows.push({
+            entry_date: dt,
+            direction: 'out',
+            category: 'मज़दूरी',
+            amount: num(w.paid_today),
+            mode: cleanMode(w.payment_mode) === 'mixed' ? 'cash' : cleanMode(w.payment_mode),
+            party: cleanStr(w.worker_name, 120),
+            note: cleanStr(`[${sub.rw_code}] ${w.attendance_status}`, 280),
+          });
+        }
+      }
+    }
+    if (rows.length > 0) {
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/shop_cashbook`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(rows),
+        });
+      } catch {
+        // non-blocking legacy sync
+      }
+    }
+  }
+
+  function validateAndNormalizePayload(subType, rawPayload, workersList) {
+    const p = rawPayload && typeof rawPayload === 'object' ? rawPayload : {};
+    const workerById = new Map(workersList.map((w) => [w.id, w]));
+
+    if (subType === 'money_received') {
+      const rawSources = Array.isArray(p.sources) ? p.sources : [];
+      const sources = rawSources
+        .map((s) => ({
+          source: ['customer_payment', 'furniture_sale', 'other_income'].includes(s.source) ? s.source : 'customer_payment',
+          customer_name: cleanStr(s.customer_name, 120),
+          customer_phone: cleanPhone(s.customer_phone),
+          amount: num(s.amount),
+          payment_mode: cleanMode(s.payment_mode),
+          note: cleanStr(s.note, 260),
+          order_id: cleanStr(s.order_id, 64) || null,
+          project_id: cleanStr(s.project_id, 64) || null,
+        }))
+        .filter((s) => s.amount > 0);
+      if (!sources.length) return { ok: false, error: 'कम से कम एक रक़म भरें · Enter at least one valid amount' };
+      const total = Math.round(sources.reduce((sum, s) => sum + s.amount, 0) * 100) / 100;
+      const modes = new Set(sources.map((s) => s.payment_mode));
+      const mode = modes.size === 1 ? [...modes][0] : 'mixed';
+      return {
+        ok: true,
+        entryGroup: 'money_in',
+        totalAmount: total,
+        paymentMode: mode,
+        summaryTitle: sources.length === 1
+          ? `${sources[0].customer_name || (sources[0].source === 'furniture_sale' ? 'फ़र्नीचर बिक्री' : sources[0].source === 'other_income' ? 'अन्य आमदनी' : 'ग्राहक से पैसा')}`
+          : `${sources.length} स्रोतों से पैसा प्राप्त`,
+        payload: { sources, note: cleanStr(p.note, 300) },
+      };
+    }
+
+    if (subType === 'customer_recovery') {
+      const custName = cleanStr(p.customer_name, 120);
+      const received = num(p.received_today);
+      const prev = num(p.previous_outstanding);
+      if (!custName) return { ok: false, error: 'ग्राहक का नाम चुनें · Select or add customer name' };
+      if (received <= 0) return { ok: false, error: 'आज मिली रक़म भरें · Enter amount received today' };
+      const rem = Math.max(0, Math.round((prev - received) * 100) / 100);
+      return {
+        ok: true,
+        entryGroup: 'money_in',
+        totalAmount: received,
+        paymentMode: cleanMode(p.payment_mode),
+        summaryTitle: `बकाया वसूली · ${custName}`,
+        payload: {
+          customer_id: cleanStr(p.customer_id, 80) || null,
+          customer_name: custName,
+          customer_phone: cleanPhone(p.customer_phone),
+          order_id: cleanStr(p.order_id, 64) || null,
+          order_label: cleanStr(p.order_label, 120),
+          project_id: cleanStr(p.project_id, 64) || null,
+          previous_outstanding: prev,
+          received_today: received,
+          remaining_outstanding: rem,
+          payment_mode: cleanMode(p.payment_mode),
+          note: cleanStr(p.note, 300),
+        },
+      };
+    }
+
+    if (subType === 'attendance_wages') {
+      const rawWorkers = Array.isArray(p.workers) ? p.workers : [];
+      const workers = rawWorkers
+        .map((w) => {
+          const master = workerById.get(w.worker_id);
+          // Workers CANNOT alter approved daily wage rates — always enforce master daily_wage when known!
+          const officialRate = master ? num(master.daily_wage) : num(w.daily_wage);
+          const st = ['present', 'absent', 'half_day', 'leave'].includes(w.attendance_status) ? w.attendance_status : 'present';
+          const otHrs = num(w.overtime_hours);
+          const otPay = num(w.overtime_pay);
+          const earned = computeWageEarned(officialRate, st, otPay);
+          const paid = num(w.paid_today);
+          return {
+            worker_id: cleanStr(w.worker_id, 80),
+            worker_name: master ? master.name : cleanStr(w.worker_name, 120),
+            attendance_status: st,
+            daily_wage: officialRate,
+            overtime_hours: otHrs,
+            overtime_pay: otPay,
+            wage_earned: earned,
+            paid_today: paid,
+            remaining_payable: Math.round((earned - paid) * 100) / 100,
+            payment_mode: cleanMode(w.payment_mode),
+            note: cleanStr(w.note, 200),
+          };
+        })
+        .filter((w) => w.worker_name);
+      if (!workers.length) return { ok: false, error: 'कम से कम एक कारीगर की हाजिरी चुनें · Select at least one worker' };
+      const totalEarned = Math.round(workers.reduce((s, w) => s + w.wage_earned, 0) * 100) / 100;
+      const totalPaid = Math.round(workers.reduce((s, w) => s + w.paid_today, 0) * 100) / 100;
+      const totalRem = Math.round((totalEarned - totalPaid) * 100) / 100;
+      const modes = new Set(workers.filter((w) => w.paid_today > 0).map((w) => w.payment_mode));
+      return {
+        ok: true,
+        entryGroup: 'money_out',
+        totalAmount: totalPaid,
+        paymentMode: modes.size === 1 ? [...modes][0] : (modes.size > 1 ? 'mixed' : 'cash'),
+        summaryTitle: `हाजिरी व मजदूरी (${workers.length} कारीगर)`,
+        payload: {
+          workers,
+          total_wages_payable: totalEarned,
+          total_wages_paid: totalPaid,
+          remaining_wages: totalRem,
+          note: cleanStr(p.note, 300),
+        },
+      };
+    }
+
+    if (subType === 'daily_expenses') {
+      const rawExp = Array.isArray(p.expenses) ? p.expenses : [];
+      const expenses = rawExp
+        .map((e) => {
+          const cat = CAT_MAP.get(e.category_code) || CAT_MAP.get('other_expenses');
+          const subObj = cat.subItems.find((si) => si.code === e.sub_item_code);
+          return {
+            category_code: cat.code,
+            category_hi: cat.hi,
+            category_en: cat.en,
+            is_household: cat.isHousehold,
+            sub_item_code: subObj ? subObj.code : cleanStr(e.sub_item_code, 60) || null,
+            sub_item_label: subObj ? `${subObj.hi} (${subObj.en})` : cleanStr(e.sub_item_label, 80),
+            description: cleanStr(e.description, 240),
+            amount: num(e.amount),
+            payment_mode: cleanMode(e.payment_mode),
+            paid_to: cleanStr(e.paid_to, 120),
+            order_id: cleanStr(e.order_id, 64) || null,
+            project_id: cleanStr(e.project_id, 64) || null,
+            customer_project_label: cleanStr(e.customer_project_label, 120),
+          };
+        })
+        .filter((e) => e.amount > 0);
+      if (!expenses.length) return { ok: false, error: 'कम से कम एक खर्च भरें · Add at least one expense' };
+      const total = Math.round(expenses.reduce((s, e) => s + e.amount, 0) * 100) / 100;
+      const modes = new Set(expenses.map((e) => e.payment_mode));
+      return {
+        ok: true,
+        entryGroup: 'money_out',
+        totalAmount: total,
+        paymentMode: modes.size === 1 ? [...modes][0] : 'mixed',
+        summaryTitle: expenses.length === 1
+          ? `${expenses[0].category_hi}${expenses[0].sub_item_label ? ' · ' + expenses[0].sub_item_label : ''}`
+          : `${expenses.length} खर्च (${expenses[0].category_hi} आदि)`,
+        payload: { expenses, note: cleanStr(p.note, 300) },
+      };
+    }
+
+    if (subType === 'dues_paid') {
+      const credName = cleanStr(p.creditor_name, 120);
+      const paid = num(p.amount_paid);
+      const prev = num(p.previous_outstanding);
+      if (!credName) return { ok: false, error: 'सप्लायर / व्यक्ति का नाम चुनें · Select creditor/supplier' };
+      if (paid <= 0) return { ok: false, error: 'चुकाई गई रक़म भरें · Enter amount paid today' };
+      const rem = Math.max(0, Math.round((prev - paid) * 100) / 100);
+      const lType = ['supplier', 'material_supplier', 'vehicle_rent', 'carpenter_arrears', 'borrowed_money', 'other'].includes(p.liability_type)
+        ? p.liability_type
+        : 'supplier';
+      return {
+        ok: true,
+        entryGroup: 'money_out',
+        totalAmount: paid,
+        paymentMode: cleanMode(p.payment_mode),
+        summaryTitle: `बकाया भुगतान · ${credName}`,
+        payload: {
+          liability_type: lType,
+          creditor_id: cleanStr(p.creditor_id, 80) || null,
+          worker_id: cleanStr(p.worker_id, 80) || null,
+          creditor_name: credName,
+          previous_outstanding: prev,
+          amount_paid: paid,
+          remaining_outstanding: rem,
+          payment_mode: cleanMode(p.payment_mode),
+          note: cleanStr(p.note, 300),
+        },
+      };
+    }
+
+    return { ok: false, error: 'Invalid submission type' };
+  }
+
+  function computeManagerKpis(store, lookups) {
+    const today = todayIST();
+    const monthPrefix = today.slice(0, 7);
+
+    let todayIn = 0;
+    let todayOut = 0;
+    let monthExpenses = 0;
+    let monthHomeExpenses = 0;
+    let monthRevenue = 0;
+
+    for (const l of store.ledgers) {
+      const amt = num(l.amount);
+      if (l.ledger_name === 'cash_inflow' && l.entry_date === today) todayIn += amt;
+      if (l.ledger_name === 'cash_outflow' && l.entry_date === today) todayOut += amt;
+      if (l.entry_date?.startsWith(monthPrefix)) {
+        if (l.ledger_name === 'cash_outflow' && l.is_fresh_expense && !l.is_household) monthExpenses += amt;
+        if (l.ledger_name === 'home_expenses') monthHomeExpenses += amt;
+        if (l.ledger_name === 'cash_inflow' && l.is_new_revenue) monthRevenue += amt;
+      }
+    }
+
+    const pendingCount = store.submissions.filter((s) => s.status === 'pending').length;
+    const correctionCount = store.submissions.filter((s) => s.status === 'correction_requested').length;
+    const totalCustomerDues = lookups.customers.reduce((s, c) => s + num(c.outstanding), 0);
+    const totalSupplierDues = lookups.creditors.reduce((s, c) => s + num(c.remaining_due), 0);
+
+    // Carpenter wage payables from approved carpenter_wages ledger
+    let wagePayables = 0;
+    for (const l of store.ledgers) {
+      if (l.ledger_name === 'carpenter_wages') {
+        wagePayables += Number(l.metadata?.remaining_payable || 0);
+      }
+    }
+    wagePayables = Math.max(0, Math.round(wagePayables * 100) / 100);
+
+    return {
+      today_date: today,
+      today_money_in: Math.round(todayIn * 100) / 100,
+      today_money_out: Math.round(todayOut * 100) / 100,
+      today_net_cash: Math.round((todayIn - todayOut) * 100) / 100,
+      pending_approvals: pendingCount,
+      correction_requests: correctionCount,
+      total_customer_dues: Math.round(totalCustomerDues * 100) / 100,
+      total_supplier_dues: Math.round(totalSupplierDues * 100) / 100,
+      carpenter_wage_payables: wagePayables,
+      monthly_business_expenses: Math.round(monthExpenses * 100) / 100,
+      monthly_home_expenses: Math.round(monthHomeExpenses * 100) / 100,
+      monthly_revenue: Math.round(monthRevenue * 100) / 100,
+    };
+  }
+
+  // 1. Receipt Photo Upload (Authenticated team members, strictly confined to /uploads/receipts/)
+  app.post('/api/rw/receipt', express.raw({ type: '*/*', limit: '11mb' }), async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    try {
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        return res.status(400).json({ ok: false, error: 'Empty receipt file' });
+      }
+      if (req.body.length > 10 * 1024 * 1024) {
+        return res.status(413).json({ ok: false, error: 'रसीद फ़ोटो 10 MB से कम होनी चाहिए · Max 10 MB' });
+      }
+      const rawName = cleanStr(req.headers['x-file-name'] || 'receipt.jpg', 100);
+      const rawExt = (rawName.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const rawMime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      const mime = ALLOWED_RECEIPT_MIME.has(rawMime) ? rawMime : (EXT_TO_RECEIPT_MIME.get(rawExt) || '');
+      const ext = ALLOWED_RECEIPT_MIME.get(mime);
+      if (!ext) {
+        return res.status(415).json({ ok: false, error: 'केवल JPG, PNG या WebP फ़ोटो अपलोड करें · Image files only' });
+      }
+
+      const fileName = `rw-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+      await fs.mkdir(RECEIPT_UPLOAD_DIR, { recursive: true });
+      const resolved = path.resolve(RECEIPT_UPLOAD_DIR, fileName);
+      if (!resolved.startsWith(path.resolve(RECEIPT_UPLOAD_DIR) + path.sep)) {
+        return res.status(400).json({ ok: false, error: 'Invalid filename' });
+      }
+      await fs.writeFile(resolved, req.body);
+      return res.json({ ok: true, url: `/uploads/receipts/${fileName}`, size: req.body.length, mime });
+    } catch (err) {
+      console.error('RW receipt upload error:', err);
+      return res.status(500).json({ ok: false, error: 'Receipt upload failed' });
+    }
+  });
+
+  // 2. Role-Scoped Bootstrap Endpoint
+  app.get('/api/rw/bootstrap', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    let store = await loadStore();
+    store = await hydrateFromSupabaseIfEmpty(store, auth.user.token);
+    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+
+    const { user } = auth;
+    const myNotifications = store.notifications
+      .filter((n) => n.user_id === user.id || (user.isManager && n.for_manager))
+      .slice(-30)
+      .reverse();
+
+    if (!user.isManager) {
+      // Carpenter view: STRICTLY scoped to own submissions; NO access to other workers or business ledgers
+      const mySubmissions = store.submissions
+        .filter((s) => s.submitted_by === user.id)
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+      // Return today's already-submitted worker attendance keys so UI can warn immediately
+      const attendanceTaken = [];
+      for (const s of store.submissions) {
+        if (s.sub_type === 'attendance_wages' && s.status !== 'rejected') {
+          for (const w of s.current_payload?.workers || []) {
+            attendanceTaken.push({ date: s.entry_date, worker_id: w.worker_id, worker_name: w.worker_name, status: s.status });
+          }
+        }
+      }
+
+      return res.json({
+        ok: true,
+        user: { id: user.id, email: user.email, name: user.name, role: user.role, isManager: false, isAdmin: false },
+        today: todayIST(),
+        categories: RW_CATEGORIES,
+        workers: lookups.workers.filter((w) => w.active),
+        customers: lookups.customers.map((c) => ({ id: c.id, name: c.name, phone: c.phone, outstanding: c.outstanding, orders: c.orders })),
+        creditors: lookups.creditors.map((c) => ({ id: c.id, name: c.name, creditor_type: c.creditor_type, remaining_due: c.remaining_due })),
+        projects: lookups.projects.map((p) => ({ id: p.id, project_code: p.project_code, customer_name: p.customer_name, project_name: p.project_name })),
+        submissions: mySubmissions,
+        attendance_taken: attendanceTaken,
+        notifications: myNotifications,
+      });
+    }
+
+    // Manager / Admin view: full control center
+    const allSubmissions = [...store.submissions].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const attendanceTaken = [];
+    for (const s of store.submissions) {
+      if (s.sub_type === 'attendance_wages' && s.status !== 'rejected') {
+        for (const w of s.current_payload?.workers || []) {
+          attendanceTaken.push({ date: s.entry_date, worker_id: w.worker_id, worker_name: w.worker_name, status: s.status });
+        }
+      }
+    }
+
+    return res.json({
+      ok: true,
+      user: { id: user.id, email: user.email, name: user.name, role: user.role, isManager: true, isAdmin: user.isAdmin },
+      today: todayIST(),
+      categories: RW_CATEGORIES,
+      workers: lookups.workers,
+      customers: lookups.customers,
+      creditors: lookups.creditors,
+      projects: lookups.projects,
+      submissions: allSubmissions,
+      ledgers: store.ledgers,
+      audit_logs: [...store.audit_logs].reverse().slice(0, 300),
+      kpis: computeManagerKpis(store, lookups),
+      attendance_taken: attendanceTaken,
+      notifications: myNotifications,
+    });
+  });
+
+  // 3. Create Submission (ALWAYS Pending Approval — Never Direct Ledger Write)
+  app.post('/api/rw/submissions', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const store = await loadStore();
+    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const body = req.body || {};
+    const subType = cleanStr(body.sub_type, 40);
+    const entryDate = cleanDate(body.entry_date);
+
+    const validated = validateAndNormalizePayload(subType, body.payload, lookups.workers);
+    if (!validated.ok) return res.status(400).json({ ok: false, error: validated.error });
+
+    // Prevent duplicate attendance for same worker and date (unless prior entry was rejected)
+    if (subType === 'attendance_wages') {
+      const existingOnDate = new Set();
+      for (const s of store.submissions) {
+        if (s.sub_type === 'attendance_wages' && s.entry_date === entryDate && s.status !== 'rejected') {
+          for (const w of s.current_payload?.workers || []) {
+            existingOnDate.add((w.worker_id || w.worker_name || '').toLowerCase());
+          }
+        }
+      }
+      const dupWorkers = validated.payload.workers.filter((w) =>
+        existingOnDate.has((w.worker_id || w.worker_name || '').toLowerCase())
+      );
+      if (dupWorkers.length > 0) {
+        return res.status(409).json({
+          ok: false,
+          code: 'DUPLICATE_ATTENDANCE',
+          error: `इन कारीगरों की ${entryDate} की हाजिरी पहले ही दर्ज है: ${dupWorkers.map((w) => w.worker_name).join(', ')} · Duplicate attendance blocked`,
+        });
+      }
+    }
+
+    // Soft duplicate warning check (same submitter, date, sub_type, totalAmount within 30 min)
+    if (!body.confirm_duplicate) {
+      const thirtyMinAgo = Date.now() - 30 * 60 * 1000;
+      const dup = store.submissions.find(
+        (s) =>
+          s.submitted_by === auth.user.id &&
+          s.sub_type === subType &&
+          s.entry_date === entryDate &&
+          s.status !== 'rejected' &&
+          Math.abs(num(s.total_amount) - validated.totalAmount) < 0.01 &&
+          new Date(s.created_at).getTime() >= thirtyMinAgo
+      );
+      if (dup) {
+        return res.status(409).json({
+          ok: false,
+          code: 'POSSIBLE_DUPLICATE',
+          existing_code: dup.rw_code,
+          error: `ऐसी ही एंट्री (${dup.rw_code}, ₹${dup.total_amount}) अभी कुछ देर पहले भेजी गई थी। क्या फिर भी भेजना है? · Similar entry already submitted`,
+        });
+      }
+    }
+
+    store.seq = (store.seq || 0) + 1;
+    const yr = entryDate.slice(0, 4);
+    const rwCode = `RW-${yr}-${String(store.seq).padStart(5, '0')}`;
+    const nowIso = new Date().toISOString();
+
+    const submission = {
+      id: crypto.randomUUID(),
+      rw_code: rwCode,
+      entry_group: validated.entryGroup,
+      sub_type: subType,
+      status: 'pending', // STRICT: ALWAYS pending — never directly approved!
+      entry_date: entryDate,
+      total_amount: validated.totalAmount,
+      payment_mode: validated.paymentMode,
+      summary_title: validated.summaryTitle,
+      notes: cleanStr(body.notes || validated.payload.note, 400),
+      voice_note: cleanStr(body.voice_note, 600),
+      attachments: cleanAttachments(body.attachments),
+      original_payload: structuredClone(validated.payload), // IMMUTABLE
+      current_payload: structuredClone(validated.payload),
+      revision_count: 1,
+      submitted_by: auth.user.id,
+      submitted_by_email: auth.user.email,
+      submitted_by_name: cleanStr(body.submitted_by_name || auth.user.name, 100),
+      reviewed_by: null,
+      reviewed_by_email: null,
+      reviewed_at: null,
+      review_reason: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    store.submissions.push(submission);
+    store.audit_logs.push({
+      id: crypto.randomUUID(),
+      submission_id: submission.id,
+      rw_code: rwCode,
+      action: 'submitted',
+      previous_status: null,
+      new_status: 'pending',
+      actor_id: auth.user.id,
+      actor_email: auth.user.email,
+      actor_name: submission.submitted_by_name,
+      actor_role: auth.user.role,
+      reason: null,
+      payload_snapshot: structuredClone(validated.payload),
+      created_at: nowIso,
+    });
+    store.notifications.push({
+      id: crypto.randomUUID(),
+      for_manager: true,
+      user_id: null,
+      rw_code: rwCode,
+      type: 'new_submission',
+      message_hi: `${submission.submitted_by_name} ने नई एंट्री (${rwCode} · ₹${submission.total_amount}) मंज़ूरी के लिए भेजी।`,
+      message_en: `${submission.submitted_by_name} submitted ${rwCode} (₹${submission.total_amount}) for approval.`,
+      created_at: nowIso,
+    });
+
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.status(201).json({ ok: true, submission });
+  });
+
+  // 4. Resubmit After Correction Request (Owner of submission ONLY; preserves original_payload!)
+  app.patch('/api/rw/submissions/:id/resubmit', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const store = await loadStore();
+    const sub = store.submissions.find((s) => s.id === req.params.id);
+    if (!sub) return res.status(404).json({ ok: false, error: 'Entry not found' });
+
+    if (sub.submitted_by !== auth.user.id && !auth.user.isManager) {
+      return res.status(403).json({ ok: false, error: 'आप केवल अपनी एंट्री सुधार सकते हैं · Not your submission' });
+    }
+    if (sub.status !== 'correction_requested') {
+      return res.status(400).json({ ok: false, error: 'केवल सुधार माँगी गई एंट्री ही दोबारा भेजी जा सकती है · Only correction_requested entries can be resubmitted' });
+    }
+
+    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const body = req.body || {};
+    const validated = validateAndNormalizePayload(sub.sub_type, body.payload, lookups.workers);
+    if (!validated.ok) return res.status(400).json({ ok: false, error: validated.error });
+
+    const nowIso = new Date().toISOString();
+    const prevStatus = sub.status;
+    sub.entry_date = cleanDate(body.entry_date || sub.entry_date);
+    sub.total_amount = validated.totalAmount;
+    sub.payment_mode = validated.paymentMode;
+    sub.summary_title = validated.summaryTitle;
+    sub.notes = cleanStr(body.notes ?? sub.notes, 400);
+    sub.voice_note = cleanStr(body.voice_note ?? sub.voice_note, 600);
+    if (Array.isArray(body.attachments)) sub.attachments = cleanAttachments(body.attachments);
+    // CRITICAL: original_payload is NEVER modified; only current_payload updates
+    sub.current_payload = structuredClone(validated.payload);
+    sub.revision_count = (sub.revision_count || 1) + 1;
+    sub.status = 'pending';
+    sub.updated_at = nowIso;
+
+    store.audit_logs.push({
+      id: crypto.randomUUID(),
+      submission_id: sub.id,
+      rw_code: sub.rw_code,
+      action: 'resubmitted',
+      previous_status: prevStatus,
+      new_status: 'pending',
+      actor_id: auth.user.id,
+      actor_email: auth.user.email,
+      actor_name: auth.user.name,
+      actor_role: auth.user.role,
+      reason: cleanStr(body.resubmit_note || 'Worker submitted corrected entry', 300),
+      payload_snapshot: structuredClone(validated.payload),
+      created_at: nowIso,
+    });
+    store.notifications.push({
+      id: crypto.randomUUID(),
+      for_manager: true,
+      user_id: null,
+      rw_code: sub.rw_code,
+      type: 'resubmitted',
+      message_hi: `${sub.submitted_by_name} ने ${sub.rw_code} में सुधार करके फिर से भेजा (Rev #${sub.revision_count})।`,
+      message_en: `${sub.submitted_by_name} resubmitted corrected entry ${sub.rw_code} (Rev #${sub.revision_count}).`,
+      created_at: nowIso,
+    });
+
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.json({ ok: true, submission: sub });
+  });
+
+  // 5. Manager Approval / Rejection / Correction Request (STRICTLY Manager or Admin — 403 for Carpenters!)
+  app.post('/api/rw/submissions/:id/review', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    if (!auth.user.isManager) {
+      return res.status(403).json({
+        ok: false,
+        error: 'केवल मैनेजर या एडमिन एंट्री मंज़ूर/अस्वीकृत कर सकते हैं · Manager or Admin role required',
+      });
+    }
+
+    const store = await loadStore();
+    const sub = store.submissions.find((s) => s.id === req.params.id);
+    if (!sub) return res.status(404).json({ ok: false, error: 'Submission not found' });
+
+    const action = cleanStr(req.body?.action, 30);
+    const reason = cleanStr(req.body?.reason, 400);
+    if (!['approve', 'reject', 'request_correction'].includes(action)) {
+      return res.status(400).json({ ok: false, error: 'Invalid review action' });
+    }
+    if ((action === 'reject' || action === 'request_correction') && !reason) {
+      return res.status(400).json({ ok: false, error: 'कारण लिखना ज़रूरी है · Reason is required' });
+    }
+    if (sub.status === 'approved') {
+      return res.status(400).json({ ok: false, error: 'यह एंट्री पहले से मंज़ूर है · Already approved' });
+    }
+    if (sub.status === 'rejected') {
+      return res.status(400).json({ ok: false, error: 'यह एंट्री अस्वीकृत हो चुकी है · Already rejected' });
+    }
+
+    const prevStatus = sub.status;
+    const nowIso = new Date().toISOString();
+    sub.status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'correction_requested';
+    sub.reviewed_by = auth.user.id;
+    sub.reviewed_by_email = auth.user.email;
+    sub.reviewed_at = nowIso;
+    sub.review_reason = reason || null;
+    sub.updated_at = nowIso;
+
+    if (action === 'approve') {
+      postApprovedLedgers(store, sub, auth.user);
+      await syncApprovedToLegacySupabase(sub, auth.user.token);
+    }
+
+    store.audit_logs.push({
+      id: crypto.randomUUID(),
+      submission_id: sub.id,
+      rw_code: sub.rw_code,
+      action: action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'correction_requested',
+      previous_status: prevStatus,
+      new_status: sub.status,
+      actor_id: auth.user.id,
+      actor_email: auth.user.email,
+      actor_name: auth.user.name,
+      actor_role: auth.user.role,
+      reason: reason || null,
+      payload_snapshot: structuredClone(sub.current_payload),
+      created_at: nowIso,
+    });
+
+    const msgMap = {
+      approve: {
+        hi: `आपकी एंट्री ${sub.rw_code} (₹${sub.total_amount}) मैनेजर ने मंज़ूर कर दी है ✅`,
+        en: `Your entry ${sub.rw_code} (₹${sub.total_amount}) was approved.`,
+      },
+      reject: {
+        hi: `एंट्री ${sub.rw_code} अस्वीकृत की गई: ${reason}`,
+        en: `Entry ${sub.rw_code} was rejected: ${reason}`,
+      },
+      request_correction: {
+        hi: `एंट्री ${sub.rw_code} में सुधार माँगा गया है: ${reason}`,
+        en: `Correction requested for ${sub.rw_code}: ${reason}`,
+      },
+    };
+    store.notifications.push({
+      id: crypto.randomUUID(),
+      for_manager: false,
+      user_id: sub.submitted_by,
+      rw_code: sub.rw_code,
+      type: sub.status,
+      message_hi: msgMap[action].hi,
+      message_en: msgMap[action].en,
+      created_at: nowIso,
+    });
+
+    await saveStore(store, auth.user.token);
+    return res.json({ ok: true, submission: sub });
+  });
+
+  // 6. Admin-Only Exceptional Correction on Approved Record (Full Audit Trail Preserved)
+  app.post('/api/rw/admin-correction/:id', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    if (!auth.user.isAdmin) {
+      return res.status(403).json({ ok: false, error: 'केवल एडमिन (Owner) मंज़ूर रिकॉर्ड में सुधार कर सकते हैं · Admin only' });
+    }
+
+    const store = await loadStore();
+    const sub = store.submissions.find((s) => s.id === req.params.id);
+    if (!sub) return res.status(404).json({ ok: false, error: 'Submission not found' });
+
+    const reason = cleanStr(req.body?.reason, 400);
+    if (!reason) return res.status(400).json({ ok: false, error: 'सुधार का कारण अनिवार्य है · Mandatory audit reason required' });
+
+    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const validated = validateAndNormalizePayload(sub.sub_type, req.body?.payload, lookups.workers);
+    if (!validated.ok) return res.status(400).json({ ok: false, error: validated.error });
+
+    const nowIso = new Date().toISOString();
+    sub.entry_date = cleanDate(req.body?.entry_date || sub.entry_date);
+    sub.total_amount = validated.totalAmount;
+    sub.payment_mode = validated.paymentMode;
+    sub.summary_title = validated.summaryTitle;
+    sub.current_payload = structuredClone(validated.payload);
+    sub.revision_count = (sub.revision_count || 1) + 1;
+    sub.review_reason = `Admin adjustment: ${reason}`;
+    sub.updated_at = nowIso;
+
+    if (sub.status === 'approved') {
+      postApprovedLedgers(store, sub, auth.user);
+    }
+
+    store.audit_logs.push({
+      id: crypto.randomUUID(),
+      submission_id: sub.id,
+      rw_code: sub.rw_code,
+      action: 'admin_override',
+      previous_status: sub.status,
+      new_status: sub.status,
+      actor_id: auth.user.id,
+      actor_email: auth.user.email,
+      actor_name: auth.user.name,
+      actor_role: 'admin',
+      reason,
+      payload_snapshot: structuredClone(validated.payload),
+      created_at: nowIso,
+    });
+
+    await saveStore(store, auth.user.token);
+    return res.json({ ok: true, submission: sub });
+  });
+
+  // 7. Worker & Daily Wage Management (Manager / Admin ONLY — 403 for Carpenters!)
+  app.post('/api/rw/workers', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    if (!auth.user.isManager) {
+      return res.status(403).json({ ok: false, error: 'केवल मैनेजर कारीगर जोड़ सकते हैं · Manager only' });
+    }
+
+    const name = cleanStr(req.body?.name, 100);
+    const phone = cleanPhone(req.body?.phone);
+    const role = cleanStr(req.body?.role || 'कारीगर', 60);
+    const dailyWage = num(req.body?.daily_wage);
+    if (!name) return res.status(400).json({ ok: false, error: 'कारीगर का नाम लिखें · Enter worker name' });
+    if (dailyWage <= 0) return res.status(400).json({ ok: false, error: 'रोज़ की मज़दूरी भरें · Enter daily wage' });
+
+    const store = await loadStore();
+    let workerId = crypto.randomUUID();
+
+    // Try creating in Supabase shop_workers as well
+    try {
+      const sbRes = await fetch(`${SUPABASE_URL}/rest/v1/shop_workers`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${auth.user.token}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+        },
+        body: JSON.stringify({ name, phone: phone || null, role, daily_rate: dailyWage, active: true }),
+      });
+      if (sbRes.ok) {
+        const created = await sbRes.json();
+        if (Array.isArray(created) && created[0]?.id) workerId = created[0].id;
+      }
+    } catch {
+      // fallback to RW store
+    }
+
+    const worker = {
+      id: workerId,
+      name,
+      phone,
+      role,
+      daily_wage: dailyWage,
+      active: true,
+      updated_at: new Date().toISOString(),
+    };
+    store.workers.push(worker);
+    await saveStore(store, auth.user.token);
+    return res.status(201).json({ ok: true, worker });
+  });
+
+  app.patch('/api/rw/workers/:id', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    if (!auth.user.isManager) {
+      return res.status(403).json({ ok: false, error: 'कारीगर की मज़दूरी केवल मैनेजर बदल सकते हैं · Manager only' });
+    }
+
+    const store = await loadStore();
+    const id = req.params.id;
+    const lookups = await fetchSupabaseLookups(auth.user.token, store);
+    const existing = lookups.workers.find((w) => w.id === id);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Worker not found' });
+
+    const updated = {
+      ...existing,
+      name: req.body?.name !== undefined ? cleanStr(req.body.name, 100) || existing.name : existing.name,
+      phone: req.body?.phone !== undefined ? cleanPhone(req.body.phone) : existing.phone,
+      role: req.body?.role !== undefined ? cleanStr(req.body.role, 60) || existing.role : existing.role,
+      daily_wage: req.body?.daily_wage !== undefined ? num(req.body.daily_wage) : existing.daily_wage,
+      active: req.body?.active !== undefined ? Boolean(req.body.active) : existing.active,
+      updated_at: new Date().toISOString(),
+    };
+
+    const idx = store.workers.findIndex((w) => w.id === id);
+    if (idx >= 0) store.workers[idx] = updated;
+    else store.workers.push(updated);
+
+    try {
+      await fetch(`${SUPABASE_URL}/rest/v1/shop_workers?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${auth.user.token}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          name: updated.name,
+          phone: updated.phone || null,
+          role: updated.role,
+          daily_rate: updated.daily_wage,
+          active: updated.active,
+        }),
+      });
+    } catch {
+      // ignore
+    }
+
+    await saveStore(store, auth.user.token);
+    return res.json({ ok: true, worker: updated });
+  });
+
+  // 8. Inline Add Customer (during Money In / Recovery)
+  app.post('/api/rw/customers', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const name = cleanStr(req.body?.name, 120);
+    const phone = cleanPhone(req.body?.phone);
+    const openingDue = num(req.body?.opening_due);
+    if (!name) return res.status(400).json({ ok: false, error: 'ग्राहक का नाम लिखें · Enter customer name' });
+
+    const store = await loadStore();
+    const customer = {
+      id: `rwc_${crypto.randomBytes(6).toString('hex')}`,
+      name,
+      phone,
+      opening_due: openingDue,
+      recovered_total: 0,
+      outstanding: openingDue,
+      orders: [],
+      created_by: auth.user.id,
+      created_at: new Date().toISOString(),
+    };
+    store.customers.push(customer);
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.status(201).json({ ok: true, customer });
+  });
+
+  // 9. Inline Add Supplier / Creditor (during Dues Paid)
+  app.post('/api/rw/creditors', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const name = cleanStr(req.body?.name, 120);
+    const phone = cleanPhone(req.body?.phone);
+    const openingDue = num(req.body?.opening_due);
+    const cType = ['supplier', 'material_supplier', 'vehicle_rent', 'carpenter_arrears', 'borrowed_money', 'other'].includes(req.body?.creditor_type)
+      ? req.body.creditor_type
+      : 'supplier';
+    if (!name) return res.status(400).json({ ok: false, error: 'सप्लायर / व्यक्ति का नाम लिखें · Enter name' });
+
+    const store = await loadStore();
+    const creditor = {
+      id: `rwcr_${crypto.randomBytes(6).toString('hex')}`,
+      name,
+      phone,
+      creditor_type: cType,
+      opening_due: openingDue,
+      paid_total: 0,
+      remaining_due: openingDue,
+      note: cleanStr(req.body?.note, 200),
+      created_by: auth.user.id,
+      created_at: new Date().toISOString(),
+    };
+    store.creditors.push(creditor);
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.status(201).json({ ok: true, creditor });
+  });
+}

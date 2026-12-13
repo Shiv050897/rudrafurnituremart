@@ -1,0 +1,300 @@
+// RUDRA WORKS — Bilingual Hindi (default) + English dictionary
+export const DICT = {
+  hi: {
+    brand: 'RUDRA WORKS',
+    parentBrand: 'रुद्र फ़र्नीचर मार्ट · Rudra Furniture Mart',
+    tagline: 'स्मार्ट वर्कशॉप और कारीगर प्रबंधन',
+    langBtn: 'EN',
+    loginTitle: 'RUDRA WORKS में लॉग इन करें',
+    loginSub: 'कारीगर और मैनेजर के लिए आसान दैनिक हिसाब ऐप',
+    email: 'ईमेल',
+    password: 'पासवर्ड',
+    loginBtn: 'लॉग इन करें',
+    logout: 'बाहर निकलें',
+    moneyIn: 'पैसा आया',
+    moneyInSub: 'Money In · ग्राहक से पैसा और पुराना बकाया',
+    moneyOut: 'पैसा गया',
+    moneyOutSub: 'Money Out · आज की हाजिरी, मजदूरी, खर्च और बकाया',
+    myEntries: 'मेरी एंट्री',
+    pendingApproval: 'मंज़ूरी बाक़ी',
+    help: 'मदद',
+    home: 'होम',
+    back: 'वापस',
+    submit: 'जमा करें',
+    saveDraft: 'ड्राफ़्ट सेव करें',
+    draftSaved: 'ड्राफ़्ट सेव हो गया',
+    offlineBanner: 'इंटरनेट बंद है — आपकी एंट्री ड्राफ़्ट में सुरक्षित रहेगी और नेटवर्क आते ही भेज सकते हैं।',
+    syncDrafts: 'ड्राफ़्ट भेजें',
+    // Money In
+    tabMoneyReceived: 'पैसा प्राप्त हुआ',
+    tabCustomerRecovery: 'पुराना बकाया मिला',
+    addAnotherSource: '+ और स्रोत जोड़ें',
+    totalMoneyReceived: 'कुल पैसा आया',
+    sourceLabel: 'पैसा कहाँ से आया',
+    srcCustomerPay: 'ग्राहक से पैसा',
+    srcFurnitureSale: 'फ़र्नीचर बिक्री',
+    srcOtherIncome: 'अन्य आमदनी',
+    customerName: 'ग्राहक का नाम',
+    customerPhone: 'मोबाइल नंबर',
+    optional: 'वैकल्पिक',
+    amount: 'रक़म (₹)',
+    paymentMethod: 'भुगतान का तरीका',
+    cash: 'नक़द (Cash)',
+    upi: 'UPI',
+    bank: 'बैंक (Bank)',
+    note: 'नोट / विवरण',
+    voiceNote: 'बोलकर लिखें (माइक)',
+    attachProof: 'रसीद / पेमेंट फ़ोटो जोड़ें',
+    selectCustomer: 'ग्राहक चुनें',
+    addNewCustomer: '+ नया ग्राहक जोड़ें',
+    selectOrder: 'ऑर्डर / प्रोजेक्ट चुनें (वैकल्पिक)',
+    prevOutstanding: 'पुराना बकाया',
+    receivedToday: 'आज मिला (₹)',
+    remainingOutstanding: 'बाक़ी बचेगा',
+    recoveryHint: 'यह रकम नई बिक्री नहीं मानी जाएगी — केवल ग्राहक के पुराने बकाया से घटेगी।',
+    // Money Out
+    blockAttendance: 'आज की हाजिरी और मजदूरी',
+    blockExpenses: 'रोज़ का खर्च',
+    blockDuesPaid: 'पुराना बकाया चुकाया',
+    dateLabel: 'तारीख़',
+    present: 'हाज़िर',
+    absent: 'ग़ैरहाज़िर',
+    halfDay: 'आधा दिन',
+    leave: 'छुट्टी',
+    overtime: 'ओवरटाइम',
+    dailyWage: 'रोज़ की मजदूरी',
+    wageLocked: 'मैनेजर द्वारा तय',
+    paidToday: 'आज दिया (₹)',
+    remainingPayable: 'बाक़ी देना',
+    totalWagesPayable: 'कुल मजदूरी',
+    totalWagesPaid: 'आज दिया गया',
+    remainingWages: 'बाक़ी मजदूरी',
+    submitAttendance: 'हाजिरी और मजदूरी जमा करें',
+    chooseCategory: 'खर्च की श्रेणी चुनें',
+    rawSubItem: 'कच्चे माल का प्रकार चुनें',
+    itemDesc: 'क्या ख़रीदा / विवरण',
+    paidTo: 'किसे दिया (दुकान / व्यक्ति)',
+    relatedProject: 'ग्राहक / प्रोजेक्ट से जोड़ें (वैकल्पिक)',
+    addAnotherExpense: '+ और खर्च जोड़ें',
+    totalExpenses: 'कुल खर्च',
+    submitExpenses: 'खर्च जमा करें',
+    liabilityType: 'बकाया का प्रकार',
+    liabSupplier: 'सप्लायर का बकाया',
+    liabMaterial: 'कच्चे माल का सप्लायर',
+    liabVehicle: 'गाड़ी किराया बकाया',
+    liabCarpenter: 'कारीगर की पुरानी मजदूरी',
+    liabBorrowed: 'उधार लिया पैसा वापस',
+    liabOther: 'अन्य बकाया',
+    selectCreditor: 'सप्लायर / व्यक्ति चुनें',
+    addNewCreditor: '+ नया नाम जोड़ें',
+    amountPaidToday: 'आज चुकाया (₹)',
+    duesHint: 'पुराना बकाया चुकाने पर यह दोबारा नया खर्च नहीं गिना जाएगा।',
+    submitDuesPaid: 'बकाया भुगतान जमा करें',
+    // Statuses
+    stPending: 'मंज़ूरी बाक़ी',
+    stApproved: 'मंज़ूर',
+    stRejected: 'अस्वीकृत',
+    stCorrection: 'सुधार ज़रूरी',
+    fixResubmit: 'सुधार कर के फिर भेजें',
+    // Confirmation
+    submittedTitle: 'एंट्री सफलतापूर्वक भेजी गई!',
+    submittedSub: 'आपकी एंट्री मैनेजर की मंज़ूरी के लिए भेज दी गई है। मंज़ूर होने पर हिसाब में जुड़ जाएगी।',
+    txnId: 'एंट्री नंबर',
+    newEntryBtn: 'नई एंट्री करें',
+    viewMyEntries: 'मेरी एंट्री देखें',
+    // Manager
+    managerMode: 'मैनेजर डैशबोर्ड',
+    carpenterMode: 'कारीगर एंट्री ऐप',
+    overview: 'डैशबोर्ड',
+    approvals: 'मंज़ूरी कतार',
+    ledgers: '10 खाते (Ledgers)',
+    reports: '10 रिपोर्ट और एक्सपोर्ट',
+    workersTab: 'कारीगर व मजदूरी',
+    auditTab: 'ऑडिट रिकॉर्ड',
+    openOldApp: 'ऑर्डर व बिल ऐप',
+    approve: 'मंज़ूर करें',
+    reject: 'अस्वीकृत करें',
+    reqCorrection: 'सुधार माँगें',
+    allDates: 'सभी तारीख़',
+    today: 'आज',
+    yesterday: 'कल',
+    thisWeek: 'यह हफ़्ता',
+    thisMonth: 'यह महीना',
+    customRange: 'अपनी तारीख़',
+  },
+  en: {
+    brand: 'RUDRA WORKS',
+    parentBrand: 'Rudra Furniture Mart',
+    tagline: 'Smart Workshop & Carpenter Management',
+    langBtn: 'हिंदी',
+    loginTitle: 'Sign in to RUDRA WORKS',
+    loginSub: 'Simple daily workshop entries for carpenters & business control for managers',
+    email: 'Email',
+    password: 'Password',
+    loginBtn: 'Sign In',
+    logout: 'Log out',
+    moneyIn: 'MONEY IN',
+    moneyInSub: 'पैसा आया · Customer payments & old dues recovered',
+    moneyOut: 'MONEY OUT',
+    moneyOutSub: 'पैसा गया · Attendance, wages, daily expenses & dues paid',
+    myEntries: 'My Entries',
+    pendingApproval: 'Pending',
+    help: 'Help',
+    home: 'Home',
+    back: 'Back',
+    submit: 'Submit',
+    saveDraft: 'Save Draft',
+    draftSaved: 'Draft saved on this phone',
+    offlineBanner: 'You are offline — save drafts locally and submit once internet returns.',
+    syncDrafts: 'Submit Drafts',
+    // Money In
+    tabMoneyReceived: 'Money Received',
+    tabCustomerRecovery: 'Customer Recovery',
+    addAnotherSource: '+ Add Another Source',
+    totalMoneyReceived: 'Total Money Received',
+    sourceLabel: 'Income Source',
+    srcCustomerPay: 'Customer Payment',
+    srcFurnitureSale: 'Furniture Sale',
+    srcOtherIncome: 'Other Income',
+    customerName: 'Customer Name',
+    customerPhone: 'Mobile Number',
+    optional: 'Optional',
+    amount: 'Amount (₹)',
+    paymentMethod: 'Payment Method',
+    cash: 'Cash',
+    upi: 'UPI',
+    bank: 'Bank',
+    note: 'Note / Remarks',
+    voiceNote: 'Speak Note (Mic)',
+    attachProof: 'Attach Receipt / Proof Photo',
+    selectCustomer: 'Select Customer',
+    addNewCustomer: '+ Add New Customer',
+    selectOrder: 'Select Order / Project (Optional)',
+    prevOutstanding: 'Previous Outstanding',
+    receivedToday: 'Received Today (₹)',
+    remainingOutstanding: 'Remaining Balance',
+    recoveryHint: 'Recorded strictly as receivable collection — never counted as new sales revenue.',
+    // Money Out
+    blockAttendance: 'Daily Attendance & Wages',
+    blockExpenses: 'Daily Expenses',
+    blockDuesPaid: 'Dues Paid',
+    dateLabel: 'Date',
+    present: 'Present',
+    absent: 'Absent',
+    halfDay: 'Half Day',
+    leave: 'Leave',
+    overtime: 'Overtime',
+    dailyWage: 'Daily Wage',
+    wageLocked: 'Manager controlled',
+    paidToday: 'Paid Today (₹)',
+    remainingPayable: 'Remaining',
+    totalWagesPayable: 'Total Wages Payable',
+    totalWagesPaid: 'Total Wages Paid',
+    remainingWages: 'Remaining Wages',
+    submitAttendance: 'Submit Attendance & Wages',
+    chooseCategory: 'Choose Expense Category',
+    rawSubItem: 'Select Raw Material Item',
+    itemDesc: 'Item / Description',
+    paidTo: 'Paid To (Vendor / Person)',
+    relatedProject: 'Link Customer / Project (Optional)',
+    addAnotherExpense: '+ Add Another Expense',
+    totalExpenses: 'Total Expenses',
+    submitExpenses: 'Submit Expenses',
+    liabilityType: 'Liability Type',
+    liabSupplier: 'Supplier Outstanding',
+    liabMaterial: 'Material Supplier Dues',
+    liabVehicle: 'Vehicle Rent Pending',
+    liabCarpenter: 'Carpenter Wage Arrears',
+    liabBorrowed: 'Borrowed Money Returned',
+    liabOther: 'Other Liability',
+    selectCreditor: 'Select Supplier / Creditor',
+    addNewCreditor: '+ Add New Party',
+    amountPaidToday: 'Amount Paid Today (₹)',
+    duesHint: 'Settling an earlier liability will not be double-counted as a fresh business expense.',
+    submitDuesPaid: 'Submit Dues Payment',
+    // Statuses
+    stPending: 'Pending Approval',
+    stApproved: 'Approved',
+    stRejected: 'Rejected',
+    stCorrection: 'Correction Needed',
+    fixResubmit: 'Fix & Resubmit',
+    // Confirmation
+    submittedTitle: 'Entry Submitted Successfully!',
+    submittedSub: 'Sent to the Manager for approval. Official accounts update only after manager approval.',
+    txnId: 'Transaction ID',
+    newEntryBtn: 'Make Another Entry',
+    viewMyEntries: 'View My Entries',
+    // Manager
+    managerMode: 'Manager Dashboard',
+    carpenterMode: 'Carpenter Input',
+    overview: 'Overview',
+    approvals: 'Approvals',
+    ledgers: '10 Ledgers',
+    reports: '10 Reports & Export',
+    workersTab: 'Workers & Wages',
+    auditTab: 'Audit Log',
+    openOldApp: 'Orders & Bills App',
+    approve: 'Approve',
+    reject: 'Reject',
+    reqCorrection: 'Request Correction',
+    allDates: 'All Dates',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    thisWeek: 'This Week',
+    thisMonth: 'This Month',
+    customRange: 'Custom Range',
+  },
+};
+
+let currentLang = localStorage.getItem('rw_lang') || 'hi';
+
+export function getLang() {
+  return currentLang;
+}
+
+export function setLang(lang) {
+  currentLang = lang === 'en' ? 'en' : 'hi';
+  localStorage.setItem('rw_lang', currentLang);
+  document.documentElement.lang = currentLang;
+}
+
+export function t(key) {
+  return (DICT[currentLang] && DICT[currentLang][key]) || DICT.hi[key] || key;
+}
+
+export function money(v) {
+  const n = Number(v) || 0;
+  return '₹' + Math.round(n).toLocaleString('en-IN');
+}
+
+export function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (m) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[m]));
+}
+
+export function fmtDate(iso) {
+  if (!iso) return '—';
+  const parts = String(iso).slice(0, 10).split('-');
+  if (parts.length !== 3) return String(iso);
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+export function fmtDateTime(iso) {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    return d.toLocaleString(currentLang === 'hi' ? 'en-IN' : 'en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return String(iso);
+  }
+}

@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { mountRudraWorksApi } from './rw-api.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +17,8 @@ const HERO_UPLOAD_DIR = path.join(__dirname, 'uploads', 'hero');
 
 const BLOCKED_PREFIXES = [
   '/server.js',
+  '/rw-api.js',
+  '/data',
   '/package.json',
   '/package-lock.json',
   '/metadata.json',
@@ -42,6 +45,9 @@ app.use((req, res, next) => {
   }
   if (reqPath === '/app/sw.js') {
     res.setHeader('Service-Worker-Allowed', '/app/');
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  } else if (reqPath === '/works/sw.js') {
+    res.setHeader('Service-Worker-Allowed', '/works/');
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   } else if (reqPath === '/sw.js') {
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');
@@ -153,7 +159,9 @@ app.post('/api/hero-media', express.raw({ type: '*/*', limit: '42mb' }), async (
   }
 });
 
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '512kb' }));
+
+mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR: __dirname });
 
 // Same-origin proxy for Supabase team-admin Edge Function (avoids browser CORS blocks
 // when the app runs on domains other than rudrafurnituremart.com; auth & admin role
