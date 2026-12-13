@@ -1,33 +1,35 @@
-const CACHE = 'rudra-works-v2';
+const CACHE = 'rudra-works-v4';
 const ASSETS = [
-  '/works/',
-  '/works/index.html',
-  '/works/works.css',
-  '/works/i18n.js',
-  '/works/works.js',
-  '/works/manager.js',
-  '/works/reports.js',
-  '/works/manifest.webmanifest',
+  './',
+  'index.html',
+  'download.html',
+  'works.css',
+  'i18n.js',
+  'works.js',
+  'manager.js',
+  'reports.js',
+  'manifest.webmanifest',
+  'icon-192.png',
+  'icon-512.png',
+  'icon-maskable.png',
+  'apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));
-  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()).catch(() => {}));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    )
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
-  if (!url.pathname.startsWith('/works/')) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith('/works/')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
@@ -37,6 +39,6 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
   );
 });

@@ -1,7 +1,11 @@
 // "Download apps" page: every Rudra app with QR code, link, WhatsApp share and install steps.
 const T = (en, hi) => `<span class="L-en">${en}</span><span class="L-hi">${hi}</span>`;
-const SITE = 'https://rudrafurnituremart.com';
+const SITE = window.location.origin;
 const APPS = [
+  { key: 'works', url: `${SITE}/works/`, icon: '../works/icon-192.png', name: ['RUDRA WORKS', 'रुद्र वर्क्स (कारीगर व मैनेजर)'],
+    who: ['New Smart Workshop & Carpenter Management App — Hindi-first daily entry with Manager Approval.', 'नया स्मार्ट वर्कशॉप और कारीगर ऐप — आसान हिंदी एंट्री और मैनेजर मंज़ूरी।'],
+    does: ['Money In, Money Out, Attendance & Wages, 12 Expense Categories, 10 Ledgers & 10 Reports', 'पैसा आया, पैसा गया, हाजिरी-मजदूरी, 12 खर्च श्रेणियाँ, 10 खाते और 10 रिपोर्ट'],
+    share: 'RUDRA WORKS ऐप (रुद्र फ़र्नीचर मार्ट) खोलें और Chrome में “ऐप इंस्टॉल करें” दबाएँ: ' },
   { key: 'mgmt', url: `${SITE}/app/`, icon: '../app/icon-192.png', name: ['Rudra Management', 'रुद्र मैनेजमेंट'],
     who: ['For the admin, MD and senior carpenter — one login, screens change by role.', 'एडमिन, MD और सीनियर कारीगर के लिए — एक लॉगिन, पद के हिसाब से पेज।'],
     does: ['Attendance, cash book, orders, payments, wages, workshop, GST, team', 'हाज़िरी, हिसाब, ऑर्डर, भुगतान, मज़दूरी, वर्कशॉप, GST, टीम'],
@@ -29,7 +33,7 @@ function render() {
       <article class="app-card">
         <div class="app-top"><img src="${a.icon}" alt="" width="64" height="64"><div><h3>${T(a.name[0], a.name[1])}</h3><p>${T(a.who[0], a.who[1])}</p></div></div>
         <p class="app-does">✔ ${T(a.does[0], a.does[1])}</p>
-        <div class="app-qr"><img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(a.url)}" alt="QR code: ${a.url}" width="180" height="180" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'qr-fallback',textContent:'${a.url}'}))"></div>
+        <div class="app-qr"><img src="https://api.qrserver.com/v1/create-qr-code/?size=320x320&ecc=M&margin=12&data=${encodeURIComponent(a.url)}" alt="QR code: ${a.url}" width="200" height="200" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'qr-fallback',textContent:'${a.url}'}))"></div>
         <div class="app-link"><code>${a.url.replace('https://', '')}</code></div>
         <div class="app-btns">
           ${a.key === 'admin' ? `<button type="button" class="primary-btn" data-install-here ${deferred ? '' : 'hidden'}>⬇️ ${T('Install on this device', 'इस डिवाइस पर इंस्टॉल करें')}</button><span class="ok-note" data-installed ${standalone ? '' : 'hidden'}>✅ ${T('Installed', 'इंस्टॉल हो गया')}</span>` : ''}

@@ -13,6 +13,7 @@ const sb = createClient(SB_URL, SB_KEY, {
 const DRAFTS_KEY = 'rw_offline_drafts_v1';
 
 const state = {
+  installPrompt: window.__rwInstallPrompt || null,
   session: null,
   token: null,
   user: null,
@@ -362,9 +363,48 @@ async function syncAllDrafts() {
   await bootstrap();
 }
 
+function isStandaloneApp() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function handleInstallClick() {
+  const promptEvt = state.installPrompt || window.__rwInstallPrompt;
+  if (promptEvt) {
+    promptEvt.prompt();
+    promptEvt.userChoice.catch(() => {}).finally(() => {
+      state.installPrompt = null;
+      window.__rwInstallPrompt = null;
+      renderTopbar();
+    });
+    return;
+  }
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const inIframe = window.self !== window.top;
+  const hi = getLang() === 'hi';
+  openModal({
+    title: hi ? '📲 RUDRA WORKS ऐप डाउनलोड करें' : '📲 Install RUDRA WORKS App',
+    html: `
+      ${inIframe ? `
+        <p style="font-weight:700;color:var(--out-dark)">${hi ? 'ऐप डाउनलोड करने के लिए पहले नीचे बटन दबाकर इसे सीधे Chrome ब्राउज़र में खोलें:' : 'To install on your device, open this page directly in Chrome first:'}</p>
+        <a href="${esc(window.location.origin + '/works/download')}" target="_blank" rel="noopener" class="rw-btn in full" style="margin-bottom:14px">↗ ${hi ? 'Chrome में खोलें और इंस्टॉल करें' : 'Open in Browser to Install'}</a>
+      ` : ''}
+      ${isIos ? `
+        <p><b>iPhone (Safari):</b> ${hi ? 'नीचे शेयर बटन ⬆️ दबाएँ → <b>“Add to Home Screen”</b> चुनें।' : 'Tap Share ⬆️ → <b>“Add to Home Screen”</b>.'}</p>
+      ` : `
+        <ol style="padding-left:20px;margin:0;display:grid;gap:8px">
+          <li>${hi ? 'इस पेज को <b>Google Chrome</b> में खोलें' : 'Open this page in <b>Google Chrome</b>'}</li>
+          <li>${hi ? 'ऊपर दाएँ कोने में <b>⋮</b> (या पता-पट्टी में ⊕) दबाएँ' : 'Tap <b>⋮</b> at top right (or ⊕ in address bar)'}</li>
+          <li>${hi ? '<b>“Install app / ऐप इंस्टॉल करें”</b> या <b>“Add to Home screen”</b> चुनें ✓' : 'Tap <b>“Install app”</b> or <b>“Add to Home screen”</b> ✓'}</li>
+        </ol>
+      `}
+    `,
+  });
+}
+
 function renderTopbar() {
   const bar = document.getElementById('rw-topbar');
   const loggedIn = Boolean(state.user);
+  const installed = isStandaloneApp();
   bar.innerHTML = `
     <div class="rw-brand-pair">
       <a class="rw-brand" href="#home" id="rw-brand-home">
@@ -374,9 +414,9 @@ function renderTopbar() {
           <span>${t('parentBrand')}</span>
         </div>
       </a>
-      <a class="rw-web-btn" href="../" target="_blank" rel="noopener" aria-label="वेबसाइट खोलें / Open Website" title="वेबसाइट खोलें / Open Website">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5a14 14 0 0 1 0 19"/><path d="M12 2.5a14 14 0 0 0 0 19"/></svg>
-        <span>${getLang() === 'hi' ? 'वेबसाइट' : 'Website'}</span>
+      <a class="rw-web-btn" href="/?view=catalogue" target="_blank" rel="noopener" aria-label="वेबसाइट खोलें / Open Website" title="वेबसाइट खोलें / Open Website">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5a14 14 0 0 1 0 19"/><path d="M12 2.5a14 14 0 0 0 0 19"/></svg>
+        <span>वेबसाइट</span>
       </a>
     </div>
     <div class="rw-top-actions">
@@ -386,11 +426,13 @@ function renderTopbar() {
         </button>
         <a class="rw-top-btn" href="/app/">🧾 ${t('openOldApp')}</a>
       ` : ''}
+      ${!installed ? `<button type="button" class="rw-top-btn gold" id="rw-install-top">📲 ${getLang() === 'hi' ? 'ऐप डालें' : 'Install'}</button>` : ''}
       <button type="button" class="rw-top-btn" id="rw-lang-btn">${t('langBtn')}</button>
       ${loggedIn ? `<button type="button" class="rw-top-btn" id="rw-logout-btn" title="${t('logout')}">🚪</button>` : ''}
     </div>
   `;
 
+  bar.querySelector('#rw-install-top')?.addEventListener('click', handleInstallClick);
   bar.querySelector('#rw-lang-btn')?.addEventListener('click', () => {
     setLang(getLang() === 'hi' ? 'en' : 'hi');
     render();
@@ -450,24 +492,34 @@ function renderBottomNav() {
 
 function renderLogin(root) {
   root.className = '';
+  const installed = isStandaloneApp();
   root.innerHTML = `
     <div class="rw-auth-wrap">
-      <form class="rw-auth-card" id="rw-login-form">
-        <h1>${t('loginTitle')}</h1>
-        <p>${t('loginSub')}</p>
-        <div class="rw-field">
-          <label>${t('email')}</label>
-          <input type="email" id="rw-email" autocomplete="username" required placeholder="name@rudrafurniture.com">
-        </div>
-        <div class="rw-field">
-          <label>${t('password')}</label>
-          <input type="password" id="rw-pass" autocomplete="current-password" required placeholder="••••••••">
-        </div>
-        <button type="submit" class="rw-btn primary full" id="rw-login-go">🔓 ${t('loginBtn')}</button>
-        <p class="rw-hint" id="rw-login-err" style="color:var(--danger);font-weight:700;margin-top:10px"></p>
-      </form>
+      <div style="width:100%;max-width:420px;display:grid;gap:14px">
+        <form class="rw-auth-card" id="rw-login-form">
+          <h1>${t('loginTitle')}</h1>
+          <p>${t('loginSub')}</p>
+          <div class="rw-field">
+            <label>${t('email')}</label>
+            <input type="email" id="rw-email" autocomplete="username" required placeholder="name@rudrafurniture.com">
+          </div>
+          <div class="rw-field">
+            <label>${t('password')}</label>
+            <input type="password" id="rw-pass" autocomplete="current-password" required placeholder="••••••••">
+          </div>
+          <button type="submit" class="rw-btn primary full" id="rw-login-go">🔓 ${t('loginBtn')}</button>
+          <p class="rw-hint" id="rw-login-err" style="color:var(--danger);font-weight:700;margin-top:10px"></p>
+        </form>
+        ${!installed ? `
+          <div class="rw-auth-card" style="padding:18px 20px">
+            <button type="button" class="rw-btn in full" id="rw-login-install">📲 ${getLang() === 'hi' ? 'RUDRA WORKS ऐप डाउनलोड करें' : 'Download RUDRA WORKS App'}</button>
+            <p class="rw-hint" style="margin:10px 0 0;text-align:center">${getLang() === 'hi' ? 'Chrome में खोलें → ⋮ दबाएँ → “ऐप इंस्टॉल करें” चुनें' : 'Open in Chrome → Tap ⋮ → “Install app”'}</p>
+          </div>
+        ` : ''}
+      </div>
     </div>
   `;
+  root.querySelector('#rw-login-install')?.addEventListener('click', handleInstallClick);
   root.querySelector('#rw-login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = root.querySelector('#rw-email').value.trim();
@@ -1482,8 +1534,28 @@ function render() {
 async function init() {
   document.documentElement.lang = getLang();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/works/sw.js').catch(() => {});
+    navigator.serviceWorker.register('/works/sw.js', { scope: '/works/' }).catch(() => {});
   }
+  if (window.__rwInstallPrompt) state.installPrompt = window.__rwInstallPrompt;
+  window.addEventListener('rw-install-ready', () => {
+    state.installPrompt = window.__rwInstallPrompt;
+    renderTopbar();
+  });
+  window.addEventListener('rw-install-done', () => {
+    state.installPrompt = null;
+    render();
+  });
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    state.installPrompt = e;
+    window.__rwInstallPrompt = e;
+    renderTopbar();
+  });
+  window.addEventListener('appinstalled', () => {
+    state.installPrompt = null;
+    window.__rwInstallPrompt = null;
+    render();
+  });
   window.addEventListener('online', () => {
     if (getDrafts().length > 0 && state.user) toast(getLang() === 'hi' ? 'इंटरनेट आ गया — ड्राफ़्ट भेज सकते हैं' : 'Back online — ready to sync drafts');
     render();

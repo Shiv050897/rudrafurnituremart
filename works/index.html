@@ -5,15 +5,33 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#2C1B10">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RUDRA WORKS">
   <title>RUDRA WORKS · Rudra Furniture Mart</title>
   <meta name="description" content="RUDRA WORKS — Smart Workshop & Carpenter Management for Rudra Furniture Mart">
-  <link rel="manifest" href="/works/manifest.webmanifest">
-  <link rel="icon" href="/app/icon-192.png?v=2">
-  <link rel="apple-touch-icon" href="/app/apple-touch-icon.png?v=2">
+  <link rel="manifest" href="manifest.webmanifest?v=4" crossorigin="use-credentials">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/works/works.css?v=2">
+  <link rel="stylesheet" href="works.css?v=4">
+  <script>
+    window.__rwInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__rwInstallPrompt = e;
+      window.dispatchEvent(new CustomEvent('rw-install-ready'));
+    });
+    window.addEventListener('appinstalled', function () {
+      window.__rwInstallPrompt = null;
+      window.dispatchEvent(new CustomEvent('rw-install-done'));
+    });
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/works/sw.js', { scope: '/works/' }).catch(function () {});
+    }
+  </script>
 </head>
 <body>
   <header class="rw-topbar" id="rw-topbar"></header>
@@ -22,6 +40,6 @@
   <div id="rw-modal-root"></div>
   <div id="rw-toast" class="rw-toast" hidden role="status" aria-live="polite"></div>
 
-  <script type="module" src="/works/works.js?v=2"></script>
+  <script type="module" src="works.js?v=4"></script>
 </body>
 </html>

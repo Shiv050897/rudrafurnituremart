@@ -47,13 +47,14 @@ html, body {
   position: sticky;
   top: 0;
   z-index: 40;
-  height: 56px;
+  min-height: 62px;
   background: var(--walnut);
   color: #FFF7EB;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  gap: 8px;
+  padding: 6px 14px;
   border-bottom: 1px solid rgba(199, 154, 82, 0.28);
 }
 
@@ -74,22 +75,35 @@ html, body {
 }
 
 .rw-web-btn {
-  min-height: 34px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(231, 207, 165, 0.36);
-  background: rgba(255, 247, 235, 0.1);
-  color: #FFF7EB;
-  font: 700 12.5px/1 inherit;
+  width: 50px;
+  height: 50px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: radial-gradient(circle at 32% 28%, rgba(235, 203, 140, 0.34), rgba(176, 128, 58, 0.32) 68%, rgba(59, 38, 24, 0.62));
+  border: 1.5px solid rgba(235, 203, 140, 0.88);
+  color: #FFF7E4;
   text-decoration: none;
   white-space: nowrap;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  flex: 0 0 auto;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 247, 228, 0.24);
+  transition: background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
 }
 
-.rw-web-btn:hover { background: rgba(255, 247, 235, 0.2); }
+.rw-web-btn svg { width: 18px; height: 18px; color: #EBCB8C; flex: 0 0 auto; }
+.rw-web-btn span { display: block; font-size: 9.5px; font-weight: 800; line-height: 1; letter-spacing: 0.01em; color: #FFF7E4; }
+.rw-web-btn:hover { background: radial-gradient(circle at 32% 28%, rgba(248, 225, 167, 0.48), rgba(199, 154, 82, 0.46) 68%, rgba(74, 47, 29, 0.72)); border-color: #F8E1A7; }
+.rw-web-btn:active { transform: scale(0.94); }
+
+@media (max-width: 480px) {
+  .rw-web-btn { width: 44px; height: 44px; gap: 1px; }
+  .rw-web-btn svg { width: 16px; height: 16px; }
+  .rw-web-btn span { font-size: 8.5px; }
+}
 
 .rw-brand-mark {
   width: 34px;
