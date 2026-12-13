@@ -503,7 +503,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
     const entryDate = cleanDate(body.entry_date);
     const p = body.payload && typeof body.payload === 'object' ? body.payload : {};
     const clientKey = cleanStr(body.client_key, 40);
-    const existingId = cleanStr(body.existing_id, 80);
+    let existingId = cleanStr(body.existing_id, 80);
     const autosaved = Boolean(body.autosave);
 
     let summaryTitle = '';
