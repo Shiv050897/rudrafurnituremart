@@ -1,45 +1,61 @@
-const CACHE = 'rudra-works-v10';
+// RUDRA WORKS PWA service worker — v11
+// Install each asset independently so one missing optional file cannot block the app shell.
+const CACHE = 'rudra-works-v11';
 const ASSETS = [
-  './',
-  'index.html',
-  'download.html',
-  'works.css',
-  'i18n.js',
-  'sb-adapter.js',
-  'works.js',
-  'manager.js',
-  'reports.js',
-  'manifest.webmanifest',
-  'icon-192.png',
-  'icon-512.png',
-  'icon-maskable.png',
-  'apple-touch-icon.png',
+  './', 'index.html', 'download.html', 'works.css', 'i18n.js',
+  'sb-adapter.js', 'works.js', 'manager.js', 'reports.js',
+  'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+  'icon-maskable.png', 'apple-touch-icon.png',
 ];
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()).catch(() => {}));
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.allSettled(ASSETS.map(async (asset) => {
+      const url = new URL(asset, self.registration.scope);
+      const response = await fetch(url, { cache: 'reload' });
+      if (response.ok && response.type !== 'opaque') await cache.put(url, response);
+    }));
+    await self.skipWaiting();
+  })());
 });
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter((key) => key.startsWith('rudra-works-') && key !== CACHE)
+      .map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith('/works/')) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res && res.ok) {
-          const clone = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
-  );
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !url.pathname.startsWith('/works/')) return;
+
+  // Prefer current files online; use the saved copy when offline.
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const response = await fetch(request);
+      if (response && response.ok && response.type !== 'opaque') {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    } catch (error) {
+      const cached = await cache.match(request, { ignoreSearch: true });
+      if (cached) return cached;
+      if (request.mode === 'navigate') {
+        const shell = await cache.match(new URL('index.html', self.registration.scope));
+        if (shell) return shell;
+      }
+      return new Response('RUDRA WORKS is temporarily unavailable. Please reconnect and reload.', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
+  })());
 });
