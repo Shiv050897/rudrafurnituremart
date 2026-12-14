@@ -2,7 +2,7 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=10';
+import { directSupabaseApi } from './sb-adapter.js?v=11';
 import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
@@ -2893,9 +2893,6 @@ function render() {
 // Init
 async function init() {
   document.documentElement.lang = getLang();
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/works/sw.js', { scope: '/works/' }).catch(() => {});
-  }
   if (window.__rwInstallPrompt) state.installPrompt = window.__rwInstallPrompt;
   window.addEventListener('rw-install-ready', () => {
     state.installPrompt = window.__rwInstallPrompt;
@@ -2929,12 +2926,26 @@ async function init() {
     }
   });
 
-  const { data } = await sb.auth.getSession();
-  if (data?.session) {
-    state.session = data.session;
-    state.token = data.session.access_token;
-    await bootstrap();
-  } else {
+  // Render immediately: an auth/network stall must never leave the installed app blank.
+  render();
+  try {
+    const sessionResult = await Promise.race([
+      sb.auth.getSession(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('AUTH_TIMEOUT')), 12000)),
+    ]);
+    const session = sessionResult?.data?.session;
+    if (session) {
+      state.session = session;
+      state.token = session.access_token;
+      const loaded = await Promise.race([
+        bootstrap(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('BOOTSTRAP_TIMEOUT')), 15000)),
+      ]);
+      if (!loaded) render();
+    }
+  } catch (error) {
+    console.warn('RUDRA WORKS startup recovered to login screen:', error);
+    state.loginError = 'डेटा लोड नहीं हो पाया। इंटरनेट जाँचें और दोबारा कोशिश करें।';
     render();
   }
 }
