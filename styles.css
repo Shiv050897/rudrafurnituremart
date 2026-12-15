@@ -3320,3 +3320,315 @@ a.pdp-pill-outline {
 .checkout-total .cart-total-row { display: flex; justify-content: space-between; gap: 10px; }
 .checkout-total small { font-weight: 500; }
 .order-mail-note { background: #DCFCE7; border: 1px solid #86EFAC; border-radius: 10px; padding: 10px 12px; color: #14532D !important; }
+
+/* Quick Online Payment (Razorpay) & Share Link */
+.quick-pay-band {
+  padding-top: 24px;
+}
+.quick-pay-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px 32px;
+  padding: 28px 32px;
+  border-radius: 16px;
+  background: #FFFBF3;
+  border: 1px solid rgba(196, 149, 72, 0.45);
+}
+.quick-pay-card__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quick-pay-card__kicker {
+  font-size: 13px;
+  font-weight: 700;
+  color: #8F5B18;
+  letter-spacing: 0.02em;
+}
+.quick-pay-card__title {
+  margin: 0;
+  font-family: 'Playfair Display', 'Mukta', serif;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  line-height: 1.25;
+  color: #24150D;
+  text-wrap: balance;
+}
+.quick-pay-card__desc {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #4A392B;
+}
+.quick-pay-card__meta {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #7A6857;
+}
+.quick-pay-card__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.rzp-button-slot {
+  width: 100%;
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+}
+.rzp-btn-form {
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.pay-share-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+.pay-share-btn {
+  min-height: 42px;
+  padding: 8px 14px;
+  font-size: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pay-share-btn[hidden] {
+  display: none !important;
+}
+.pay-share-status {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #14532D;
+}
+.pay-share-status[hidden] {
+  display: none !important;
+}
+
+/* Quick Pay Modal: Razorpay primary block + collapsible direct UPI fallback */
+.qp-rzp-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  background: #FFFBF3;
+  border: 1px solid rgba(196, 149, 72, 0.45);
+  margin-bottom: 16px;
+}
+.qp-rzp-box__desc {
+  margin: 0;
+  font-size: 15.5px;
+  color: #24150D;
+  line-height: 1.5;
+}
+.qp-rzp-box__meta {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #7A6857;
+}
+.qp-share-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(196, 149, 72, 0.28);
+}
+.qp-share-bar__label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #5C4532;
+}
+.qp-alt-upi {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px 16px;
+}
+.qp-alt-upi summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 15px;
+  color: #6E3E14;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+}
+.qp-alt-upi__inner {
+  padding-top: 14px;
+}
+
+/* Dedicated /pay page */
+.pay-page-body {
+  background: #FAF5EC;
+  min-height: 100vh;
+}
+.pay-page-main {
+  padding: 36px 20px 56px;
+  max-width: 760px;
+}
+.pay-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(196, 149, 72, 0.36);
+  border-radius: 18px;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.pay-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pay-card__kicker {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #8F5B18;
+}
+.pay-card__title {
+  margin: 0;
+  font-family: 'Playfair Display', 'Mukta', serif;
+  font-size: clamp(1.7rem, 3.2vw, 2.25rem);
+  line-height: 1.22;
+  color: #24150D;
+  text-wrap: balance;
+}
+.pay-card__sub {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #4A392B;
+}
+.pay-card__for {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #6E3E14;
+}
+.pay-card__rzp {
+  padding: 22px;
+  border-radius: 14px;
+  background: #FFFBF3;
+  border: 1px solid rgba(196, 149, 72, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pay-card__methods {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #7A6857;
+}
+.pay-share-block {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(43, 27, 18, 0.09);
+}
+.pay-share-block__top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pay-share-block h2 {
+  margin: 0;
+  font-size: 19px;
+  color: #24150D;
+}
+.pay-share-block p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: #5C4532;
+}
+.pay-share-url {
+  display: block;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #FAF5EC;
+  border: 1px solid rgba(43, 27, 18, 0.12);
+  color: #2B1B12;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.pay-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pay-share-actions .btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+.pay-qr-disclosure {
+  padding-top: 16px;
+  border-top: 1px solid rgba(43, 27, 18, 0.09);
+}
+.pay-qr-disclosure summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 15px;
+  color: #6E3E14;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.pay-qr-disclosure__body {
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.pay-qr-disclosure__note {
+  margin: 0;
+  font-size: 15px;
+  color: #4A392B;
+  max-width: 48ch;
+}
+.pay-qr-disclosure__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.pay-page-foot {
+  margin: 22px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: #6B5744;
+}
+.pay-page-foot a {
+  color: #6E3E14;
+  font-weight: 700;
+}
+
+@media (max-width: 980px) {
+  .pay-page-body .header-actions {
+    display: flex;
+  }
+}
+
+@media (max-width: 820px) {
+  .quick-pay-card {
+    grid-template-columns: 1fr;
+    padding: 22px 18px;
+  }
+  .pay-card {
+    padding: 22px 18px;
+  }
+  .pay-page-main {
+    padding: 20px 14px 44px;
+  }
+}
+

@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=hindi21">
+  <link rel="stylesheet" href="styles.css?v=hindi22">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर मार्ट"></head>
 <body>
 
@@ -105,7 +105,7 @@
             <span class="hero-meta__dot" aria-hidden="true">·</span>
             <span class="hero-meta__teal">मनचाहा साइज़ व पॉलिश</span>
           </p>
-          <p class="hero__call-note">सीधे दाम व सलाह के लिए कॉल करें: <a href="tel:+919451713626">94517 13626</a></p>
+          <p class="hero__call-note">सीधे दाम व सलाह के लिए कॉल करें: <a href="tel:+919451713626">94517 13626</a> <span class="hero-meta__dot" aria-hidden="true">·</span> <a href="#pay" data-quick-pay>तुरंत ऑनलाइन भुगतान करें</a></p>
         </div>
 
         <div class="launch-banner" aria-label="नए डिज़ाइन">
@@ -269,6 +269,33 @@
       </div>
     </section>
 
+    <!-- Quick Online Payment & Share Section -->
+    <section id="quick-pay-section" class="container quick-pay-band" data-section-id="quickpay" aria-labelledby="quick-pay-band-title">
+      <div class="quick-pay-card">
+        <div class="quick-pay-card__copy">
+          <span class="quick-pay-card__kicker">जल्दी ऑनलाइन भुगतान · Quick Pay</span>
+          <h2 id="quick-pay-band-title" class="quick-pay-card__title">तुरंत भुगतान करें या लिंक शेयर करें</h2>
+          <p class="quick-pay-card__desc">बुकिंग एडवांस या बकाया रक़म सीधे सुरक्षित ऑनलाइन लिंक से भेजें — या परिवार व किसी अन्य को भुगतान लिंक शेयर करें।</p>
+          <p class="quick-pay-card__meta">UPI · PhonePe · Google Pay · Paytm · Card · NetBanking · 100% सुरक्षित Razorpay</p>
+        </div>
+        <div class="quick-pay-card__actions">
+          <div class="rzp-button-slot">
+            <form class="rzp-btn-form"><script src="https://checkout.razorpay.com/v1/payment-button.js" data-payment_button_id="pl_UCP4S803SDLInT" async> </script></form>
+          </div>
+          <div class="pay-share-inline" aria-label="भुगतान लिंक शेयर करें">
+            <a class="btn btn--wa-vivid pay-share-btn" href="https://wa.me/?text=" target="_blank" rel="noopener" data-share-pay-wa>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.6 5.95L0 24l6.33-1.66a11.86 11.86 0 0 0 5.73 1.46h.01c6.55 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.07 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.76.98 1-3.66-.24-.38a9.84 9.84 0 0 1-1.52-5.25c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.84 9.84 0 0 1 2.9 7c0 5.45-4.44 9.89-9.88 9.89Zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.48-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z"/></svg>
+              <span>WhatsApp शेयर</span>
+            </a>
+            <button type="button" class="btn btn--outline pay-share-btn" data-copy-pay-link>लिंक कॉपी करें</button>
+            <button type="button" class="btn btn--outline pay-share-btn" data-native-share-pay hidden>शेयर करें</button>
+            <a class="btn btn--outline pay-share-btn" href="/pay">पेमेंट पेज ↗</a>
+          </div>
+          <p class="pay-share-status" data-pay-share-status role="status" aria-live="polite" hidden></p>
+        </div>
+      </div>
+    </section>
+
     <!-- Visit + Enquiry -->
     <section id="faq" class="container section faq-seo" aria-labelledby="faq-title">
       <h2 id="faq-title">अक्सर पूछे जाने वाले सवाल <small class="en">FAQ — Furniture shop in Jaunpur</small></h2>
@@ -331,49 +358,74 @@
 
   <!-- Quick pay -->
   <div class="commerce-overlay" id="quick-pay-modal" hidden><div class="commerce-panel quick-pay-panel" role="dialog" aria-modal="true" aria-labelledby="quick-pay-title"><button class="commerce-close" type="button" data-close="quick-pay-modal" aria-label="बंद करें">×</button>
-    <span class="eyebrow">💳 जल्दी भुगतान · <span lang="en">Quick pay</span></span>
-    <h2 id="quick-pay-title">UPI से तुरंत भुगतान करें</h2>
-    <ol class="qp-steps" aria-label="भुगतान के क़दम"><li class="is-active" id="qp-step-1">1. जानकारी भरें</li><li id="qp-step-2">2. UPI से पैसे भेजें</li><li id="qp-step-3">3. हमें बताएँ</li></ol>
+    <span class="eyebrow">जल्दी भुगतान · <span lang="en">Quick pay</span></span>
+    <h2 id="quick-pay-title">तुरंत ऑनलाइन भुगतान करें</h2>
 
-    <form id="quick-pay-form" class="form">
-      <label>आपका नाम <small lang="en">Your name</small><input name="name" required maxlength="120" autocomplete="name" placeholder="जैसे: रमेश यादव"></label>
-      <label>मोबाइल नंबर <small lang="en">Mobile number</small><input name="phone" type="tel" required inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10 अंकों का नंबर"></label>
-      <label>किस सामान का भुगतान? <small lang="en">Product name</small><input name="product" required maxlength="90" placeholder="जैसे: शीशम का पलंग"></label>
-      <label>रक़म (₹) <small lang="en">Amount — जो दुकान ने बताई</small><input name="amount" type="number" inputmode="decimal" min="1" max="1000000" step="1" placeholder="जैसे: 5000 (पता न हो तो खाली छोड़ें)"></label>
-      <button type="submit" class="btn btn--call btn--lg">आगे बढ़ें — भुगतान करें → <small lang="en">Continue to pay</small></button>
-      <p class="form__privacy">🔒 आपकी जानकारी सिर्फ़ भुगतान जाँचने के लिए दुकान को जाती है।</p>
-    </form>
-
-    <div id="quick-pay-step2" class="qp-pay" hidden>
-      <div class="qp-summary" id="qp-summary"></div>
-      <div class="qp-way" id="qp-way-app" hidden>
-        <h3>📱 एक टैप में भुगतान करें <small>(सबसे आसान)</small></h3>
-        <a id="qp-upi-link" class="btn btn--wa btn--lg" href="#" rel="nofollow">📱 PhonePe / Google Pay / Paytm से भुगतान करें</a>
-        <p class="qp-help">अगर ऐप “भुगतान नहीं हो सका / declined” दिखाए, तो घबराएँ नहीं — कई ऐप सुरक्षा के लिए वेबसाइट से सीधा भुगतान रोक देते हैं। तब नीचे दिए <b>QR कोड या UPI ID</b> से भुगतान करें। अगर पैसे कट गए हों, तो भुगतान का स्क्रीनशॉट हमें WhatsApp करें।</p>
+    <div class="qp-rzp-box">
+      <p class="qp-rzp-box__desc">UPI, PhonePe, Google Pay, Paytm, कार्ड या नेटबैंकिंग से सीधे भुगतान करें:</p>
+      <div class="rzp-button-slot">
+        <form class="rzp-btn-form"><script src="https://checkout.razorpay.com/v1/payment-button.js" data-payment_button_id="pl_UCP4S803SDLInT" async> </script></form>
       </div>
-      <div class="qp-way">
-        <h3>🔳 QR कोड स्कैन करें</h3>
-        <p class="qp-amount-note" id="qp-amount-note" hidden></p>
-        <div class="qp-qr"><img id="qp-qr" alt="Rudra Furniture Mart का UPI QR कोड"></div>
-        <p class="qp-help"><b>कंप्यूटर या दूसरे फ़ोन पर?</b> अपने फ़ोन के UPI ऐप से यह QR स्कैन करें।</p>
-        <p class="qp-help"><b>इसी फ़ोन पर हैं?</b> ① नीचे बटन से QR फ़ोटो खोलें → फ़ोटो पर उँगली दबाकर रखें → <b>सेव / Download</b> करें ② UPI ऐप में <b>“Scan QR”</b> दबाएँ → <b>गैलरी 🖼️</b> से वह फ़ोटो चुनें ③ रक़म भरकर भेजें।</p>
-        <a id="qp-qr-save" class="btn btn--outline" href="#" target="_blank" rel="noopener" download="rudra-furniture-upi-qr">📥 QR फ़ोटो खोलें / सेव करें</a>
-      </div>
-      <div class="qp-way">
-        <h3>🆔 UPI ID पर भेजें</h3>
-        <p class="qp-help">PhonePe, Google Pay या Paytm में <b>“To UPI ID”</b> या <b>“UPI ID पर भेजें”</b> से पैसे भेजें।</p>
-        <div class="qp-upi-id"><span>UPI ID: <b id="qp-upi-id">—</b></span><button type="button" class="btn btn--outline" id="qp-copy">कॉपी करें</button></div>
-        <ol class="qp-howto"><li>UPI ID कॉपी करें</li><li>अपना UPI ऐप खोलें (PhonePe, Google Pay, Paytm)</li><li><b>“UPI ID पर भेजें / Pay to UPI ID”</b> चुनें</li><li>UPI ID पेस्ट करें, रक़म भरें और भेजें</li></ol>
-      </div>
-      <p class="qp-warn">⚠️ पैसे भेजने से पहले UPI ऐप में नाम <b id="qp-payee">Rudra Furniture Mart</b> ज़रूर जाँचें।</p>
-      <div class="qp-done">
-        <label>भुगतान के बाद UPI ट्रांज़ैक्शन नंबर (ज़रूरी नहीं) <small lang="en">UPI reference / UTR</small><input id="qp-ref" maxlength="40" inputmode="numeric" placeholder="12 अंकों का नंबर"></label>
-        <a id="qp-confirm" class="btn btn--call btn--lg" href="#" target="_blank" rel="noopener">✅ मैंने भुगतान कर दिया — WhatsApp पर बताएँ</a>
-        <p class="muted">दुकान आपके भुगतान की जाँच करके फ़ोन या WhatsApp पर पक्का करेगी। भुगतान का स्क्रीनशॉट भी WhatsApp पर भेज सकते हैं।</p>
-        <button type="button" class="btn btn--outline" id="qp-back">← जानकारी बदलें</button>
+      <p class="qp-rzp-box__meta">100% सुरक्षित Razorpay भुगतान · रसीद तुरंत मिलती है</p>
+      <div class="qp-share-bar">
+        <span class="qp-share-bar__label">यह भुगतान लिंक किसी को भेजें:</span>
+        <div class="pay-share-inline">
+          <a class="btn btn--wa-vivid pay-share-btn" href="https://wa.me/?text=" target="_blank" rel="noopener" data-share-pay-wa>WhatsApp शेयर</a>
+          <button type="button" class="btn btn--outline pay-share-btn" data-copy-pay-link>लिंक कॉपी करें</button>
+          <button type="button" class="btn btn--outline pay-share-btn" data-native-share-pay hidden>शेयर करें</button>
+          <a class="btn btn--outline pay-share-btn" href="/pay" target="_blank" rel="noopener">पेमेंट पेज ↗</a>
+        </div>
+        <p class="pay-share-status" data-pay-share-status role="status" aria-live="polite" hidden></p>
       </div>
     </div>
-    <div id="quick-pay-off" class="qp-off" hidden><p>अभी ऑनलाइन भुगतान चालू नहीं है। कृपया <a href="tel:+919451713626">94517 13626</a> पर कॉल करें।</p></div>
+
+    <details class="qp-alt-upi" id="qp-alt-upi">
+      <summary>या सीधे दुकान के UPI QR / UPI ID से भेजें</summary>
+      <div class="qp-alt-upi__inner">
+        <ol class="qp-steps" aria-label="भुगतान के क़दम"><li class="is-active" id="qp-step-1">1. जानकारी भरें</li><li id="qp-step-2">2. UPI से पैसे भेजें</li><li id="qp-step-3">3. हमें बताएँ</li></ol>
+
+        <form id="quick-pay-form" class="form">
+          <label>आपका नाम <small lang="en">Your name</small><input name="name" required maxlength="120" autocomplete="name" placeholder="जैसे: रमेश यादव"></label>
+          <label>मोबाइल नंबर <small lang="en">Mobile number</small><input name="phone" type="tel" required inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10 अंकों का नंबर"></label>
+          <label>किस सामान का भुगतान? <small lang="en">Product name</small><input name="product" required maxlength="90" placeholder="जैसे: शीशम का पलंग"></label>
+          <label>रक़म (₹) <small lang="en">Amount — जो दुकान ने बताई</small><input name="amount" type="number" inputmode="decimal" min="1" max="1000000" step="1" placeholder="जैसे: 5000 (पता न हो तो खाली छोड़ें)"></label>
+          <p id="qp-form-err" class="callback-form-err" role="alert" hidden></p>
+          <button type="submit" class="btn btn--call btn--lg">आगे बढ़ें — UPI QR देखें → <small lang="en">Continue to UPI</small></button>
+          <p class="form__privacy">आपकी जानकारी सिर्फ़ भुगतान जाँचने के लिए दुकान को जाती है।</p>
+        </form>
+
+        <div id="quick-pay-step2" class="qp-pay" hidden>
+          <div class="qp-summary" id="qp-summary"></div>
+          <div class="qp-way" id="qp-way-app" hidden>
+            <h3>एक टैप में भुगतान करें <small>(सबसे आसान)</small></h3>
+            <a id="qp-upi-link" class="btn btn--wa btn--lg" href="#" rel="nofollow">PhonePe / Google Pay / Paytm से भुगतान करें</a>
+            <p class="qp-help">अगर ऐप “भुगतान नहीं हो सका / declined” दिखाए, तो घबराएँ नहीं — नीचे दिए <b>QR कोड या UPI ID</b> से भुगतान करें। अगर पैसे कट गए हों, तो भुगतान का स्क्रीनशॉट हमें WhatsApp करें।</p>
+          </div>
+          <div class="qp-way">
+            <h3>QR कोड स्कैन करें</h3>
+            <p class="qp-amount-note" id="qp-amount-note" hidden></p>
+            <div class="qp-qr"><img id="qp-qr" alt="Rudra Furniture Mart का UPI QR कोड"></div>
+            <p class="qp-help"><b>कंप्यूटर या दूसरे फ़ोन पर?</b> अपने फ़ोन के UPI ऐप से यह QR स्कैन करें।</p>
+            <p class="qp-help"><b>इसी फ़ोन पर हैं?</b> नीचे बटन से QR फ़ोटो खोलकर सेव करें, फिर UPI ऐप में “Scan QR” → गैलरी से फ़ोटो चुनकर भुगतान करें।</p>
+            <a id="qp-qr-save" class="btn btn--outline" href="#" target="_blank" rel="noopener" download="rudra-furniture-upi-qr">QR फ़ोटो खोलें / सेव करें</a>
+          </div>
+          <div class="qp-way">
+            <h3>UPI ID पर भेजें</h3>
+            <p class="qp-help">PhonePe, Google Pay या Paytm में <b>“To UPI ID”</b> या <b>“UPI ID पर भेजें”</b> से पैसे भेजें।</p>
+            <div class="qp-upi-id"><span>UPI ID: <b id="qp-upi-id">—</b></span><button type="button" class="btn btn--outline" id="qp-copy">कॉपी करें</button></div>
+            <ol class="qp-howto"><li>UPI ID कॉपी करें</li><li>अपना UPI ऐप खोलें (PhonePe, Google Pay, Paytm)</li><li><b>“UPI ID पर भेजें / Pay to UPI ID”</b> चुनें</li><li>UPI ID पेस्ट करें, रक़म भरें और भेजें</li></ol>
+          </div>
+          <p class="qp-warn">पैसे भेजने से पहले UPI ऐप में नाम <b id="qp-payee">Rudra Furniture Mart</b> ज़रूर जाँचें।</p>
+          <div class="qp-done">
+            <label>भुगतान के बाद UPI ट्रांज़ैक्शन नंबर (ज़रूरी नहीं) <small lang="en">UPI reference / UTR</small><input id="qp-ref" maxlength="40" inputmode="numeric" placeholder="12 अंकों का नंबर"></label>
+            <a id="qp-confirm" class="btn btn--call btn--lg" href="#" target="_blank" rel="noopener">मैंने भुगतान कर दिया — WhatsApp पर बताएँ</a>
+            <p class="muted">दुकान आपके भुगतान की जाँच करके फ़ोन या WhatsApp पर पक्का करेगी। भुगतान का स्क्रीनशॉट भी WhatsApp पर भेज सकते हैं।</p>
+            <button type="button" class="btn btn--outline" id="qp-back">← जानकारी बदलें</button>
+          </div>
+        </div>
+        <div id="quick-pay-off" class="qp-off" hidden><p>अभी सीधा UPI QR चालू नहीं है। कृपया ऊपर दिए Razorpay बटन से भुगतान करें या <a href="tel:+919451713626">94517 13626</a> पर कॉल करें।</p></div>
+      </div>
+    </details>
   </div></div>
 
   <!-- Callback Popup Modal (opens right on current page) -->
@@ -452,7 +504,7 @@
     </div>
   </footer>
 
-  <script type="module" src="script.js?v=pay4"></script>
+  <script type="module" src="script.js?v=pay5"></script>
 <div class="app-banner" id="app-banner" hidden role="region" aria-label="रुद्र फ़र्नीचर मार्ट ऐप डाउनलोड">
   <img class="app-banner__icon" src="/icons/rudra-192.png" alt="रुद्र फ़र्नीचर मार्ट" width="44" height="44">
   <div class="app-banner__copy">

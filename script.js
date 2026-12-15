@@ -762,13 +762,64 @@ document.getElementById('year').textContent=new Date().getFullYear();
 // Each request is saved as an enquiry (furniture_type "Quick payment — …") so the
 // shop sees it in the admin panel, then the customer pays with any UPI app.
 let quickPay=null;
+function getQuickPayShareUrl(productName){
+ const base=window.location.origin+'/pay';
+ const note=String(productName||'').trim().slice(0,80);
+ return note?(base+'?for='+encodeURIComponent(note)):base;
+}
+function getQuickPayShareMessage(productName){
+ const url=getQuickPayShareUrl(productName);
+ const note=String(productName||'').trim().slice(0,80);
+ return [
+  'नमस्ते 🙏',
+  'रुद्र फ़र्नीचर मार्ट (Rudra Furniture Mart, जौनपुर) के लिए सुरक्षित ऑनलाइन भुगतान लिंक:',
+  note?('विवरण: '+note):'',
+  url,
+  'आप UPI, PhonePe, Google Pay, Paytm, Card या NetBanking से भुगतान कर सकते हैं।'
+ ].filter(Boolean).join('\n');
+}
+function refreshQuickPayShareControls(productName){
+ const waHref='https://wa.me/?text='+encodeURIComponent(getQuickPayShareMessage(productName));
+ document.querySelectorAll('[data-share-pay-wa]').forEach(a=>{a.href=waHref;});
+}
+function showPayShareStatus(triggerEl,msg){
+ const scope=triggerEl?.closest('.quick-pay-card, .qp-rzp-box')||document;
+ const elStatus=scope.querySelector('[data-pay-share-status]');
+ if(!elStatus)return;
+ elStatus.textContent=msg;
+ elStatus.hidden=false;
+ clearTimeout(elStatus._t);
+ elStatus._t=setTimeout(()=>{elStatus.hidden=true;},3500);
+}
+async function copyQuickPayLink(triggerEl,productName){
+ const url=getQuickPayShareUrl(productName);
+ try{
+  await navigator.clipboard.writeText(url);
+  showPayShareStatus(triggerEl,'भुगतान लिंक कॉपी हो गया — अब कहीं भी पेस्ट करके शेयर करें।');
+ }catch{
+  const ta=document.createElement('textarea');
+  ta.value=url;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');}catch{}
+  document.body.removeChild(ta);
+  showPayShareStatus(triggerEl,'भुगतान लिंक कॉपी हो गया।');
+ }
+}
 function qpStep(n){[1,2,3].forEach(i=>document.getElementById('qp-step-'+i)?.classList.toggle('is-active',i<=n));}
+function qpFormError(msg){
+ const errEl=document.getElementById('qp-form-err');
+ if(!errEl)return;
+ errEl.textContent=msg||'';
+ errEl.hidden=!msg;
+}
 function openQuickPay(productName){
  const form=document.getElementById('quick-pay-form');if(!form)return;
- document.getElementById('quick-pay-step2').hidden=true;document.getElementById('quick-pay-off').hidden=true;form.hidden=false;qpStep(1);
+ document.getElementById('quick-pay-step2').hidden=true;document.getElementById('quick-pay-off').hidden=true;form.hidden=false;qpStep(1);qpFormError('');
+ const altUpi=document.getElementById('qp-alt-upi');
+ if(altUpi)altUpi.open=false;
  if(productName)form.querySelector('input[name="product"]').value=productName;
+ refreshQuickPayShareControls(productName||'');
  openLayer('quick-pay-modal');
- setTimeout(()=>form.querySelector(productName?'input[name="name"]':'input[name="name"]')?.focus(),50);
 }
 function qpUpiUri(){
  if(!storePayment.upi_id||!quickPay)return '';
@@ -782,24 +833,52 @@ function qpRefreshConfirm(){
  document.getElementById('qp-confirm').href=waLink(text);
 }
 function initQuickPay(){
+ refreshQuickPayShareControls('');
+ document.querySelectorAll('[data-copy-pay-link]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+   const prod=document.querySelector('#quick-pay-form input[name="product"]')?.value||'';
+   const inModal=Boolean(btn.closest('#quick-pay-modal'));
+   copyQuickPayLink(btn,inModal?prod:'');
+  });
+ });
+ const canShare=typeof navigator.share==='function';
+ document.querySelectorAll('[data-native-share-pay]').forEach(btn=>{
+  btn.hidden=!canShare;
+  if(!canShare)return;
+  btn.addEventListener('click',async()=>{
+   const prod=btn.closest('#quick-pay-modal')?(document.querySelector('#quick-pay-form input[name="product"]')?.value||''):'';
+   const url=getQuickPayShareUrl(prod);
+   try{
+    await navigator.share({
+     title:'जल्दी भुगतान · रुद्र फ़र्नीचर मार्ट',
+     text:'रुद्र फ़र्नीचर मार्ट (Rudra Furniture Mart) को ऑनलाइन भुगतान करने के लिए लिंक खोलें:',
+     url
+    });
+   }catch(err){
+    if(err&&err.name!=='AbortError')copyQuickPayLink(btn,prod);
+   }
+  });
+ });
+
  const form=document.getElementById('quick-pay-form');if(!form)return;
  document.querySelectorAll('[data-quick-pay]').forEach(a=>a.addEventListener('click',event=>{event.preventDefault();
   openQuickPay();}));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
+  qpFormError('');
   const v=new FormData(form),submit=form.querySelector('button[type="submit"]');
   const name=String(v.get('name')||'').trim(),product=String(v.get('product')||'').trim();
   let phone=String(v.get('phone')||'').replace(/\D/g,'');if(phone.length===12&&phone.startsWith('91'))phone=phone.slice(2);
   const amount=Number(v.get('amount'))||0;
-  if(!name){alert('कृपया अपना नाम लिखें।');return;}
-  if(!/^[6-9][0-9]{9}$/.test(phone)){alert('कृपया सही 10 अंकों का मोबाइल नंबर लिखें।\nPlease enter a valid 10-digit mobile number.');form.querySelector('input[name="phone"]').focus();return;}
-  if(!product){alert('कृपया सामान का नाम लिखें।');return;}
+  if(!name){qpFormError('कृपया अपना नाम लिखें।');form.querySelector('input[name="name"]')?.focus();return;}
+  if(!/^[6-9][0-9]{9}$/.test(phone)){qpFormError('कृपया सही 10 अंकों का मोबाइल नंबर लिखें।');form.querySelector('input[name="phone"]')?.focus();return;}
+  if(!product){qpFormError('कृपया सामान का नाम लिखें।');form.querySelector('input[name="product"]')?.focus();return;}
   if(!storePayment.upi_id){form.hidden=true;document.getElementById('quick-pay-off').hidden=false;return;}
   const html=submit.innerHTML;submit.disabled=true;submit.textContent='एक पल रुकें… (Please wait)';
   quickPay={name,phone,product,amount:amount>0?Math.round(amount):0};
   const {error}=await supabase.from('custom_inquiries').insert({name,phone,furniture_type:('Quick payment — '+product).slice(0,120),budget:quickPay.amount?('₹'+quickPay.amount.toLocaleString('en-IN')).slice(0,80):null,requirements:'जल्दी भुगतान (Quick pay) शुरू किया। UPI से भुगतान की जाँच करें।\nProduct: '+product+(quickPay.amount?'\nAmount: ₹'+quickPay.amount:'\nAmount: customer will enter in UPI app'),status:'new'});
   submit.disabled=false;submit.innerHTML=html;
-  if(error)console.error('Quick pay record failed',error); // still let the customer pay
+  if(error)console.error('Quick pay record failed',error);
   const uri=qpUpiUri();
   document.getElementById('qp-summary').replaceChildren(
    el('div',{},[el('span',{text:'नाम'}),el('b',{text:name})]),
@@ -810,7 +889,6 @@ function initQuickPay(){
   document.getElementById('qp-upi-link').href=uri;
   document.getElementById('qp-upi-id').textContent=storePayment.upi_id;
   document.getElementById('qp-payee').textContent=storePayment.upi_name||'Rudra Furniture Mart';
-  // Prefer the shop's own QR (made by its bank/UPI app, so it is always correct); amount is typed in the app.
   const qrSrc=storePayment.upi_qr_url||('https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=12&data='+encodeURIComponent('upi://pay?pa='+storePayment.upi_id+'&pn='+(storePayment.upi_name||'Rudra Furniture Mart')+'&cu=INR'));
   document.getElementById('qp-qr').src=qrSrc;document.getElementById('qp-qr-save').href=qrSrc;
   document.getElementById('qp-copy').textContent='कॉपी करें';
@@ -823,7 +901,7 @@ function initQuickPay(){
  document.getElementById('qp-ref').addEventListener('input',qpRefreshConfirm);
  document.getElementById('qp-confirm').addEventListener('click',()=>{qpRefreshConfirm();qpStep(3);});
  document.getElementById('qp-back').addEventListener('click',()=>{document.getElementById('quick-pay-step2').hidden=true;form.hidden=false;qpStep(1);});
- document.getElementById('qp-copy').addEventListener('click',async()=>{const b=document.getElementById('qp-copy');try{await navigator.clipboard.writeText(storePayment.upi_id);b.textContent='कॉपी हो गया ✓';}catch{window.prompt('UPI ID कॉपी करें:',storePayment.upi_id);}});
+ document.getElementById('qp-copy').addEventListener('click',async()=>{const b=document.getElementById('qp-copy');try{await navigator.clipboard.writeText(storePayment.upi_id);b.textContent='कॉपी हो गया ✓';}catch{b.textContent=storePayment.upi_id;}});
  if(location.hash==='#pay'){const name=new URLSearchParams(location.search).get('pay_for');openQuickPay(name||'');}
  window.addEventListener('hashchange',()=>{if(location.hash==='#pay')openQuickPay();});
 }
