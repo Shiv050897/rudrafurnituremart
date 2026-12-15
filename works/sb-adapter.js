@@ -4,6 +4,7 @@
 // and supports duplicate-free Auto-Save + Manual Save via idempotent client_key upsert.
 
 import {
+  RW_SUB_PREFIX,
   encodeRwSubmissionRow,
   decodeRwSubmissionRow,
   encodeRwWorkRow,
@@ -236,7 +237,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       safe(sb.from('shop_workers').select('id,name,phone,work_type,daily_wage,is_active').order('name'), []),
       safe(sb.rpc('workshop_attendance', { p_date: today }), null),
       user.isManager
-        ? safe(sb.from('orders').select('id,order_number,customer_name,phone,total,status,created_at').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(250), [])
+        ? safe(sb.from('orders').select('id,order_number,customer_name,phone,city,total,status,payment_status,notes,created_at,order_items(product_name,quantity,selected_size)').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(250), [])
         : Promise.resolve([]),
       user.isManager
         ? safe(sb.from('customer_payment_submissions').select('order_id,amount,status').eq('status', 'verified').limit(500), [])
@@ -395,10 +396,105 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       projMap.set(p.id, {
         id: p.id,
         project_code: cleanStr(p.project_code, 60),
+        order_id: p.order_id || '',
+        order_number: cleanStr(p.order_number, 60),
         customer_name: cleanStr(p.customer_name, 120),
         project_name: cleanStr(p.project_name, 160),
+        status: cleanStr(p.status, 40),
+        approved_order_value: num(p.approved_order_value),
       });
     }
+
+    // Unified Orders list for History (live orders + workshop_orders RPC + synced snapshot)
+    const orderMap = new Map();
+    const putOrder = (ord) => {
+      if (!ord?.id) return;
+      const key = String(ord.id);
+      const prev = orderMap.get(key) || {};
+      const items = (Array.isArray(ord.items) && ord.items.length ? ord.items : prev.items) || [];
+      orderMap.set(key, {
+        id: key,
+        order_number: cleanStr(ord.order_number || prev.order_number || key.slice(0, 8), 60),
+        customer_name: cleanStr(ord.customer_name || prev.customer_name, 120) || 'ग्राहक',
+        phone: cleanPhone(ord.phone || prev.phone),
+        city: cleanStr(ord.city || prev.city, 80),
+        status: cleanStr(ord.status || prev.status || 'received', 40),
+        payment_status: cleanStr(ord.payment_status || prev.payment_status, 40),
+        total: ord.total != null ? num(ord.total) : num(prev.total),
+        paid: ord.paid != null ? num(ord.paid) : num(prev.paid),
+        due: ord.due != null ? num(ord.due) : num(prev.due),
+        notes: cleanStr(ord.notes || prev.notes, 300),
+        items,
+        created_at: ord.created_at || prev.created_at || '',
+        order_date: String(ord.order_date || ord.created_at || prev.order_date || prev.created_at || today).slice(0, 10),
+      });
+    };
+
+    for (const o of Array.isArray(sbOrders) ? sbOrders : []) {
+      const paid = paidByOrder.get(o.id) || 0;
+      const total = num(o.total);
+      const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+      const items = (Array.isArray(o.order_items) ? o.order_items : []).map((it) => ({
+        name: cleanStr(it.product_name, 120),
+        qty: Math.max(1, Number(it.quantity) || 1),
+        size: cleanStr(it.selected_size, 60),
+      })).filter((it) => it.name);
+      putOrder({
+        id: o.id,
+        order_number: o.order_number,
+        customer_name: o.customer_name,
+        phone: o.phone,
+        city: o.city,
+        status: o.status,
+        payment_status: o.payment_status,
+        total,
+        paid,
+        due,
+        notes: o.notes,
+        items,
+        created_at: o.created_at,
+      });
+    }
+    for (const wo of Array.isArray(rpcWorkshopOrders) ? rpcWorkshopOrders : []) {
+      if (!wo?.id) continue;
+      const items = (Array.isArray(wo.items) ? wo.items : []).map((it) => ({
+        name: cleanStr(it.name || it.product_name, 120),
+        qty: Math.max(1, Number(it.qty || it.quantity) || 1),
+        size: cleanStr(it.size || it.dims || it.selected_size, 60),
+      })).filter((it) => it.name);
+      putOrder({
+        id: wo.id,
+        order_number: wo.order_number,
+        customer_name: wo.customer || wo.customer_name,
+        phone: wo.phone,
+        city: wo.city,
+        status: wo.status,
+        total: wo.total != null ? num(wo.total) : undefined,
+        notes: wo.notes,
+        items,
+        created_at: wo.created_at,
+      });
+    }
+    for (const cc of Array.isArray(mirror.synced_customers) ? mirror.synced_customers : []) {
+      for (const ord of Array.isArray(cc.orders) ? cc.orders : []) {
+        if (!ord?.id) continue;
+        putOrder({
+          id: ord.id,
+          order_number: ord.order_number,
+          customer_name: cc.name,
+          phone: cc.phone,
+          total: ord.total,
+          paid: ord.paid,
+          due: ord.due,
+          status: ord.status,
+          items: ord.items,
+          created_at: ord.created_at,
+        });
+      }
+    }
+    const orders = [...orderMap.values()].sort((a, b) =>
+      String(b.created_at || b.order_date).localeCompare(String(a.created_at || a.order_date))
+    );
 
     // Separate day_plans into:
     //  (a) Pending/decided RUDRA WORKS submissions (⚡RW|...)
@@ -483,6 +579,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       customers,
       creditors,
       projects: [...projMap.values()],
+      orders,
       submissions: allSubs,
       attendance_taken: [],
       notifications: [],

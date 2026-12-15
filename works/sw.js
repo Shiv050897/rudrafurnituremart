@@ -1,6 +1,6 @@
-// RUDRA WORKS PWA service worker — v12
+// RUDRA WORKS PWA service worker — v13
 // Install each asset independently so one missing optional file cannot block the app shell.
-const CACHE = 'rudra-works-v12';
+const CACHE = 'rudra-works-v13';
 const ASSETS = [
   './', 'index.html', 'download.html', 'works.css', 'i18n.js',
   'sb-adapter.js', 'works.js', 'manager.js', 'reports.js',

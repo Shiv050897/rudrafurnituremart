@@ -2,7 +2,7 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=11';
+import { directSupabaseApi } from './sb-adapter.js?v=13';
 import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
 import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=1';
 
@@ -99,6 +99,11 @@ const state = {
   moneyInTab: 'received', // 'received' | 'recovery'
   historyMode: 'day', // 'day' | 'month'
   historyFilter: 'all', // 'all' | 'in' | 'out'
+  histSections: { in: false, out: false, orders: false, days: false },
+  histOrderFilter: 'all', // 'all' | 'due' | 'active'
+  openOrderId: '',
+  outSections: { workers: true, expenses: true, dues: false },
+  homeSections: { plan: true, work: true },
   today: new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10),
   homeDate: new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10),
   historyDate: new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10),
@@ -108,6 +113,7 @@ const state = {
   customers: [],
   creditors: [],
   projects: [],
+  orders: [],
   submissions: [],
   attendance_taken: [],
   notifications: [],
@@ -197,6 +203,17 @@ function attStatusLabel(st) {
   if (st === 'absent') return 'ग़ैरहाज़िर';
   if (st === 'leave') return 'छुट्टी';
   return 'हाज़िर';
+}
+
+function orderStatusLabel(st) {
+  const s = String(st || '').toLowerCase();
+  if (s === 'delivered' || s === 'completed') return '🏁 पूरा';
+  if (s === 'out_for_delivery') return '🚚 डिलीवरी';
+  if (s === 'ready_for_delivery' || s === 'ready') return '✅ तैयार';
+  if (s === 'finishing') return '✨ पॉलिश';
+  if (s === 'manufacturing' || s === 'in_progress') return '🔨 बन रहा';
+  if (s === 'design_approved' || s === 'confirmed') return '👍 पक्का';
+  return '🆕 नया';
 }
 
 function resetInForm() {
@@ -493,6 +510,7 @@ async function bootstrap({ skipRender = false } = {}) {
   state.customers = res.customers || [];
   state.creditors = res.creditors || [];
   state.projects = res.projects || [];
+  state.orders = res.orders || [];
   state.submissions = res.submissions || [];
   state.attendance_taken = res.attendance_taken || [];
   state.notifications = res.notifications || [];
@@ -1122,12 +1140,9 @@ async function openQuickQrModal({ amount = '', customerName = '', phone = '', no
       </div>
 
       <div id="qr-amt-controls" ${tab === 'amount' ? '' : 'hidden'}>
-        <div class="rw-field" style="margin-bottom:8px">
-          <label>पेमेंट रक़म (₹)</label>
-          <input type="number" inputmode="decimal" class="big-amt" id="qr-amt-inp" value="${esc(curAmt)}" placeholder="0">
-        </div>
-        <div class="rw-qr-chips">
-          ${[500, 1000, 2000, 5000, 10000].map((v) => `<button type="button" class="rw-qr-chip" data-qr-chip="${v}">₹${v.toLocaleString('en-IN')}</button>`).join('')}
+        <div class="rw-field" style="margin-bottom:10px">
+          <label>रक़म (₹)</label>
+          <input type="number" inputmode="decimal" class="big-amt" id="qr-amt-inp" value="${esc(curAmt)}" placeholder="₹ लिखें">
         </div>
       </div>
 
@@ -1203,15 +1218,6 @@ async function openQuickQrModal({ amount = '', customerName = '', phone = '', no
       amtInp?.addEventListener('input', () => {
         curAmt = amtInp.value;
         refreshQr();
-      });
-
-      el.querySelectorAll('[data-qr-chip]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-          curAmt = chip.dataset.qrChip;
-          if (amtInp) amtInp.value = curAmt;
-          tab = 'amount';
-          refreshQr();
-        });
       });
 
       el.querySelector('#qr-copy-upi')?.addEventListener('click', async () => {
@@ -1436,110 +1442,128 @@ function renderHome() {
     <!-- Today In / Out / Net Available Strip (Tap to open History) -->
     <div class="rw-today-strip" id="home-open-history" title="इतिहास देखें">
       <div class="rw-today-pill in">
-        <small>⬇️ आज आया</small>
+        <small>⬇️ आया</small>
         <strong class="num">${money(totals.totalIn)}</strong>
       </div>
       <div class="rw-today-pill out">
-        <small>⬆️ आज गया</small>
+        <small>⬆️ गया</small>
         <strong class="num">${money(totals.totalOut)}</strong>
       </div>
       <div class="rw-today-pill net">
-        <small>💰 नेट बचा</small>
+        <small>💰 बचा</small>
         <strong class="num" style="color:${totals.net < 0 ? 'var(--danger)' : 'var(--in-dark)'}">${totals.net < 0 ? '-' : ''}${money(Math.abs(totals.net))}</strong>
       </div>
     </div>
 
+    <!-- BIG VISIBLE SHARE PAYMENT LINK CARD -->
+    <section class="rw-payshare-hero" aria-label="भुगतान लिंक शेयर करें">
+      <div class="rw-payshare-head">
+        <div class="rw-payshare-ico">💳</div>
+        <div class="rw-payshare-text">
+          <strong>भुगतान लिंक शेयर करें</strong>
+          <span>ग्राहक को पेमेंट लिंक भेजें</span>
+        </div>
+      </div>
+      <div class="rw-payshare-btns">
+        <button type="button" class="rw-payshare-btn wa" id="home-share-pay-wa">
+          <span class="ico">💬</span>
+          <span>WhatsApp भेजें</span>
+        </button>
+        <button type="button" class="rw-payshare-btn copy" id="home-share-pay-link">
+          <span class="ico">🔗</span>
+          <span>लिंक कॉपी / शेयर</span>
+        </button>
+      </div>
+    </section>
+
     <!-- Quick Payment QR -->
-    <button type="button" class="rw-qr-banner" id="go-quick-qr" style="margin-top:0;margin-bottom:8px">
+    <button type="button" class="rw-qr-banner" id="go-quick-qr" style="margin-top:0;margin-bottom:14px">
       <div class="rw-qr-banner-ico">📱</div>
       <div class="rw-qr-banner-body">
-        <strong>तुरंत पेमेंट QR दिखाएँ (UPI)</strong>
-        <span>ग्राहक को QR स्कैन करवाएँ या रक़म वाला QR बनाएँ</span>
+        <strong>QR कोड दिखाएँ</strong>
+        <span>दुकान का UPI QR</span>
       </div>
       <div class="rw-qr-banner-arrow">→</div>
     </button>
-    <div class="rw-btn-row" style="margin-bottom:14px">
-      <button type="button" class="rw-btn soft sm" id="home-share-pay-wa" style="flex:1;background:#ECFDF3;border-color:#A7DFBE;color:#14532D">💬 पेमेंट लिंक WhatsApp करें</button>
-      <button type="button" class="rw-btn soft sm" id="home-share-pay-link" style="flex:1">🔗 पेमेंट लिंक शेयर / कॉपी</button>
-    </div>
 
-    <!-- CARD 1: TODAY'S PLAN & NOTES (Single Concise Note Box) -->
-    <section class="rw-card">
-      <div class="rw-card-head">
-        <h2>📝 आज का प्लान और नोट</h2>
-        <button type="button" class="rw-btn soft sm" id="plan-mic">🎙️ बोलकर</button>
-      </div>
-
-      <div class="rw-field" style="margin-bottom:10px">
-        <textarea id="home-plan-txt" rows="3" placeholder="आज का प्लान, ज़रूरी नोट, सामान की सूची या रिमाइंडर यहीं लिखें...">${esc(state.planForm.plan_text)}</textarea>
-      </div>
-
-      <div id="plan-autosave-status" class="rw-auto-status ${state.planForm.saved_id ? 'saved' : ''}" ${state.planForm.auto_status ? '' : 'hidden'}>${esc(state.planForm.auto_status)}</div>
-      <button type="button" class="rw-btn primary full" id="home-save-plan">💾 प्लान और नोट सेव करें</button>
-
-      ${plansForDate.length ? `
-        <div style="margin-top:12px">
-          ${plansForDate.map((p) => `
-            <div class="rw-log-item">
-              <div class="rw-log-body">
-                ${p.plan_text ? `<div class="rw-log-text">${esc(p.plan_text)}</div>` : ''}
-                ${p.note_text ? `<div class="rw-log-text" style="margin-top:4px">${esc(p.note_text)}</div>` : ''}
-                <div class="rw-log-meta">👤 ${esc(p.created_by_name || '')} · ⏰ ${fmtDateTime(p.created_at)}</div>
-              </div>
-              <button type="button" class="rw-icon-del" data-del-plan="${esc(p.id)}" title="हटाएँ">🗑️</button>
+    <!-- CARD 1: TODAY'S PLAN & NOTES (Collapsible) -->
+    <section class="rw-card rw-acc-card">
+      <button type="button" class="rw-acc-btn" data-home-sec="plan" aria-expanded="${state.homeSections.plan ? 'true' : 'false'}">
+        <span class="rw-acc-left"><span class="ico">📝</span><b>आज का प्लान / नोट</b></span>
+        <span class="rw-acc-right">${plansForDate.length ? `<span class="rw-acc-cnt">${plansForDate.length}</span>` : ''}<span class="rw-acc-chev">${state.homeSections.plan ? '▴' : '▾'}</span></span>
+      </button>
+      ${state.homeSections.plan ? `
+        <div class="rw-acc-body">
+          <div class="rw-inline-note-row" style="margin-bottom:10px">
+            <textarea id="home-plan-txt" rows="2" placeholder="प्लान या नोट लिखें...">${esc(state.planForm.plan_text)}</textarea>
+            <button type="button" class="rw-btn soft sm" id="plan-mic" title="बोलकर" style="min-height:54px">🎙️</button>
+          </div>
+          <div id="plan-autosave-status" class="rw-auto-status ${state.planForm.saved_id ? 'saved' : ''}" ${state.planForm.auto_status ? '' : 'hidden'}>${esc(state.planForm.auto_status)}</div>
+          <button type="button" class="rw-btn primary full" id="home-save-plan">💾 सेव करें</button>
+          ${plansForDate.length ? `
+            <div style="margin-top:10px">
+              ${plansForDate.map((p) => `
+                <div class="rw-log-item">
+                  <div class="rw-log-body">
+                    ${p.plan_text ? `<div class="rw-log-text">${esc(p.plan_text)}</div>` : ''}
+                    ${p.note_text ? `<div class="rw-log-text" style="margin-top:4px">${esc(p.note_text)}</div>` : ''}
+                    <div class="rw-log-meta">⏰ ${fmtDateTime(p.created_at)}</div>
+                  </div>
+                  <button type="button" class="rw-icon-del" data-del-plan="${esc(p.id)}" title="हटाएँ">🗑️</button>
+                </div>
+              `).join('')}
             </div>
-          `).join('')}
+          ` : ''}
         </div>
-      ` : `<p class="rw-hint" style="margin:10px 0 0;text-align:center">इस तारीख़ के लिए अभी कोई प्लान / नोट नहीं लिखा है।</p>`}
+      ` : ''}
     </section>
 
-    <!-- CARD 2: WORK DONE TODAY WITH EMPLOYEE NAMES (Concise Single Note Box) -->
-    <section class="rw-card">
-      <div class="rw-card-head">
-        <h2>🔨 आज किया गया काम</h2>
-        <button type="button" class="rw-btn soft sm" id="work-mic">🎙️ बोलकर</button>
-      </div>
-
-      <div class="rw-field" style="margin-bottom:10px">
-        <label>कारीगर चुनें</label>
-        <div class="rw-emp-chips">
-          ${activeWorkers.map((w) => {
-            const on = state.workForm.worker_ids.includes(w.id);
-            return `<button type="button" class="rw-emp-chip ${on ? 'active' : ''}" data-wl-emp="${esc(w.id)}">${on ? '✓ ' : ''}👷 ${esc(w.name)}</button>`;
-          }).join('')}
-          <button type="button" class="rw-emp-chip ${state.workForm.show_custom ? 'active' : ''}" id="wl-toggle-custom">+ अन्य नाम</button>
-        </div>
-        ${(state.workForm.show_custom || !activeWorkers.length) ? `
-          <input type="text" id="wl-custom-emp" value="${esc(state.workForm.custom_worker)}" placeholder="कारीगर का नाम लिखें" style="margin-top:6px">
-        ` : ''}
-      </div>
-
-      <div class="rw-field" style="margin-bottom:10px">
-        <textarea id="wl-work-done" rows="2" placeholder="आज क्या काम किया और किस ग्राहक का काम हुआ — नोट लिखें...">${esc(state.workForm.work_done)}</textarea>
-      </div>
-
-      <div id="work-autosave-status" class="rw-auto-status ${state.workForm.saved_id ? 'saved' : ''}" ${state.workForm.auto_status ? '' : 'hidden'}>${esc(state.workForm.auto_status)}</div>
-      <button type="button" class="rw-btn in full" id="home-save-work">✅ आज का काम सेव करें</button>
-
-      ${workForDate.length ? `
-        <div style="margin-top:12px">
-          ${workForDate.map((wl) => `
-            <div class="rw-log-item">
-              <div class="rw-log-body">
-                <div class="rw-log-title">👷 ${esc((wl.worker_names || []).join(', '))}</div>
-                <div class="rw-log-text">🔨 ${esc(wl.work_done)}</div>
-                ${wl.project_label ? `<div class="rw-log-meta">🏷️ ${esc(wl.project_label)}</div>` : ''}
-                <div class="rw-log-meta">⏰ ${fmtDateTime(wl.created_at)}</div>
-              </div>
-              <button type="button" class="rw-icon-del" data-del-work="${esc(wl.id)}" title="हटाएँ">🗑️</button>
+    <!-- CARD 2: WORK DONE TODAY WITH EMPLOYEE NAMES (Collapsible) -->
+    <section class="rw-card rw-acc-card">
+      <button type="button" class="rw-acc-btn" data-home-sec="work" aria-expanded="${state.homeSections.work ? 'true' : 'false'}">
+        <span class="rw-acc-left"><span class="ico">🔨</span><b>आज का काम</b></span>
+        <span class="rw-acc-right">${workForDate.length ? `<span class="rw-acc-cnt">${workForDate.length}</span>` : ''}<span class="rw-acc-chev">${state.homeSections.work ? '▴' : '▾'}</span></span>
+      </button>
+      ${state.homeSections.work ? `
+        <div class="rw-acc-body">
+          <div class="rw-field" style="margin-bottom:8px">
+            <div class="rw-emp-chips">
+              ${activeWorkers.map((w) => {
+                const on = state.workForm.worker_ids.includes(w.id);
+                return `<button type="button" class="rw-emp-chip ${on ? 'active' : ''}" data-wl-emp="${esc(w.id)}">${on ? '✓ ' : ''}👷 ${esc(w.name)}</button>`;
+              }).join('')}
+              <button type="button" class="rw-emp-chip ${state.workForm.show_custom ? 'active' : ''}" id="wl-toggle-custom">+ नाम</button>
             </div>
-          `).join('')}
+            ${(state.workForm.show_custom || !activeWorkers.length) ? `
+              <input type="text" id="wl-custom-emp" value="${esc(state.workForm.custom_worker)}" placeholder="कारीगर का नाम" style="margin-top:6px">
+            ` : ''}
+          </div>
+          <div class="rw-inline-note-row" style="margin-bottom:10px">
+            <textarea id="wl-work-done" rows="2" placeholder="क्या काम हुआ लिखें...">${esc(state.workForm.work_done)}</textarea>
+            <button type="button" class="rw-btn soft sm" id="work-mic" title="बोलकर" style="min-height:54px">🎙️</button>
+          </div>
+          <div id="work-autosave-status" class="rw-auto-status ${state.workForm.saved_id ? 'saved' : ''}" ${state.workForm.auto_status ? '' : 'hidden'}>${esc(state.workForm.auto_status)}</div>
+          <button type="button" class="rw-btn in full" id="home-save-work">✅ सेव करें</button>
+          ${workForDate.length ? `
+            <div style="margin-top:10px">
+              ${workForDate.map((wl) => `
+                <div class="rw-log-item">
+                  <div class="rw-log-body">
+                    <div class="rw-log-title">👷 ${esc((wl.worker_names || []).join(', '))}</div>
+                    <div class="rw-log-text">🔨 ${esc(wl.work_done)}</div>
+                    <div class="rw-log-meta">⏰ ${fmtDateTime(wl.created_at)}</div>
+                  </div>
+                  <button type="button" class="rw-icon-del" data-del-work="${esc(wl.id)}" title="हटाएँ">🗑️</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
         </div>
-      ` : `<p class="rw-hint" style="margin:10px 0 0;text-align:center">आज का किया गया काम अभी दर्ज नहीं है।</p>`}
+      ` : ''}
     </section>
 
     ${!installed && state.installPrompt ? `
-      <button type="button" class="rw-btn soft full" id="home-install-btn" style="margin-bottom:10px">📲 RUDRA WORKS ऐप फ़ोन में डालें</button>
+      <button type="button" class="rw-btn soft full" id="home-install-btn" style="margin-bottom:10px">📲 ऐप डाउनलोड करें</button>
     ` : ''}
   `;
 }
@@ -1594,59 +1618,59 @@ function renderMoneyIn() {
               ${f.sources.length > 1 ? `<button type="button" class="rw-del-btn" data-del-src="${i}">✖</button>` : ''}
             </div>
             <div class="rw-field">
-              <label>पैसा कहाँ से आया</label>
+              <label>कहाँ से आया</label>
               <div class="rw-mode-row">
-                <button type="button" class="rw-choice-btn in ${src.source === 'customer_payment' ? 'active' : ''}" data-src-type="${i}" data-val="customer_payment">ग्राहक से पैसा</button>
-                <button type="button" class="rw-choice-btn in ${src.source === 'furniture_sale' ? 'active' : ''}" data-src-type="${i}" data-val="furniture_sale">फ़र्नीचर बिक्री</button>
-                <button type="button" class="rw-choice-btn in ${src.source === 'other_income' ? 'active' : ''}" data-src-type="${i}" data-val="other_income">अन्य आमदनी</button>
+                <button type="button" class="rw-choice-btn in ${src.source === 'customer_payment' ? 'active' : ''}" data-src-type="${i}" data-val="customer_payment">👤 ग्राहक</button>
+                <button type="button" class="rw-choice-btn in ${src.source === 'furniture_sale' ? 'active' : ''}" data-src-type="${i}" data-val="furniture_sale">🛋️ बिक्री</button>
+                <button type="button" class="rw-choice-btn in ${src.source === 'other_income' ? 'active' : ''}" data-src-type="${i}" data-val="other_income">💰 अन्य</button>
               </div>
             </div>
             <div class="rw-field">
               <label>रक़म (₹) *</label>
-              <input type="number" inputmode="decimal" class="big-amt" data-src-f="${i}:amount" value="${esc(src.amount)}" placeholder="0">
+              <input type="number" inputmode="decimal" class="big-amt" data-src-f="${i}:amount" value="${esc(src.amount)}" placeholder="₹ लिखें">
             </div>
             <div class="rw-grid-2 stack-sm">
               ${src.source !== 'other_income' ? `
                 <div class="rw-field">
-                  <label>ग्राहक का नाम ${src.source === 'customer_payment' ? '(वैकल्पिक)' : ''}</label>
-                  <input type="text" data-src-f="${i}:customer_name" value="${esc(src.customer_name)}" placeholder="जैसे: राजेश कुमार">
+                  <label>नाम</label>
+                  <input type="text" data-src-f="${i}:customer_name" value="${esc(src.customer_name)}" placeholder="ग्राहक का नाम">
                 </div>
               ` : ''}
               ${src.source === 'furniture_sale' ? `
                 <div class="rw-field">
-                  <label>मोबाइल नंबर</label>
+                  <label>मोबाइल</label>
                   <input type="tel" inputmode="numeric" data-src-f="${i}:customer_phone" value="${esc(src.customer_phone)}" placeholder="10 अंक">
                 </div>
               ` : ''}
             </div>
             <div class="rw-field">
-              <label>भुगतान का तरीका</label>
+              <label>तरीका</label>
               <div class="rw-mode-row">
                 <button type="button" class="rw-choice-btn in ${src.payment_mode === 'cash' ? 'active' : ''}" data-src-mode="${i}" data-val="cash">💵 नक़द</button>
                 <button type="button" class="rw-choice-btn in ${src.payment_mode === 'upi' ? 'active' : ''}" data-src-mode="${i}" data-val="upi">📲 UPI</button>
                 <button type="button" class="rw-choice-btn in ${src.payment_mode === 'bank' ? 'active' : ''}" data-src-mode="${i}" data-val="bank">🏦 बैंक</button>
               </div>
               <button type="button" class="rw-qr-inline-btn ${src.payment_mode === 'upi' ? 'highlight' : ''}" data-src-qr="${i}">
-                📱 ग्राहक को पेमेंट QR दिखाएँ${Number(src.amount) > 0 ? ` (${money(src.amount)})` : ''}
+                📱 QR दिखाएँ${Number(src.amount) > 0 ? ` (${money(src.amount)})` : ''}
               </button>
             </div>
             <div class="rw-field" style="margin-bottom:0">
-              <label>नोट / विवरण (वैकल्पिक)</label>
-              <input type="text" data-src-f="${i}:note" value="${esc(src.note)}" placeholder="छोटा विवरण लिखें">
+              <label>नोट</label>
+              <input type="text" data-src-f="${i}:note" value="${esc(src.note)}" placeholder="नोट लिखें">
             </div>
           </div>
         `).join('')}
 
-        <button type="button" class="rw-btn soft full" id="in-add-src" style="margin-bottom:14px">+ और स्रोत जोड़ें</button>
+        <button type="button" class="rw-btn soft full" id="in-add-src" style="margin-bottom:14px">+ और जोड़ें</button>
 
         <div class="rw-total-box in">
-          <span>कुल पैसा आया</span>
+          <span>कुल आया</span>
           <span class="amt num" id="in-total-amt">${money(total)}</span>
         </div>
 
         <div class="rw-media-row">
-          <label class="rw-upload-label">📷 रसीद फ़ोटो जोड़ें<input type="file" accept="image/*" capture="environment" id="in-photo" hidden></label>
-          <button type="button" class="rw-btn soft sm" id="in-voice">🎙️ बोलकर लिखें</button>
+          <label class="rw-upload-label">📷 फ़ोटो<input type="file" accept="image/*" capture="environment" id="in-photo" hidden></label>
+          <button type="button" class="rw-btn soft sm" id="in-voice">🎙️ बोलें</button>
         </div>
         ${f.voice_note ? `<div class="rw-hint">🎙️ ${esc(f.voice_note)}</div>` : ''}
         ${f.attachments.length ? `
@@ -1657,7 +1681,7 @@ function renderMoneyIn() {
 
         <div id="in-autosave-status" class="rw-auto-status ${f.saved_id ? 'saved' : ''}" ${f.auto_status ? '' : 'hidden'}>${esc(f.auto_status)}</div>
         <div class="rw-btn-row">
-          <button type="button" class="rw-btn in full" id="in-submit">✅ पैसा आया सेव करें</button>
+          <button type="button" class="rw-btn in full" id="in-submit">✅ सेव करें</button>
         </div>
       </div>
 
@@ -1675,68 +1699,69 @@ function renderMoneyIn() {
       <h1 class="rw-view-title in">⬇️ पैसा आया</h1>
     </div>
     <div class="rw-seg">
-      <button type="button" data-in-tab="received">💵 पैसा प्राप्त हुआ</button>
-      <button type="button" class="active" data-in-tab="recovery">📒 पुराना बकाया मिला</button>
+      <button type="button" data-in-tab="received">💵 पैसा आया</button>
+      <button type="button" class="active" data-in-tab="recovery">📒 बकाया मिला</button>
     </div>
 
     <div class="rw-card">
-      <p class="rw-hint" style="margin-top:0">ℹ️ यह रक़म ग्राहक के पुराने बकाया से घटेगी।</p>
       <div class="rw-field">
         <label>तारीख़</label>
         <input type="date" id="rec-date" value="${esc(r.entry_date)}">
       </div>
       <div class="rw-field">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <label>ग्राहक चुनें</label>
-          <button type="button" class="rw-btn soft sm" id="rec-new-cust">+ नया ग्राहक जोड़ें</button>
+          <label>ग्राहक</label>
+          <button type="button" class="rw-btn soft sm" id="rec-new-cust">+ नया नाम</button>
         </div>
         <select id="rec-cust">
           <option value="">— ग्राहक चुनें —</option>
-          ${state.customers.map((c) => `<option value="${esc(c.id)}" ${r.customer_id === c.id ? 'selected' : ''}>${esc(c.name)}${c.phone ? ` (${esc(c.phone)})` : ''} — बकाया ${money(c.outstanding)}</option>`).join('')}
+          ${state.customers.map((c) => `<option value="${esc(c.id)}" ${r.customer_id === c.id ? 'selected' : ''}>${esc(c.name)}${c.phone ? ` (${esc(c.phone)})` : ''}</option>`).join('')}
         </select>
       </div>
 
       ${selCust && selCust.orders?.length ? `
         <div class="rw-field">
-          <label>ऑर्डर चुनें (वैकल्पिक)</label>
+          <label>ऑर्डर</label>
           <select id="rec-order">
-            <option value="">— सभी ऑर्डर / कुल खाता —</option>
-            ${selCust.orders.map((o) => `<option value="${esc(o.id)}" ${r.order_id === o.id ? 'selected' : ''}>#${esc(o.order_number)} (बाक़ी ${money(o.due)})</option>`).join('')}
+            <option value="">— सभी ऑर्डर —</option>
+            ${selCust.orders.map((o) => `<option value="${esc(o.id)}" ${r.order_id === o.id ? 'selected' : ''}>#${esc(o.order_number)}</option>`).join('')}
           </select>
         </div>
       ` : ''}
 
-      <div class="rw-summary-3">
-        <div class="rw-summary-cell"><small>पुराना बकाया</small><strong>${money(r.previous_outstanding)}</strong></div>
-        <div class="rw-summary-cell"><small>आज मिला</small><strong style="color:var(--in)">${money(r.received_today || 0)}</strong></div>
-        <div class="rw-summary-cell"><small>बाक़ी बचेगा</small><strong id="rec-rem">${money(rem)}</strong></div>
+      <div class="rw-field">
+        <label>मिला (₹) *</label>
+        <input type="number" inputmode="decimal" class="big-amt" id="rec-amt" value="${esc(r.received_today)}" placeholder="₹ लिखें">
       </div>
 
-      <div class="rw-field">
-        <label>आज मिला (₹) *</label>
-        <input type="number" inputmode="decimal" class="big-amt" id="rec-amt" value="${esc(r.received_today)}" placeholder="0">
-      </div>
+      ${r.previous_outstanding > 0 ? `
+        <div class="rw-summary-3">
+          <div class="rw-summary-cell"><small>बकाया</small><strong>${money(r.previous_outstanding)}</strong></div>
+          <div class="rw-summary-cell"><small>मिला</small><strong style="color:var(--in)">${money(r.received_today || 0)}</strong></div>
+          <div class="rw-summary-cell"><small>बाक़ी</small><strong id="rec-rem">${money(rem)}</strong></div>
+        </div>
+      ` : ''}
 
       <div class="rw-field">
-        <label>भुगतान का तरीका</label>
+        <label>तरीका</label>
         <div class="rw-mode-row">
           <button type="button" class="rw-choice-btn in ${r.payment_mode === 'cash' ? 'active' : ''}" data-rec-mode="cash">💵 नक़द</button>
           <button type="button" class="rw-choice-btn in ${r.payment_mode === 'upi' ? 'active' : ''}" data-rec-mode="upi">📲 UPI</button>
           <button type="button" class="rw-choice-btn in ${r.payment_mode === 'bank' ? 'active' : ''}" data-rec-mode="bank">🏦 बैंक</button>
         </div>
         <button type="button" class="rw-qr-inline-btn ${r.payment_mode === 'upi' ? 'highlight' : ''}" id="rec-show-qr">
-          📱 बकाया वसूली के लिए QR दिखाएँ${Number(r.received_today || r.previous_outstanding) > 0 ? ` (${money(r.received_today || r.previous_outstanding)})` : ''}
+          📱 QR दिखाएँ${Number(r.received_today) > 0 ? ` (${money(r.received_today)})` : ''}
         </button>
       </div>
 
       <div class="rw-field">
-        <label>नोट / विवरण (वैकल्पिक)</label>
-        <input type="text" id="rec-note" value="${esc(r.note)}" placeholder="विवरण लिखें">
+        <label>नोट</label>
+        <input type="text" id="rec-note" value="${esc(r.note)}" placeholder="नोट लिखें">
       </div>
 
       <div class="rw-media-row">
-        <label class="rw-upload-label">📷 रसीद फ़ोटो जोड़ें<input type="file" accept="image/*" capture="environment" id="rec-photo" hidden></label>
-        <button type="button" class="rw-btn soft sm" id="rec-voice">🎙️ बोलकर लिखें</button>
+        <label class="rw-upload-label">📷 फ़ोटो<input type="file" accept="image/*" capture="environment" id="rec-photo" hidden></label>
+        <button type="button" class="rw-btn soft sm" id="rec-voice">🎙️ बोलें</button>
       </div>
       ${r.voice_note ? `<div class="rw-hint">🎙️ ${esc(r.voice_note)}</div>` : ''}
       ${r.attachments.length ? `
@@ -1747,7 +1772,7 @@ function renderMoneyIn() {
 
       <div id="rec-autosave-status" class="rw-auto-status ${r.saved_id ? 'saved' : ''}" ${r.auto_status ? '' : 'hidden'}>${esc(r.auto_status)}</div>
       <div class="rw-btn-row">
-        <button type="button" class="rw-btn in full" id="rec-submit">✅ बकाया वसूली सेव करें</button>
+        <button type="button" class="rw-btn in full" id="rec-submit">✅ सेव करें</button>
       </div>
     </div>
 
@@ -1755,7 +1780,7 @@ function renderMoneyIn() {
   `;
 }
 
-// ---------- MONEY OUT SCREEN (पैसा गया: Collapsible Karigars + Instant-Tap Expenses + Hindi Dues Paid) ----------
+// ---------- MONEY OUT SCREEN (पैसा गया — साफ़, बिना ऑटो-दाम, फोल्ड बटन के साथ) ----------
 function renderMoneyOut() {
   const af = state.attForm;
   const df = state.duesForm;
@@ -1771,10 +1796,12 @@ function renderMoneyOut() {
 
   let todayTotalWagesPaid = 0;
   for (const s of state.submissions) {
-    if (s.sub_type === 'attendance_wages' && s.entry_date === dt && s.status === 'approved') {
+    if (s.sub_type === 'attendance_wages' && s.entry_date === dt && s.status !== 'rejected') {
       todayTotalWagesPaid += Number(s.total_amount) || 0;
     }
   }
+  const todayExpSum = todayExpSubs.reduce((s, e) => s + (Number(e.total_amount) || 0), 0);
+  const todayDuesSum = todayDuesSubs.reduce((s, e) => s + (Number(e.total_amount) || 0), 0);
 
   return `
     <div class="rw-view-head">
@@ -1782,292 +1809,313 @@ function renderMoneyOut() {
       <input type="date" id="out-date" value="${esc(dt)}" style="min-height:40px;padding:4px 8px;border:1.5px solid var(--line-strong);border-radius:10px;background:#fff;font:700 14px inherit">
     </div>
 
-    <!-- BLOCK A: आज की हाज़िरी और मज़दूरी (Accordion per Karigar + Individual Save + Add Again + Delete) -->
-    <section class="rw-card" id="block-attendance">
-      <div class="rw-card-head">
-        <h2>👷 आज की हाज़िरी और मज़दूरी</h2>
-        ${todayTotalWagesPaid > 0 ? `<span class="num" style="font-weight:800;color:var(--out-dark)">कुल दिया: ${money(todayTotalWagesPaid)}</span>` : ''}
-      </div>
-      <p class="rw-hint" style="margin-top:0">कारीगर के नाम पर दबाकर खोलें या बंद करें — हर कारीगर का पैसा अलग से सेव करें।</p>
+    <!-- BLOCK A: कारीगर (हाज़िरी व पैसा) -->
+    <section class="rw-card rw-acc-card" id="block-attendance">
+      <button type="button" class="rw-acc-btn" data-out-sec="workers" aria-expanded="${state.outSections.workers ? 'true' : 'false'}">
+        <span class="rw-acc-left"><span class="ico">👷</span><b>कारीगर (मज़दूरी)</b></span>
+        <span class="rw-acc-right">
+          ${todayTotalWagesPaid > 0 ? `<span class="rw-acc-amt out num">-${money(todayTotalWagesPaid)}</span>` : ''}
+          <span class="rw-acc-chev">${state.outSections.workers ? '▴' : '▾'}</span>
+        </span>
+      </button>
 
-      ${af.workers.length ? af.workers.map((w, i) => {
-        const savedEntries = getWorkerEntriesOnDate(w.worker_id, w.worker_name, dt);
-        const savedPaidSum = savedEntries.reduce((s, e) => s + e.paid_today, 0);
-        const earned = calcWage(w.daily_wage, w.attendance_status, w.overtime_pay);
-        const rem = Math.round(earned - (Number(w.paid_today) || 0));
-        const initials = String(w.worker_name || 'K').trim().slice(0, 1).toUpperCase();
+      ${state.outSections.workers ? `
+        <div class="rw-acc-body">
+          ${af.workers.length ? af.workers.map((w, i) => {
+            const savedEntries = getWorkerEntriesOnDate(w.worker_id, w.worker_name, dt);
+            const savedPaidSum = savedEntries.reduce((s, e) => s + e.paid_today, 0);
+            const initials = String(w.worker_name || 'K').trim().slice(0, 1).toUpperCase();
 
-        return `
-          <div class="rw-worker-card ${savedEntries.length ? 'taken' : ''}">
-            <button type="button" class="rw-worker-head-btn" data-w-toggle="${i}" aria-expanded="${w.expanded ? 'true' : 'false'}">
-              <div class="rw-worker-head-left">
-                <div class="rw-worker-avatar">${esc(initials)}</div>
-                <div style="min-width:0">
-                  <div class="rw-worker-name">${esc(w.worker_name)}</div>
-                  <div style="font-size:12px;color:var(--ink-soft)">
-                    रोज़ाना रेट: <b class="num">${money(w.daily_wage)}</b>
-                    ${savedEntries.length ? ` · <b style="color:var(--in-dark)">✅ आज ${money(savedPaidSum)} दिया</b>` : ''}
-                  </div>
-                </div>
-              </div>
-              <div class="rw-worker-head-right">
-                <span class="rw-worker-chevron">${w.expanded ? '▴' : '▾'}</span>
-              </div>
-            </button>
-
-            ${savedEntries.length ? `
-              <div class="rw-worker-saved-list">
-                ${savedEntries.map((se) => `
-                  <div class="rw-worker-saved-row">
-                    <div>
-                      <strong>${attStatusLabel(se.attendance_status)} · ${money(se.paid_today)}</strong> ${statusPillHtml(se.status)}
-                      <span style="color:var(--ink-soft)"> · ${modeLabel(se.payment_mode)} · ${fmtDateTime(se.created_at)}</span>
+            return `
+              <div class="rw-worker-card ${savedEntries.length ? 'taken' : ''}">
+                <button type="button" class="rw-worker-head-btn" data-w-toggle="${i}" aria-expanded="${w.expanded ? 'true' : 'false'}">
+                  <div class="rw-worker-head-left">
+                    <div class="rw-worker-avatar">${esc(initials)}</div>
+                    <div style="min-width:0">
+                      <div class="rw-worker-name">${esc(w.worker_name)}</div>
+                      ${savedEntries.length ? `<div style="font-size:12px;color:var(--in-dark);font-weight:700">✅ आज ${money(savedPaidSum)} दिया</div>` : ''}
                     </div>
-                    <button type="button" class="rw-icon-del" style="min-width:32px;min-height:32px" data-del-sub="${esc(se.sub_id)}" data-del-lbl="${esc(w.worker_name)} (${money(se.paid_today)})" title="हटाएँ">🗑️</button>
                   </div>
-                `).join('')}
-                ${!w.expanded ? `
-                  <button type="button" class="rw-btn soft sm" data-w-add-again="${i}" style="justify-self:start">+ फिर जोड़ें (और पैसा दें)</button>
+                  <div class="rw-worker-head-right">
+                    <span class="rw-worker-chevron">${w.expanded ? '▴' : '▾'}</span>
+                  </div>
+                </button>
+
+                ${savedEntries.length ? `
+                  <div class="rw-worker-saved-list">
+                    ${savedEntries.map((se) => `
+                      <div class="rw-worker-saved-row">
+                        <div>
+                          <strong>${attStatusLabel(se.attendance_status)} · ${money(se.paid_today)}</strong> ${statusPillHtml(se.status)}
+                          <span style="color:var(--ink-soft)"> · ${modeLabel(se.payment_mode)} · ${fmtDateTime(se.created_at)}</span>
+                        </div>
+                        <button type="button" class="rw-icon-del" style="min-width:32px;min-height:32px" data-del-sub="${esc(se.sub_id)}" data-del-lbl="${esc(w.worker_name)} (${money(se.paid_today)})" title="हटाएँ">🗑️</button>
+                      </div>
+                    `).join('')}
+                    ${!w.expanded ? `
+                      <button type="button" class="rw-btn soft sm" data-w-add-again="${i}" style="justify-self:start">+ और दें</button>
+                    ` : ''}
+                  </div>
+                ` : ''}
+
+                ${w.expanded ? `
+                  <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+                    <div class="rw-att-btns">
+                      <button type="button" class="rw-att-btn st-present ${w.attendance_status === 'present' ? 'active' : ''}" data-w-st="${i}:present">हाज़िर</button>
+                      <button type="button" class="rw-att-btn st-half_day ${w.attendance_status === 'half_day' ? 'active' : ''}" data-w-st="${i}:half_day">आधा दिन</button>
+                      <button type="button" class="rw-att-btn st-absent ${w.attendance_status === 'absent' ? 'active' : ''}" data-w-st="${i}:absent">ग़ैरहाज़िर</button>
+                      <button type="button" class="rw-att-btn st-leave ${w.attendance_status === 'leave' ? 'active' : ''}" data-w-st="${i}:leave">छुट्टी</button>
+                    </div>
+
+                    <div class="rw-grid-2" style="margin-top:8px">
+                      <div class="rw-field" style="margin:0">
+                        <label>आज दिया (₹)</label>
+                        <input type="number" inputmode="decimal" data-w-f="${i}:paid_today" value="${esc(w.paid_today)}" placeholder="₹ लिखें">
+                      </div>
+                      <div class="rw-field" style="margin:0">
+                        <label>तरीका</label>
+                        <div class="rw-mode-row cols-2">
+                          <button type="button" class="rw-choice-btn out ${w.payment_mode === 'cash' ? 'active' : ''}" data-w-mode="${i}:cash">💵 नक़द</button>
+                          <button type="button" class="rw-choice-btn out ${w.payment_mode === 'upi' ? 'active' : ''}" data-w-mode="${i}:upi">📲 UPI</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <details class="rw-wage-collapse">
+                      <summary>⏱️ + ओवरटाइम</summary>
+                      <div class="rw-grid-2" style="margin-top:8px">
+                        <div class="rw-field" style="margin:0"><label>घंटे</label><input type="number" inputmode="decimal" data-w-f="${i}:overtime_hours" value="${esc(w.overtime_hours)}" placeholder="घंटे"></div>
+                        <div class="rw-field" style="margin:0"><label>रक़म (₹)</label><input type="number" inputmode="decimal" data-w-f="${i}:overtime_pay" value="${esc(w.overtime_pay)}" placeholder="₹ लिखें"></div>
+                      </div>
+                    </details>
+
+                    <div id="w-autosave-${i}" class="rw-auto-status ${w.saved_id ? 'saved' : ''}" ${w.auto_status ? '' : 'hidden'}>${esc(w.auto_status)}</div>
+                    <div style="margin-top:10px">
+                      <button type="button" class="rw-btn out full" data-w-save="${i}" ${w.saving ? 'disabled' : ''}>
+                        ${w.saving ? 'सेव हो रहा…' : (savedEntries.length ? '💾 फिर सेव करें' : '✅ सेव करें')}
+                      </button>
+                    </div>
+                  </div>
                 ` : ''}
               </div>
-            ` : ''}
-
-            ${w.expanded ? `
-              <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
-                <div class="rw-att-btns">
-                  <button type="button" class="rw-att-btn st-present ${w.attendance_status === 'present' ? 'active' : ''}" data-w-st="${i}:present">हाज़िर</button>
-                  <button type="button" class="rw-att-btn st-half_day ${w.attendance_status === 'half_day' ? 'active' : ''}" data-w-st="${i}:half_day">आधा दिन</button>
-                  <button type="button" class="rw-att-btn st-absent ${w.attendance_status === 'absent' ? 'active' : ''}" data-w-st="${i}:absent">ग़ैरहाज़िर</button>
-                  <button type="button" class="rw-att-btn st-leave ${w.attendance_status === 'leave' ? 'active' : ''}" data-w-st="${i}:leave">छुट्टी</button>
-                </div>
-
-                <details class="rw-wage-collapse">
-                  <summary>रोज़ की मज़दूरी: <b class="num">${money(w.daily_wage)}</b> · + ओवरटाइम</summary>
-                  <div class="rw-grid-2" style="margin-top:8px">
-                    <div class="rw-field" style="margin:0"><label>ओवरटाइम (घंटे)</label><input type="number" inputmode="decimal" data-w-f="${i}:overtime_hours" value="${esc(w.overtime_hours)}" placeholder="0"></div>
-                    <div class="rw-field" style="margin:0"><label>ओवरटाइम (₹)</label><input type="number" inputmode="decimal" data-w-f="${i}:overtime_pay" value="${esc(w.overtime_pay)}" placeholder="0"></div>
-                  </div>
-                </details>
-
-                <div class="rw-grid-2" style="margin-top:8px">
-                  <div class="rw-field" style="margin:0">
-                    <label>आज दिया (₹)</label>
-                    <input type="number" inputmode="decimal" data-w-f="${i}:paid_today" value="${esc(w.paid_today)}" placeholder="${earned}">
-                  </div>
-                  <div class="rw-field" style="margin:0">
-                    <label>भुगतान का तरीका</label>
-                    <div class="rw-mode-row cols-2">
-                      <button type="button" class="rw-choice-btn out ${w.payment_mode === 'cash' ? 'active' : ''}" data-w-mode="${i}:cash">💵 नक़द</button>
-                      <button type="button" class="rw-choice-btn out ${w.payment_mode === 'upi' ? 'active' : ''}" data-w-mode="${i}:upi">📲 UPI</button>
-                    </div>
-                  </div>
-                </div>
-
-                <div id="w-autosave-${i}" class="rw-auto-status ${w.saved_id ? 'saved' : ''}" ${w.auto_status ? '' : 'hidden'}>${esc(w.auto_status)}</div>
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px">
-                  <div class="rw-hint" style="margin:0;font-weight:700">
-                    बाक़ी देना: <span class="num" style="color:${rem > 0 ? 'var(--out)' : 'var(--in)'}">${money(Math.max(0, rem))}</span>
-                  </div>
-                  <button type="button" class="rw-btn out sm" data-w-save="${i}" ${w.saving ? 'disabled' : ''}>
-                    ${w.saving ? 'सेव हो रहा…' : (savedEntries.length ? '💾 फिर सेव करें' : '💾 सेव करें')}
-                  </button>
-                </div>
-              </div>
-            ` : ''}
-          </div>
-        `;
-      }).join('') : `<div class="rw-empty">अभी कोई कारीगर सूची में नहीं है।</div>`}
-    </section>
-
-    <!-- BLOCK B: रोज़ का खर्च (In-Page Intact Compact Amount + Note Box — No Pop-up!) -->
-    <section class="rw-card" id="block-expenses">
-      <div class="rw-card-head">
-        <h2>🧾 रोज़ का खर्च</h2>
-        ${todayExpSubs.length ? `<span class="num" style="font-weight:800;color:var(--out-dark)">आज: ${money(todayExpSubs.reduce((s, e) => s + (Number(e.total_amount) || 0), 0))}</span>` : ''}
-      </div>
-      <p class="rw-hint" style="margin-top:0">किसी भी खर्च पर दबाएँ — रक़म और नोट बॉक्स यहीं खुल जाएगा।</p>
-
-      <div class="rw-cat-grid">
-        ${state.categories.map((c) => {
-          const isOpen = state.inlineExp.category_code === c.code;
-          const ie = state.inlineExp;
-          return `
-            <button type="button" class="rw-cat-card ${isOpen ? 'selected' : ''}" data-open-exp-cat="${esc(c.code)}" aria-expanded="${isOpen ? 'true' : 'false'}">
-              <span class="ico">${c.icon}</span>
-              <b>${esc(c.hi)}</b>
-              <small>${esc(c.en)}</small>
-            </button>
-            ${isOpen ? `
-              <div class="rw-inline-exp-box" id="rw-inline-exp-box">
-                <div class="rw-inline-exp-head">
-                  <div class="rw-inline-exp-title">${c.icon} ${esc(c.hi)}</div>
-                  <button type="button" class="rw-inline-close" id="iexp-close" title="बंद करें">✕</button>
-                </div>
-                ${c.code === 'home_expenses' ? `<div style="font-size:12px;color:var(--warn);font-weight:700;margin-bottom:8px">🏠 घर का खर्च अलग दर्ज होगा</div>` : ''}
-
-                <div class="rw-inline-amt-row">
-                  <div class="rw-field">
-                    <label>रक़म (₹) *</label>
-                    <input type="number" inputmode="decimal" class="big-amt" id="iexp-amt" value="${esc(ie.amount)}" placeholder="0">
-                  </div>
-                  <div class="rw-field">
-                    <label>तरीका</label>
-                    <div class="rw-mode-row cols-2">
-                      <button type="button" class="rw-choice-btn out ${ie.payment_mode === 'cash' ? 'active' : ''}" data-iexp-mode="cash">💵 नक़द</button>
-                      <button type="button" class="rw-choice-btn out ${ie.payment_mode === 'upi' ? 'active' : ''}" data-iexp-mode="upi">📲 UPI</button>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="rw-inline-note-row">
-                  <textarea id="iexp-note" rows="2" placeholder="नोट लिखें — क्या ख़रीदा, किसे दिया या विवरण...">${esc(ie.note)}</textarea>
-                  <button type="button" class="rw-btn soft sm" id="iexp-mic" title="बोलकर लिखें" style="min-height:54px">🎙️</button>
-                </div>
-
-                <div id="iexp-autosave-status" class="rw-auto-status ${ie.saved_id ? 'saved' : ''}" ${ie.auto_status ? '' : 'hidden'}>${esc(ie.auto_status)}</div>
-                <div class="rw-inline-save-row">
-                  <button type="button" class="rw-btn out full" id="iexp-save" style="min-height:46px" ${ie.saving ? 'disabled' : ''}>
-                    ${ie.saving ? 'सेव हो रहा है…' : '✅ सेव करें'}
-                  </button>
-                  <label class="rw-inline-cam-btn" title="बिल फ़ोटो जोड़ें">
-                    📷
-                    ${ie.attachments.length ? `<span class="rw-inline-cam-badge">${ie.attachments.length}</span>` : ''}
-                    <input type="file" accept="image/*" capture="environment" id="iexp-photo" hidden>
-                  </label>
-                </div>
-              </div>
-            ` : ''}
-          `;
-        }).join('')}
-      </div>
-
-      ${todayExpSubs.length ? `
-        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
-          <div style="font-weight:800;font-size:14px;margin-bottom:8px;color:var(--walnut)">📋 आज के दर्ज खर्च (${todayExpSubs.length})</div>
-          ${todayExpSubs.map((s) => {
-            const noteTxt = extractEntryNote(s);
-            return `
-              <div class="rw-hist-row out">
-                <div style="min-width:0;flex:1">
-                  <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
-                  ${noteTxt ? `<div style="font-size:13px;color:var(--ink);margin-top:2px">📝 ${esc(noteTxt)}</div>` : ''}
-                  <div style="font-size:12px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
-                </div>
-                <div class="rw-hist-amt out num">-${money(s.total_amount)}</div>
-                <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
-              </div>
             `;
-          }).join('')}
+          }).join('') : `<div class="rw-empty">कोई कारीगर नहीं है।</div>`}
         </div>
       ` : ''}
     </section>
 
-    <!-- BLOCK C: पुराना बकाया चुकाया (100% Hindi) -->
-    <section class="rw-card" id="block-dues">
-      <div class="rw-card-head">
-        <h2>📒 पुराना बकाया चुकाया</h2>
-      </div>
-      <p class="rw-hint" style="margin-top:0">ℹ️ सप्लायर, गाड़ी किराया या किसी का पुराना उधार चुकाने के लिए यहाँ दर्ज करें।</p>
+    <!-- BLOCK B: रोज़ का खर्च (In-Page Intact Compact Amount + Note Box) -->
+    <section class="rw-card rw-acc-card" id="block-expenses">
+      <button type="button" class="rw-acc-btn" data-out-sec="expenses" aria-expanded="${state.outSections.expenses ? 'true' : 'false'}">
+        <span class="rw-acc-left"><span class="ico">🧾</span><b>खर्च</b></span>
+        <span class="rw-acc-right">
+          ${todayExpSum > 0 ? `<span class="rw-acc-amt out num">-${money(todayExpSum)}</span>` : ''}
+          <span class="rw-acc-chev">${state.outSections.expenses ? '▴' : '▾'}</span>
+        </span>
+      </button>
 
-      <div class="rw-field">
-        <label>बकाया का प्रकार</label>
-        <select id="dues-type">
-          <option value="supplier" ${df.liability_type === 'supplier' ? 'selected' : ''}>सप्लायर का बकाया</option>
-          <option value="material_supplier" ${df.liability_type === 'material_supplier' ? 'selected' : ''}>कच्चे माल का सप्लायर</option>
-          <option value="vehicle_rent" ${df.liability_type === 'vehicle_rent' ? 'selected' : ''}>गाड़ी किराया बकाया</option>
-          <option value="carpenter_arrears" ${df.liability_type === 'carpenter_arrears' ? 'selected' : ''}>कारीगर की पुरानी मज़दूरी</option>
-          <option value="borrowed_money" ${df.liability_type === 'borrowed_money' ? 'selected' : ''}>उधार लिया पैसा वापस</option>
-          <option value="other" ${df.liability_type === 'other' ? 'selected' : ''}>अन्य बकाया</option>
-        </select>
-      </div>
+      ${state.outSections.expenses ? `
+        <div class="rw-acc-body">
+          <div class="rw-cat-grid">
+            ${state.categories.map((c) => {
+              const isOpen = state.inlineExp.category_code === c.code;
+              const ie = state.inlineExp;
+              return `
+                <button type="button" class="rw-cat-card ${isOpen ? 'selected' : ''}" data-open-exp-cat="${esc(c.code)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+                  <span class="ico">${c.icon}</span>
+                  <b>${esc(c.hi)}</b>
+                </button>
+                ${isOpen ? `
+                  <div class="rw-inline-exp-box" id="rw-inline-exp-box">
+                    <div class="rw-inline-exp-head">
+                      <div class="rw-inline-exp-title">${c.icon} ${esc(c.hi)}</div>
+                      <button type="button" class="rw-inline-close" id="iexp-close" title="बंद करें">✕</button>
+                    </div>
 
-      <div class="rw-field">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <label>सप्लायर / व्यक्ति चुनें</label>
-          <button type="button" class="rw-btn soft sm" id="dues-new-cred">+ नया नाम जोड़ें</button>
-        </div>
-        <select id="dues-cred">
-          <option value="">— नाम चुनें —</option>
-          ${df.liability_type === 'carpenter_arrears'
-            ? state.workers.map((w) => `<option value="w:${esc(w.id)}" ${df.worker_id === w.id ? 'selected' : ''}>👷 ${esc(w.name)}</option>`).join('')
-            : state.creditors.map((c) => `<option value="${esc(c.id)}" ${df.creditor_id === c.id ? 'selected' : ''}>${esc(c.name)} — बकाया ${money(c.remaining_due)}</option>`).join('')}
-        </select>
-      </div>
+                    <div class="rw-inline-amt-row">
+                      <div class="rw-field">
+                        <label>रक़म (₹) *</label>
+                        <input type="number" inputmode="decimal" class="big-amt" id="iexp-amt" value="${esc(ie.amount)}" placeholder="₹ लिखें">
+                      </div>
+                      <div class="rw-field">
+                        <label>तरीका</label>
+                        <div class="rw-mode-row cols-2">
+                          <button type="button" class="rw-choice-btn out ${ie.payment_mode === 'cash' ? 'active' : ''}" data-iexp-mode="cash">💵 नक़द</button>
+                          <button type="button" class="rw-choice-btn out ${ie.payment_mode === 'upi' ? 'active' : ''}" data-iexp-mode="upi">📲 UPI</button>
+                        </div>
+                      </div>
+                    </div>
 
-      <div class="rw-summary-3">
-        <div class="rw-summary-cell"><small>पुराना बकाया</small><strong>${money(df.previous_outstanding)}</strong></div>
-        <div class="rw-summary-cell"><small>आज चुकाया</small><strong style="color:var(--out)">${money(df.amount_paid || 0)}</strong></div>
-        <div class="rw-summary-cell"><small>बाक़ी बचेगा</small><strong id="dues-rem">${money(duesRem)}</strong></div>
-      </div>
+                    <div class="rw-inline-note-row">
+                      <textarea id="iexp-note" rows="2" placeholder="नोट लिखें...">${esc(ie.note)}</textarea>
+                      <button type="button" class="rw-btn soft sm" id="iexp-mic" title="बोलकर" style="min-height:54px">🎙️</button>
+                    </div>
 
-      <div class="rw-field">
-        <label>आज चुकाया (₹) *</label>
-        <input type="number" inputmode="decimal" class="big-amt" id="dues-amt" value="${esc(df.amount_paid)}" placeholder="0">
-      </div>
+                    <div id="iexp-autosave-status" class="rw-auto-status ${ie.saved_id ? 'saved' : ''}" ${ie.auto_status ? '' : 'hidden'}>${esc(ie.auto_status)}</div>
+                    <div class="rw-inline-save-row">
+                      <button type="button" class="rw-btn out full" id="iexp-save" style="min-height:46px" ${ie.saving ? 'disabled' : ''}>
+                        ${ie.saving ? 'सेव हो रहा…' : '✅ सेव करें'}
+                      </button>
+                      <label class="rw-inline-cam-btn" title="फ़ोटो">
+                        📷
+                        ${ie.attachments.length ? `<span class="rw-inline-cam-badge">${ie.attachments.length}</span>` : ''}
+                        <input type="file" accept="image/*" capture="environment" id="iexp-photo" hidden>
+                      </label>
+                    </div>
+                  </div>
+                ` : ''}
+              `;
+            }).join('')}
+          </div>
 
-      <div class="rw-field">
-        <label>भुगतान का तरीका</label>
-        <div class="rw-mode-row">
-          <button type="button" class="rw-choice-btn out ${df.payment_mode === 'cash' ? 'active' : ''}" data-dues-mode="cash">💵 नक़द</button>
-          <button type="button" class="rw-choice-btn out ${df.payment_mode === 'upi' ? 'active' : ''}" data-dues-mode="upi">📲 UPI</button>
-          <button type="button" class="rw-choice-btn out ${df.payment_mode === 'bank' ? 'active' : ''}" data-dues-mode="bank">🏦 बैंक</button>
-        </div>
-      </div>
-
-      <div class="rw-field">
-        <label>नोट / विवरण (वैकल्पिक)</label>
-        <input type="text" id="dues-note" value="${esc(df.note)}" placeholder="जैसे: पुराना बिल चुकता">
-      </div>
-
-      <div class="rw-media-row">
-        <label class="rw-upload-label">📷 रसीद फ़ोटो जोड़ें<input type="file" accept="image/*" capture="environment" id="dues-photo" hidden></label>
-      </div>
-      ${df.attachments.length ? `
-        <div class="rw-thumbs">
-          ${df.attachments.map((u, idx) => `<div class="rw-thumb"><img src="${esc(u)}" alt="receipt"><button type="button" data-del-att="dues:${idx}">✖</button></div>`).join('')}
+          ${todayExpSubs.length ? `
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+              <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;color:var(--walnut)">📋 आज के खर्च (${todayExpSubs.length})</div>
+              ${todayExpSubs.map((s) => {
+                const noteTxt = extractEntryNote(s);
+                return `
+                  <div class="rw-hist-row out">
+                    <div style="min-width:0;flex:1">
+                      <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
+                      ${noteTxt ? `<div style="font-size:13px;color:var(--ink);margin-top:2px">📝 ${esc(noteTxt)}</div>` : ''}
+                      <div style="font-size:12px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
+                    </div>
+                    <div class="rw-hist-amt out num">-${money(s.total_amount)}</div>
+                    <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
         </div>
       ` : ''}
+    </section>
 
-      <div id="dues-autosave-status" class="rw-auto-status ${df.saved_id ? 'saved' : ''}" ${df.auto_status ? '' : 'hidden'}>${esc(df.auto_status)}</div>
-      <button type="button" class="rw-btn out full" id="dues-submit">✅ बकाया भुगतान सेव करें</button>
+    <!-- BLOCK C: पुराना बकाया चुकाया (Collapsible) -->
+    <section class="rw-card rw-acc-card" id="block-dues">
+      <button type="button" class="rw-acc-btn" data-out-sec="dues" aria-expanded="${state.outSections.dues ? 'true' : 'false'}">
+        <span class="rw-acc-left"><span class="ico">📒</span><b>बकाया चुकाया</b></span>
+        <span class="rw-acc-right">
+          ${todayDuesSum > 0 ? `<span class="rw-acc-amt out num">-${money(todayDuesSum)}</span>` : ''}
+          <span class="rw-acc-chev">${state.outSections.dues ? '▴' : '▾'}</span>
+        </span>
+      </button>
 
-      ${todayDuesSubs.length ? `
-        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
-          <div style="font-weight:800;font-size:14px;margin-bottom:8px;color:var(--walnut)">📋 आज चुकाया गया बकाया</div>
-          ${todayDuesSubs.map((s) => `
-            <div class="rw-hist-row out">
-              <div style="min-width:0;flex:1">
-                <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
-                <div style="font-size:12px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
-              </div>
-              <div class="rw-hist-amt out num">-${money(s.total_amount)}</div>
-              <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
+      ${state.outSections.dues ? `
+        <div class="rw-acc-body">
+          <div class="rw-field">
+            <label>प्रकार</label>
+            <select id="dues-type">
+              <option value="supplier" ${df.liability_type === 'supplier' ? 'selected' : ''}>सप्लायर</option>
+              <option value="material_supplier" ${df.liability_type === 'material_supplier' ? 'selected' : ''}>कच्चा माल</option>
+              <option value="vehicle_rent" ${df.liability_type === 'vehicle_rent' ? 'selected' : ''}>गाड़ी किराया</option>
+              <option value="carpenter_arrears" ${df.liability_type === 'carpenter_arrears' ? 'selected' : ''}>कारीगर बकाया</option>
+              <option value="borrowed_money" ${df.liability_type === 'borrowed_money' ? 'selected' : ''}>उधार वापसी</option>
+              <option value="other" ${df.liability_type === 'other' ? 'selected' : ''}>अन्य</option>
+            </select>
+          </div>
+
+          <div class="rw-field">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <label>नाम चुनें</label>
+              <button type="button" class="rw-btn soft sm" id="dues-new-cred">+ नया</button>
             </div>
-          `).join('')}
+            <select id="dues-cred">
+              <option value="">— नाम चुनें —</option>
+              ${df.liability_type === 'carpenter_arrears'
+                ? state.workers.map((w) => `<option value="w:${esc(w.id)}" ${df.worker_id === w.id ? 'selected' : ''}>👷 ${esc(w.name)}</option>`).join('')
+                : state.creditors.map((c) => `<option value="${esc(c.id)}" ${df.creditor_id === c.id ? 'selected' : ''}>${esc(c.name)}${Number(c.remaining_due) > 0 ? ` — ${money(c.remaining_due)}` : ''}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="rw-field">
+            <label>आज चुकाया (₹) *</label>
+            <input type="number" inputmode="decimal" class="big-amt" id="dues-amt" value="${esc(df.amount_paid)}" placeholder="₹ लिखें">
+          </div>
+
+          ${Number(df.previous_outstanding) > 0 ? `
+            <div class="rw-summary-3">
+              <div class="rw-summary-cell"><small>बकाया</small><strong>${money(df.previous_outstanding)}</strong></div>
+              <div class="rw-summary-cell"><small>चुकाया</small><strong style="color:var(--out)">${money(df.amount_paid || 0)}</strong></div>
+              <div class="rw-summary-cell"><small>शेष</small><strong id="dues-rem">${money(duesRem)}</strong></div>
+            </div>
+          ` : ''}
+
+          <div class="rw-field">
+            <label>तरीका</label>
+            <div class="rw-mode-row">
+              <button type="button" class="rw-choice-btn out ${df.payment_mode === 'cash' ? 'active' : ''}" data-dues-mode="cash">💵 नक़द</button>
+              <button type="button" class="rw-choice-btn out ${df.payment_mode === 'upi' ? 'active' : ''}" data-dues-mode="upi">📲 UPI</button>
+              <button type="button" class="rw-choice-btn out ${df.payment_mode === 'bank' ? 'active' : ''}" data-dues-mode="bank">🏦 बैंक</button>
+            </div>
+          </div>
+
+          <div class="rw-field">
+            <label>नोट</label>
+            <input type="text" id="dues-note" value="${esc(df.note)}" placeholder="नोट लिखें">
+          </div>
+
+          <div class="rw-media-row">
+            <label class="rw-upload-label">📷 फ़ोटो<input type="file" accept="image/*" capture="environment" id="dues-photo" hidden></label>
+          </div>
+          ${df.attachments.length ? `
+            <div class="rw-thumbs">
+              ${df.attachments.map((u, idx) => `<div class="rw-thumb"><img src="${esc(u)}" alt="receipt"><button type="button" data-del-att="dues:${idx}">✖</button></div>`).join('')}
+            </div>
+          ` : ''}
+
+          <div id="dues-autosave-status" class="rw-auto-status ${df.saved_id ? 'saved' : ''}" ${df.auto_status ? '' : 'hidden'}>${esc(df.auto_status)}</div>
+          <button type="button" class="rw-btn out full" id="dues-submit">✅ सेव करें</button>
+
+          ${todayDuesSubs.length ? `
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+              ${todayDuesSubs.map((s) => `
+                <div class="rw-hist-row out">
+                  <div style="min-width:0;flex:1">
+                    <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
+                    <div style="font-size:12px;color:var(--ink-soft)">${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
+                  </div>
+                  <div class="rw-hist-amt out num">-${money(s.total_amount)}</div>
+                  <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
         </div>
       ` : ''}
     </section>
   `;
 }
 
-// ---------- HISTORY SCREEN (📊 इतिहास — दिन-वार और महीने-वार कुल आया, गया, नेट बचा) ----------
+// ---------- HISTORY SCREEN (📊 इतिहास — आया, गया, ऑर्डर व रोज़ का हिसाब · फोल्ड बटन के साथ) ----------
 function renderHistory() {
   const isMonth = state.historyMode === 'month';
-  const targetSubs = state.submissions.filter((s) => {
-    if (s.status === 'rejected') return false;
-    return isMonth
-      ? String(s.entry_date || '').startsWith(state.historyMonth)
-      : s.entry_date === state.historyDate;
-  });
+  const targetSubs = state.submissions
+    .filter((s) => {
+      if (s.status === 'rejected') return false;
+      return isMonth
+        ? String(s.entry_date || '').startsWith(state.historyMonth)
+        : s.entry_date === state.historyDate;
+    })
+    .sort((a, b) => String(b.created_at || b.entry_date || '').localeCompare(String(a.created_at || a.entry_date || '')));
 
   const totals = computeTotals(targetSubs);
-  const filteredSubs = targetSubs.filter((s) => {
-    if (state.historyFilter === 'in') return s.entry_group === 'money_in';
-    if (state.historyFilter === 'out') return s.entry_group === 'money_out';
+  const inSubs = targetSubs.filter((s) => s.entry_group === 'money_in');
+  const outSubs = targetSubs.filter((s) => s.entry_group !== 'money_in');
+
+  // All Orders (sorted newest first) with simple filter
+  const allOrders = [...(state.orders || [])].sort((a, b) =>
+    String(b.created_at || '').localeCompare(String(a.created_at || ''))
+  );
+  const dueOrdersCount = allOrders.filter((o) => Number(o.due) > 0).length;
+  const activeOrdersCount = allOrders.filter((o) => !['delivered', 'cancelled'].includes(String(o.status || '').toLowerCase())).length;
+  const visibleOrders = allOrders.filter((o) => {
+    if (state.histOrderFilter === 'due') return Number(o.due) > 0;
+    if (state.histOrderFilter === 'active') return !['delivered', 'cancelled'].includes(String(o.status || '').toLowerCase());
     return true;
   });
 
-  // Group dates for day-by-day table
+  // Day-by-day summary rows
   const dayMap = new Map();
   const sourceForTable = isMonth
     ? targetSubs
@@ -2082,16 +2130,32 @@ function renderHistory() {
   }
   const dayRows = [...dayMap.values()]
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-    .slice(0, isMonth ? 31 : 10);
+    .slice(0, isMonth ? 31 : 15);
+
+  const renderEntryRows = (list, dir) => list.length ? list.map((s) => {
+    const isIn = dir === 'in';
+    const noteTxt = extractEntryNote(s);
+    return `
+      <div class="rw-hist-row ${isIn ? 'in' : 'out'}">
+        <div style="min-width:0;flex:1">
+          <div style="font-weight:800;font-size:14.5px">${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
+          <div style="font-size:12px;color:var(--ink-soft)">${fmtDate(s.entry_date)} · ${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}</div>
+          ${noteTxt ? `<div style="font-size:12.5px;color:var(--ink);margin-top:2px">📝 ${esc(noteTxt)}</div>` : ''}
+        </div>
+        <div class="rw-hist-amt ${isIn ? 'in' : 'out'} num">${isIn ? '+' : '-'}${money(s.total_amount)}</div>
+        <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
+      </div>
+    `;
+  }).join('') : `<div class="rw-empty">कोई एंट्री नहीं है।</div>`;
 
   return `
     <div class="rw-view-head">
-      <h1 class="rw-view-title">📊 इतिहास और हिसाब</h1>
+      <h1 class="rw-view-title">📊 इतिहास</h1>
     </div>
 
     <div class="rw-seg">
-      <button type="button" class="${!isMonth ? 'active' : ''}" data-h-mode="day">📅 दिन के हिसाब से</button>
-      <button type="button" class="${isMonth ? 'active' : ''}" data-h-mode="month">🗓️ महीने के हिसाब से</button>
+      <button type="button" class="${!isMonth ? 'active' : ''}" data-h-mode="day">📅 दिन</button>
+      <button type="button" class="${isMonth ? 'active' : ''}" data-h-mode="month">🗓️ माह</button>
     </div>
 
     ${!isMonth ? `
@@ -2113,75 +2177,165 @@ function renderHistory() {
     <!-- Total In / Total Out / Net Available -->
     <div class="rw-today-strip" style="cursor:default">
       <div class="rw-today-pill in">
-        <small>⬇️ ${isMonth ? 'महीने का आया' : 'कुल आया'}</small>
+        <small>⬇️ आया</small>
         <strong class="num">${money(totals.totalIn)}</strong>
       </div>
       <div class="rw-today-pill out">
-        <small>⬆️ ${isMonth ? 'महीने का गया' : 'कुल गया'}</small>
+        <small>⬆️ गया</small>
         <strong class="num">${money(totals.totalOut)}</strong>
       </div>
       <div class="rw-today-pill net">
-        <small>💰 नेट बचा (बैलेंस)</small>
+        <small>💰 बचा</small>
         <strong class="num" style="color:${totals.net < 0 ? 'var(--danger)' : 'var(--in-dark)'}">${totals.net < 0 ? '-' : ''}${money(Math.abs(totals.net))}</strong>
       </div>
     </div>
 
-    <!-- Filter Chips -->
-    <div class="rw-mode-row" style="margin-bottom:12px">
-      <button type="button" class="rw-choice-btn in ${state.historyFilter === 'all' ? 'active' : ''}" data-h-flt="all">सभी (${targetSubs.length})</button>
-      <button type="button" class="rw-choice-btn in ${state.historyFilter === 'in' ? 'active' : ''}" data-h-flt="in">⬇️ आया</button>
-      <button type="button" class="rw-choice-btn out ${state.historyFilter === 'out' ? 'active' : ''}" data-h-flt="out">⬆️ गया</button>
-    </div>
-
-    <!-- Entries List -->
-    <section class="rw-card">
-      <div class="rw-card-head">
-        <h2>📋 ${isMonth ? `${fmtMonthLabel(state.historyMonth)} की एंट्री` : `${fmtDate(state.historyDate)} की एंट्री`}</h2>
-        <span style="font-size:12.5px;color:var(--ink-soft);font-weight:700">${filteredSubs.length} एंट्री</span>
-      </div>
-
-      ${filteredSubs.length ? filteredSubs.map((s) => {
-        const isIn = s.entry_group === 'money_in';
-        const noteTxt = extractEntryNote(s);
-        return `
-          <div class="rw-hist-row ${isIn ? 'in' : 'out'}">
-            <div style="min-width:0;flex:1">
-              <div style="font-weight:800;font-size:15px">${isIn ? '⬇️' : '⬆️'} ${esc(s.summary_title)} ${statusPillHtml(s.status)}</div>
-              <div style="font-size:12.5px;color:var(--ink-soft)">
-                ${fmtDate(s.entry_date)} · ${modeLabel(s.payment_mode)} · ${fmtDateTime(s.created_at)}
-              </div>
-              ${noteTxt ? `<div style="font-size:12.5px;color:var(--ink);margin-top:2px">📝 ${esc(noteTxt)}</div>` : ''}
-            </div>
-            <div class="rw-hist-amt ${isIn ? 'in' : 'out'} num">${isIn ? '+' : '-'}${money(s.total_amount)}</div>
-            <button type="button" class="rw-icon-del" data-del-sub="${esc(s.id)}" data-del-lbl="${esc(s.summary_title)} (${money(s.total_amount)})" title="हटाएँ">🗑️</button>
-          </div>
-        `;
-      }).join('') : `<div class="rw-empty">इस अवधि में कोई एंट्री दर्ज नहीं है।</div>`}
+    <!-- 1. COLLAPSIBLE: पैसा आया (MONEY IN) -->
+    <section class="rw-card rw-acc-card in">
+      <button type="button" class="rw-acc-btn" data-h-sec="in" aria-expanded="${state.histSections.in ? 'true' : 'false'}">
+        <span class="rw-acc-left">
+          <span class="ico">⬇️</span>
+          <b>पैसा आया</b>
+          <span class="rw-acc-cnt">${inSubs.length}</span>
+        </span>
+        <span class="rw-acc-right">
+          <span class="rw-acc-amt in num">+${money(totals.totalIn)}</span>
+          <span class="rw-acc-chev">${state.histSections.in ? '▴' : '▾'}</span>
+        </span>
+      </button>
+      ${state.histSections.in ? `<div class="rw-acc-body">${renderEntryRows(inSubs, 'in')}</div>` : ''}
     </section>
 
-    <!-- Day-by-Day Summary Table -->
+    <!-- 2. COLLAPSIBLE: पैसा गया (MONEY OUT) -->
+    <section class="rw-card rw-acc-card out">
+      <button type="button" class="rw-acc-btn" data-h-sec="out" aria-expanded="${state.histSections.out ? 'true' : 'false'}">
+        <span class="rw-acc-left">
+          <span class="ico">⬆️</span>
+          <b>पैसा गया</b>
+          <span class="rw-acc-cnt">${outSubs.length}</span>
+        </span>
+        <span class="rw-acc-right">
+          <span class="rw-acc-amt out num">-${money(totals.totalOut)}</span>
+          <span class="rw-acc-chev">${state.histSections.out ? '▴' : '▾'}</span>
+        </span>
+      </button>
+      ${state.histSections.out ? `<div class="rw-acc-body">${renderEntryRows(outSubs, 'out')}</div>` : ''}
+    </section>
+
+    <!-- 3. COLLAPSIBLE: सभी ऑर्डर (ALL ORDERS) -->
+    <section class="rw-card rw-acc-card ord">
+      <button type="button" class="rw-acc-btn" data-h-sec="orders" aria-expanded="${state.histSections.orders ? 'true' : 'false'}">
+        <span class="rw-acc-left">
+          <span class="ico">📦</span>
+          <b>ऑर्डर</b>
+          <span class="rw-acc-cnt">${allOrders.length}</span>
+        </span>
+        <span class="rw-acc-right">
+          ${dueOrdersCount > 0 ? `<span class="rw-acc-tag">बाक़ी ${dueOrdersCount}</span>` : ''}
+          <span class="rw-acc-chev">${state.histSections.orders ? '▴' : '▾'}</span>
+        </span>
+      </button>
+      ${state.histSections.orders ? `
+        <div class="rw-acc-body">
+          <div class="rw-mode-row" style="margin-bottom:10px">
+            <button type="button" class="rw-choice-btn in ${state.histOrderFilter === 'all' ? 'active' : ''}" data-h-ord-flt="all">सभी (${allOrders.length})</button>
+            <button type="button" class="rw-choice-btn out ${state.histOrderFilter === 'due' ? 'active' : ''}" data-h-ord-flt="due">बाक़ी (${dueOrdersCount})</button>
+            <button type="button" class="rw-choice-btn in ${state.histOrderFilter === 'active' ? 'active' : ''}" data-h-ord-flt="active">चालू (${activeOrdersCount})</button>
+          </div>
+          ${visibleOrders.length ? visibleOrders.map((o) => {
+            const isOpen = state.openOrderId === String(o.id);
+            const hasDue = Number(o.due) > 0;
+            const hasTotal = Number(o.total) > 0;
+            return `
+              <div class="rw-ord-card ${isOpen ? 'open' : ''}">
+                <button type="button" class="rw-ord-head" data-ord-toggle="${esc(o.id)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+                  <div class="rw-ord-left">
+                    <div class="rw-ord-title">
+                      ${o.order_number ? `<span class="rw-ord-num">#${esc(o.order_number)}</span>` : ''}
+                      <strong>${esc(o.customer_name || 'ग्राहक')}</strong>
+                    </div>
+                    <div class="rw-ord-sub">
+                      <span class="rw-ord-st">${orderStatusLabel(o.status)}</span>
+                      ${o.created_at ? ` · ${fmtDate(String(o.created_at).slice(0, 10))}` : ''}
+                    </div>
+                  </div>
+                  <div class="rw-ord-right">
+                    ${hasDue
+                      ? `<span class="rw-ord-due num">बाक़ी ${money(o.due)}</span>`
+                      : hasTotal
+                        ? `<span class="rw-ord-paid num">${money(o.total)}</span>`
+                        : ''}
+                    <span class="rw-acc-chev">${isOpen ? '▴' : '▾'}</span>
+                  </div>
+                </button>
+                ${isOpen ? `
+                  <div class="rw-ord-body">
+                    ${(o.items && o.items.length) ? `
+                      <div class="rw-ord-items">
+                        ${o.items.map((it) => `
+                          <div class="rw-ord-item">🛋️ <b>${esc(it.name || 'फ़र्नीचर')}</b>${it.qty > 1 ? ` × ${esc(it.qty)}` : ''}${it.size ? ` · <span>${esc(it.size)}</span>` : ''}</div>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+                    ${hasTotal ? `
+                      <div class="rw-summary-3" style="margin:8px 0">
+                        <div class="rw-summary-cell"><small>कुल</small><strong class="num">${money(o.total)}</strong></div>
+                        <div class="rw-summary-cell"><small>जमा</small><strong class="num" style="color:var(--in-dark)">${money(o.paid)}</strong></div>
+                        <div class="rw-summary-cell"><small>बाक़ी</small><strong class="num" style="color:${hasDue ? 'var(--out-dark)' : 'var(--in-dark)'}">${money(o.due)}</strong></div>
+                      </div>
+                    ` : ''}
+                    <div class="rw-ord-meta">
+                      ${o.phone ? `<a class="rw-ord-tel" href="tel:${esc(o.phone)}">📞 ${esc(o.phone)}</a>` : ''}
+                      ${o.city ? `<span>📍 ${esc(o.city)}</span>` : ''}
+                    </div>
+                    ${o.notes ? `<div class="rw-ord-note">📝 ${esc(o.notes)}</div>` : ''}
+                    <button type="button" class="rw-payshare-btn wa" style="width:100%;margin-top:8px" data-ord-share-pay="${esc(o.id)}">
+                      <span class="ico">💬</span>
+                      <span>भुगतान लिंक भेजें</span>
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('') : `<div class="rw-empty">कोई ऑर्डर नहीं है।</div>`}
+        </div>
+      ` : ''}
+    </section>
+
+    <!-- 4. COLLAPSIBLE: रोज़ का हिसाब (DAY-BY-DAY SUMMARY) -->
     ${dayRows.length ? `
-      <section class="rw-card">
-        <div class="rw-card-head">
-          <h2>📆 ${isMonth ? 'तारीख़ के हिसाब से सारांश' : 'पिछले दिनों का सारांश'}</h2>
-        </div>
-        <div style="display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:6px;padding:0 12px 6px;font-size:11.5px;font-weight:800;color:var(--ink-soft)">
-          <span>तारीख़</span>
-          <span style="text-align:right">आया</span>
-          <span style="text-align:right">गया</span>
-          <span style="text-align:right">नेट बचा</span>
-        </div>
-        ${dayRows.map((dr) => {
-          const net = Math.round((dr.inAmt - dr.outAmt) * 100) / 100;
-          return `
-            <button type="button" class="rw-day-table-row" data-jump-day="${esc(dr.date)}">
-              <strong>${fmtDate(dr.date)}</strong>
-              <span class="num" style="color:var(--in-dark)">${money(dr.inAmt)}</span>
-              <span class="num" style="color:var(--out-dark)">${money(dr.outAmt)}</span>
-              <span class="num" style="color:${net < 0 ? 'var(--danger)' : 'var(--walnut)'}">${net < 0 ? '-' : ''}${money(Math.abs(net))}</span>
-            </button>
-          `;
-        }).join('')}
+      <section class="rw-card rw-acc-card">
+        <button type="button" class="rw-acc-btn" data-h-sec="days" aria-expanded="${state.histSections.days ? 'true' : 'false'}">
+          <span class="rw-acc-left">
+            <span class="ico">📆</span>
+            <b>रोज़ का हिसाब</b>
+            <span class="rw-acc-cnt">${dayRows.length}</span>
+          </span>
+          <span class="rw-acc-right">
+            <span class="rw-acc-chev">${state.histSections.days ? '▴' : '▾'}</span>
+          </span>
+        </button>
+        ${state.histSections.days ? `
+          <div class="rw-acc-body">
+            <div style="display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:6px;padding:0 10px 6px;font-size:11.5px;font-weight:800;color:var(--ink-soft)">
+              <span>तारीख़</span>
+              <span style="text-align:right">आया</span>
+              <span style="text-align:right">गया</span>
+              <span style="text-align:right">बचा</span>
+            </div>
+            ${dayRows.map((dr) => {
+              const net = Math.round((dr.inAmt - dr.outAmt) * 100) / 100;
+              return `
+                <button type="button" class="rw-day-table-row" data-jump-day="${esc(dr.date)}">
+                  <strong>${fmtDate(dr.date)}</strong>
+                  <span class="num" style="color:var(--in-dark)">${money(dr.inAmt)}</span>
+                  <span class="num" style="color:var(--out-dark)">${money(dr.outAmt)}</span>
+                  <span class="num" style="color:${net < 0 ? 'var(--danger)' : 'var(--walnut)'}">${net < 0 ? '-' : ''}${money(Math.abs(net))}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
       </section>
     ` : ''}
   `;
@@ -2217,6 +2371,13 @@ function bindEvents(root) {
   });
 
   // HOME bindings
+  root.querySelectorAll('[data-home-sec]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const k = b.dataset.homeSec;
+      state.homeSections[k] = !state.homeSections[k];
+      render();
+    });
+  });
   root.querySelector('#home-date')?.addEventListener('change', (e) => {
     state.homeDate = e.target.value || state.today;
     render();
@@ -2490,7 +2651,7 @@ function bindEvents(root) {
   root.querySelector('#rec-show-qr')?.addEventListener('click', () => {
     const r = state.recForm;
     openQuickQrModal({
-      amount: r.received_today || r.previous_outstanding || '',
+      amount: r.received_today || '',
       customerName: r.customer_name,
       phone: r.customer_phone,
       note: r.order_label ? `Order ${r.order_label}` : (r.customer_name || 'बकाया वसूली'),
@@ -2516,7 +2677,7 @@ function bindEvents(root) {
       html: `
         <div class="rw-field"><label>ग्राहक का नाम *</label><input id="nc-name"></div>
         <div class="rw-field"><label>मोबाइल नंबर</label><input type="tel" id="nc-phone"></div>
-        <div class="rw-field"><label>पुराना बकाया (₹)</label><input type="number" inputmode="decimal" id="nc-due" placeholder="0"></div>
+        <div class="rw-field"><label>पुराना बकाया (₹)</label><input type="number" inputmode="decimal" id="nc-due" placeholder="₹ लिखें"></div>
         <button type="button" class="rw-btn in full" id="nc-save">✅ ग्राहक जोड़ें</button>
       `,
       onBind: (el) => {
@@ -2556,6 +2717,13 @@ function bindEvents(root) {
   });
 
   // MONEY OUT bindings
+  root.querySelectorAll('[data-out-sec]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const k = b.dataset.outSec;
+      state.outSections[k] = !state.outSections[k];
+      render();
+    });
+  });
   root.querySelector('#out-date')?.addEventListener('change', (e) => {
     const v = e.target.value || state.today;
     state.attForm.entry_date = v;
@@ -2563,21 +2731,17 @@ function bindEvents(root) {
     render();
   });
 
-  // Collapsible Karigar Accordion Toggle (clicking name again collapses!)
+  // Collapsible Karigar Accordion Toggle (no auto-filled price — user enters amount manually)
   root.querySelectorAll('[data-w-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.wToggle);
       const w = state.attForm.workers[idx];
       w.expanded = !w.expanded;
-      if (w.expanded && w.paid_today === '') {
-        const already = getWorkerEntriesOnDate(w.worker_id, w.worker_name, state.attForm.entry_date);
-        w.paid_today = already.length ? '' : String(calcWage(w.daily_wage, w.attendance_status, w.overtime_pay));
-      }
       render();
     });
   });
 
-  // "+ फिर जोड़ें" button on a karigar who already has a saved entry today
+  // "+ और दें" button on a karigar who already has a saved entry today
   root.querySelectorAll('[data-w-add-again]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const w = state.attForm.workers[Number(btn.dataset.wAddAgain)];
@@ -2596,7 +2760,6 @@ function bindEvents(root) {
       const idx = Number(idxStr);
       const w = state.attForm.workers[idx];
       w.attendance_status = st;
-      w.paid_today = String(calcWage(w.daily_wage, st, w.overtime_pay));
       scheduleAutoSaveWorker(idx);
       render();
     });
@@ -2824,7 +2987,7 @@ function bindEvents(root) {
       html: `
         <div class="rw-field"><label>सप्लायर / व्यक्ति का नाम *</label><input id="cr-name"></div>
         <div class="rw-field"><label>मोबाइल नंबर</label><input type="tel" id="cr-phone"></div>
-        <div class="rw-field"><label>पुराना बकाया (₹)</label><input type="number" inputmode="decimal" id="cr-due" placeholder="0"></div>
+        <div class="rw-field"><label>पुराना बकाया (₹)</label><input type="number" inputmode="decimal" id="cr-due" placeholder="₹ लिखें"></div>
         <button type="button" class="rw-btn out full" id="cr-save">✅ नाम जोड़ें</button>
       `,
       onBind: (el) => {
@@ -2867,8 +3030,41 @@ function bindEvents(root) {
   root.querySelectorAll('[data-h-mode]').forEach((b) => {
     b.addEventListener('click', () => { state.historyMode = b.dataset.hMode; render(); });
   });
-  root.querySelectorAll('[data-h-flt]').forEach((b) => {
-    b.addEventListener('click', () => { state.historyFilter = b.dataset.hFlt; render(); });
+  root.querySelectorAll('[data-h-sec]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const k = b.dataset.hSec;
+      state.histSections[k] = !state.histSections[k];
+      render();
+    });
+  });
+  root.querySelectorAll('[data-h-ord-flt]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.histOrderFilter = b.dataset.hOrdFlt;
+      render();
+    });
+  });
+  root.querySelectorAll('[data-ord-toggle]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const id = String(b.dataset.ordToggle || '');
+      state.openOrderId = state.openOrderId === id ? '' : id;
+      render();
+    });
+  });
+  root.querySelectorAll('[data-ord-share-pay]').forEach((b) => {
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = String(b.dataset.ordSharePay || '');
+      const ord = (state.orders || []).find((x) => String(x.id) === id);
+      const ps = await ensurePaymentSettings();
+      openWhatsAppPayShare({
+        phone: ord?.phone || '',
+        customerName: ord?.customer_name || '',
+        amount: Number(ord?.due) > 0 ? ord.due : '',
+        note: ord?.order_number ? `ऑर्डर #${ord.order_number}` : (ord?.customer_name || 'रुद्र फ़र्नीचर मार्ट'),
+        upiId: ps.upi_id || '',
+        merchantName: ps.upi_name || 'Rudra Furniture Mart',
+      });
+    });
   });
   root.querySelector('#hist-date')?.addEventListener('change', (e) => { state.historyDate = e.target.value || state.today; render(); });
   root.querySelector('#hist-prev')?.addEventListener('click', () => { state.historyDate = shiftDate(state.historyDate, -1); render(); });
@@ -2884,6 +3080,8 @@ function bindEvents(root) {
     b.addEventListener('click', () => {
       state.historyDate = b.dataset.jumpDay;
       state.historyMode = 'day';
+      state.histSections.in = true;
+      state.histSections.out = true;
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
