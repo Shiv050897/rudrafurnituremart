@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
 import { directSupabaseApi } from './sb-adapter.js?v=11';
 import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
+import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=1';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -1141,9 +1142,15 @@ async function openQuickQrModal({ amount = '', customerName = '', phone = '', no
       </div>
 
       <div class="rw-btn-row" style="margin-top:12px">
-        ${ps.upi_id ? `<button type="button" class="rw-btn soft sm" id="qr-copy-upi" style="flex:1">📋 UPI कॉपी</button>` : ''}
-        <button type="button" class="rw-btn soft sm" id="qr-wa-share" style="flex:1">💬 WhatsApp</button>
+        <button type="button" class="rw-btn soft sm" id="qr-wa-share" style="flex:1;background:#ECFDF3;border-color:#A7DFBE;color:#14532D">💬 WhatsApp लिंक</button>
+        <button type="button" class="rw-btn soft sm" id="qr-copy-paylink" style="flex:1">🔗 लिंक कॉपी</button>
+        <button type="button" class="rw-btn soft sm" id="qr-native-share" style="flex:1">📤 शेयर</button>
       </div>
+      ${ps.upi_id ? `
+        <div class="rw-btn-row" style="margin-top:8px">
+          <button type="button" class="rw-btn soft sm" id="qr-copy-upi" style="flex:1">📋 UPI ID कॉपी करें</button>
+        </div>
+      ` : ''}
 
       <div class="rw-btn-row" style="margin-top:10px">
         <button type="button" class="rw-btn in full" id="qr-paid-done">
@@ -1216,22 +1223,31 @@ async function openQuickQrModal({ amount = '', customerName = '', phone = '', no
         }
       });
 
+      el.querySelector('#qr-copy-paylink')?.addEventListener('click', async () => {
+        const r = await copyQuickPayLink({ note: curNote });
+        toast(r.ok ? 'भुगतान लिंक कॉपी हो गया ✓' : r.url);
+      });
+
+      el.querySelector('#qr-native-share')?.addEventListener('click', async () => {
+        const r = await shareQuickPayNative({
+          customerName,
+          amount: curAmt,
+          note: curNote,
+          upiId: ps.upi_id || '',
+          merchantName: ps.upi_name || 'Rudra Furniture Mart',
+        });
+        if (!r.shared && !r.aborted) toast('भुगतान लिंक कॉपी हो गया ✓');
+      });
+
       el.querySelector('#qr-wa-share')?.addEventListener('click', () => {
-        const a = Number(curAmt);
-        const cleanPh = String(phone || '').replace(/\D/g, '').slice(-10);
-        const msgText = [
-          `नमस्ते${customerName ? ' ' + customerName + ' जी' : ''} 🙏`,
-          `${ps.upi_name || 'Rudra Furniture Mart'} के लिए UPI पेमेंट विवरण:`,
-          Number.isFinite(a) && a > 0 ? `रक़म: ₹${Math.round(a).toLocaleString('en-IN')}` : '',
-          ps.upi_id ? `UPI ID: ${ps.upi_id}` : '',
-          `भुगतान के बाद स्क्रीनशॉट भेज दें। धन्यवाद!`,
-        ].filter(Boolean).join('\n');
-        const waUrl = `https://wa.me/${cleanPh.length === 10 ? '91' + cleanPh : ''}?text=${encodeURIComponent(msgText)}`;
-        const aEl = document.createElement('a');
-        aEl.href = waUrl;
-        aEl.target = '_blank';
-        aEl.rel = 'noopener';
-        aEl.click();
+        openWhatsAppPayShare({
+          phone,
+          customerName,
+          amount: curAmt,
+          note: curNote,
+          upiId: ps.upi_id || '',
+          merchantName: ps.upi_name || 'Rudra Furniture Mart',
+        });
       });
 
       el.querySelector('#qr-paid-done')?.addEventListener('click', () => {
@@ -1434,7 +1450,7 @@ function renderHome() {
     </div>
 
     <!-- Quick Payment QR -->
-    <button type="button" class="rw-qr-banner" id="go-quick-qr" style="margin-top:0;margin-bottom:14px">
+    <button type="button" class="rw-qr-banner" id="go-quick-qr" style="margin-top:0;margin-bottom:8px">
       <div class="rw-qr-banner-ico">📱</div>
       <div class="rw-qr-banner-body">
         <strong>तुरंत पेमेंट QR दिखाएँ (UPI)</strong>
@@ -1442,6 +1458,10 @@ function renderHome() {
       </div>
       <div class="rw-qr-banner-arrow">→</div>
     </button>
+    <div class="rw-btn-row" style="margin-bottom:14px">
+      <button type="button" class="rw-btn soft sm" id="home-share-pay-wa" style="flex:1;background:#ECFDF3;border-color:#A7DFBE;color:#14532D">💬 पेमेंट लिंक WhatsApp करें</button>
+      <button type="button" class="rw-btn soft sm" id="home-share-pay-link" style="flex:1">🔗 पेमेंट लिंक शेयर / कॉपी</button>
+    </div>
 
     <!-- CARD 1: TODAY'S PLAN & NOTES (Single Concise Note Box) -->
     <section class="rw-card">
@@ -2170,6 +2190,15 @@ function renderHistory() {
 // ---------- Event Bindings ----------
 function bindEvents(root) {
   root.querySelector('#go-quick-qr')?.addEventListener('click', () => openQuickQrModal());
+  root.querySelector('#home-share-pay-wa')?.addEventListener('click', async () => {
+    const ps = await ensurePaymentSettings();
+    openWhatsAppPayShare({ upiId: ps.upi_id || '', merchantName: ps.upi_name || 'Rudra Furniture Mart' });
+  });
+  root.querySelector('#home-share-pay-link')?.addEventListener('click', async () => {
+    const ps = await ensurePaymentSettings();
+    const r = await shareQuickPayNative({ upiId: ps.upi_id || '', merchantName: ps.upi_name || 'Rudra Furniture Mart' });
+    if (!r.shared && !r.aborted) toast('भुगतान लिंक कॉपी हो गया ✓');
+  });
   root.querySelector('#rw-sync-drafts')?.addEventListener('click', syncAllDrafts);
   root.querySelector('#home-install-btn')?.addEventListener('click', handleInstallClick);
   root.querySelector('#home-open-history')?.addEventListener('click', () => {

@@ -12,6 +12,7 @@ import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
 import { createRwApprovalsModule } from './rw-approvals.js?v=1';
 import { isTaggedRwPlan } from '../shared/rw-live.js?v=1';
+import { getQuickPayUrl, openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=1';
 
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 const $ = (s) => document.querySelector(s);
@@ -4267,7 +4268,24 @@ let recvSet = null, recvOrders = [], recvMode2 = 'upi';
 const canVerify = () => myRole === 'admin' || myRole === 'staff';
 const upiLink = (amt, note) => `upi://pay?pa=${encodeURIComponent(recvSet.upi_id)}&pn=${encodeURIComponent(recvSet.upi_name || 'Rudra Furniture Mart')}${amt ? `&am=${Number(amt).toFixed(2)}` : ''}&cu=INR${note ? `&tn=${encodeURIComponent(note)}` : ''}`;
 const qrImg = (data, px = 300) => `https://api.qrserver.com/v1/create-qr-code/?size=${px}x${px}&margin=10&data=${encodeURIComponent(data)}`;
+function currentRecvShareOpts() {
+  const id = $('#recv-order')?.value || '';
+  const o = recvOrders.find((x) => x.id === id);
+  const amt = Number($('#recv-amt')?.value) || (o ? Math.round(Number(o.balance) || 0) : 0);
+  return {
+    customerName: o?.customer || '',
+    amount: amt > 0 ? amt : '',
+    note: o ? `Order #${o.order_number}` : '',
+    upiId: recvSet?.upi_id || '',
+    merchantName: recvSet?.upi_name || 'Rudra Furniture Mart',
+  };
+}
+function refreshRecvShareUrl() {
+  const elUrl = $('#recv-pay-url');
+  if (elUrl) elUrl.textContent = getQuickPayUrl({ note: currentRecvShareOpts().note });
+}
 async function loadRecv() {
+  refreshRecvShareUrl();
   if (!recvSet) {
     const { data } = await supabase.rpc('get_public_payment_settings');
     recvSet = data || {};
@@ -4306,10 +4324,29 @@ function recvPick() {
     $('#recv-quick').innerHTML = QUICK.map((v) => `<button type="button" data-q="${v}">${rupee(v)}</button>`).join('');
   }
   $('#recv-quick').querySelectorAll('[data-q]').forEach((q) => q.addEventListener('click', () => { $('#recv-amt').value = q.dataset.q; $('#recv-amt-box').hidden = true; }));
+  refreshRecvShareUrl();
 }
 $('#recv-order').addEventListener('change', recvPick);
 $('#recv-amt').addEventListener('input', () => { $('#recv-amt-box').hidden = true; });
-$('#recv-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(recvSet?.upi_id || ''); toast('UPI ID कॉपी हो गई ✓'); } catch { prompt('UPI ID', recvSet?.upi_id || ''); } });
+$('#recv-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(recvSet?.upi_id || ''); toast('UPI ID कॉपी हो गई ✓'); } catch { toast(recvSet?.upi_id || ''); } });
+$('#recv-copy-link')?.addEventListener('click', async () => {
+  const r = await copyQuickPayLink(currentRecvShareOpts());
+  toast(r.ok ? 'भुगतान लिंक कॉपी हो गया ✓' : r.url);
+});
+$('#recv-share-wa')?.addEventListener('click', () => {
+  openWhatsAppPayShare(currentRecvShareOpts());
+});
+$('#recv-share-native')?.addEventListener('click', async () => {
+  const r = await shareQuickPayNative(currentRecvShareOpts());
+  if (!r.shared && !r.aborted) toast('भुगतान लिंक कॉपी हो गया ✓');
+});
+document.querySelectorAll('[data-share-pay-quick]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    closeMenu();
+    const r = await shareQuickPayNative({ upiId: recvSet?.upi_id || '' });
+    if (!r.shared && !r.aborted) toast('भुगतान लिंक कॉपी हो गया ✓ — अब WhatsApp पर भेजें');
+  });
+});
 $('#recv-make').addEventListener('click', () => {
   const amt = Number($('#recv-amt').value);
   if (!recvSet?.upi_id) { toast('UPI ID सेट नहीं है — एडमिन सेटिंग में डालें'); return; }

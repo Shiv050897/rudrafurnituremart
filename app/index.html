@@ -65,6 +65,7 @@
     <button type="button" data-go="order" class="only-mgr"><span class="ic">➕</span><span><b>नया बिल / ऑर्डर</b><small>New bill / order</small></span></button>
     <button type="button" data-go="bills" class="only-mgr"><span class="ic">🧾</span><span><b>बिल बनाएँ / भेजें</b><small>Bills</small></span></button>
     <button type="button" data-go="recv" class="only-mgr"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
+    <button type="button" data-share-pay-quick class="only-mgr"><span class="ic">🔗</span><span><b>पेमेंट लिंक शेयर करें</b><small>Share Quick Pay Link</small></span></button>
     <button type="button" data-go="cash" data-dir="out" class="only-mgr"><span class="ic">⬆️</span><span><b>पैसा गया</b><small>Money out</small></span></button>
     <button type="button" data-go="khata" class="only-mgr"><span class="ic">📒</span><span><b>खाता / उधार बही</b><small>Person Khata · Dues &amp; Borrow</small></span></button>
     <button type="button" data-go="inv" class="only-mgr"><span class="ic">📦</span><span><b>स्टॉक / इन्वेंटरी</b><small>Inventory (A·B·C)</small></span><b class="side-n" id="side-inv-n" hidden></b></button>
@@ -79,6 +80,7 @@
     <button type="button" data-go="inv" class="only-carp"><span class="ic">📦</span><span><b>माल लगा / स्टॉक</b><small>Material used &amp; stock</small></span></button>
     <button type="button" data-go="myearn" class="only-carp"><span class="ic">💰</span><span><b>मेरी कमाई और हाज़िरी</b><small>My earnings &amp; attendance</small></span></button>
     <button type="button" data-go="recv" class="only-carp"><span class="ic">📲</span><span><b>QR / UPI से पैसे लें</b><small>Receive money (QR / UPI)</small></span></button>
+    <button type="button" data-share-pay-quick class="only-carp"><span class="ic">🔗</span><span><b>पेमेंट लिंक शेयर करें</b><small>Share Quick Pay Link</small></span></button>
   </div>
   <div class="side-group only-mgr"><h3>कारीगर और हिसाब <small>Workers &amp; accounts</small></h3>
     <button type="button" data-go="wage"  class="only-mgr"><span class="ic">👷</span><span><b>मज़दूरी</b><small>Wages</small></span></button>
@@ -164,6 +166,7 @@
       <button type="button" data-qa="verify" data-go="orders" data-seg="pay">💳<b>पैसे जाँचें</b><small>Verify</small><i class="qa-badge" id="qa-pay" hidden></i></button>
       <button type="button" data-qa="bills" data-go="bills">🧾<b>बिल</b><small>Bills</small></button>
       <button type="button" data-qa="khata" data-go="khata">📒<b>खाता / उधार</b><small>Khata &amp; dues</small></button>
+      <button type="button" data-qa="paylink" data-share-pay-quick>🔗<b>पेमेंट लिंक शेयर</b><small>Share Pay Link</small></button>
     </div>
     <h2 class="home-h">🏗️ प्रोजेक्ट, ऑर्डर और माल <small class="en">Projects, orders &amp; stock</small></h2>
     <div class="qa">
@@ -625,6 +628,18 @@
   <!-- Receive money: shop QR / UPI, amount QR, record the payment -->
   <section class="panel" id="tab-recv" hidden>
     <div class="head"><h1>📲 पैसे लें <small class="en">Receive money</small></h1></div>
+    <div class="card recv-pay-share" style="background:#FFFBF3;border:1.5px solid #E2C691">
+      <h2>🔗 ऑनलाइन पेमेंट लिंक शेयर करें <small class="en">Share Quick Payment Link (Razorpay / UPI)</small></h2>
+      <p class="hint" style="margin:4px 0 8px">ग्राहक को WhatsApp या लिंक भेजें — वे UPI, PhonePe, GPay, Paytm, कार्ड या नेटबैंकिंग से तुरंत भुगतान कर सकते हैं।</p>
+      <div class="recv-upi" style="margin-bottom:10px"><span>लिंक</span><b id="recv-pay-url" class="mono" style="font-size:13px;overflow-wrap:anywhere">—</b><button type="button" class="btn btn-soft small" id="recv-copy-link">📋 कॉपी<small>Copy</small></button></div>
+      <div class="row-btns two" style="margin-top:0">
+        <button type="button" class="btn btn-main" id="recv-share-wa" style="background:#15803D;border-color:#15803D">💬 WhatsApp पर भेजें<small>Share on WhatsApp</small></button>
+        <button type="button" class="btn btn-soft" id="recv-share-native">📤 अन्य ऐप से शेयर<small>Share link</small></button>
+      </div>
+      <div style="margin-top:8px">
+        <a href="/pay" target="_blank" rel="noopener" class="btn btn-soft small" style="width:100%;justify-content:center">↗ ऑनलाइन पेमेंट पेज खोलें <small>Open /pay</small></a>
+      </div>
+    </div>
     <div class="card recv-shop">
       <h2>1️⃣ दुकान का QR / UPI <small class="en">Shop QR &amp; UPI ID</small></h2>
       <p class="hint">ग्राहक को यह QR दिखाएँ — वह PhonePe / Google Pay / Paytm से स्कैन करके पैसे भेजेगा। <span class="en">Show this QR; the customer scans it with any UPI app.</span></p>
@@ -1528,6 +1543,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=82"></script>
+<script type="module" src="app.js?v=83"></script>
 </body>
 </html>
