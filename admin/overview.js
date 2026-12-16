@@ -37,6 +37,7 @@ function skeleton() {
   <div class="ov-grid">
     <article class="card ov-chart"><div class="card-h"><h3>${T('Money received · last 14 days', 'मिला पैसा · पिछले 14 दिन')}</h3><span class="chip" id="ov-14"></span></div><div class="bars" id="ov-bars"></div></article>
     <article class="card ov-attn"><div class="card-h"><h3>${T('Needs attention', 'ध्यान दें')}</h3></div><div id="ov-attn" class="attn"></div></article>
+    <article class="card ov-pnl" id="ov-pnl-card"><div id="ov-pnl-mount" data-noi18n><div class="pnl-loading">${T('Loading Monthly Profit & Loss chart…', 'मासिक लाभ-हानि चार्ट लोड हो रहा है…')}</div></div></article>
     <article class="card ov-pipe"><div class="card-h"><h3>${T('Orders in progress', 'चल रहे ऑर्डर')}</h3><span class="chip" id="ov-open"></span></div><div id="ov-pipe"></div></article>
     <article class="card ov-cash"><div class="card-h"><h3>${T('Cash book · this month', 'हिसाब · इस महीने')}</h3></div><div id="ov-cash"></div></article>
     <article class="card ov-recent"><div class="card-h"><h3>${T('Latest orders', 'नए ऑर्डर')}</h3><a href="#sec-orders" class="link">${T('All orders →', 'सारे ऑर्डर →')}</a></div><div id="ov-recent" class="table-wrap"></div></article>
@@ -49,20 +50,23 @@ async function load() {
   $('#ov-hello').innerHTML = h < 12 ? T('Good morning', 'सुप्रभात') + ' 🌅' : h < 17 ? T('Good afternoon', 'नमस्ते') + ' 🙏' : T('Good evening', 'शुभ संध्या') + ' 🌇';
   $('#ov-date').textContent = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const today = iso(now), monthStart = iso(new Date(now.getFullYear(), now.getMonth(), 1));
+  const yearAgoStart = iso(new Date(now.getFullYear(), now.getMonth() - 11, 1));
   const since = new Date(now); since.setDate(since.getDate() - 13); since.setHours(0, 0, 0, 0);
-  const [ord, pays, pend, enq, bills, cash, att, wk, rev] = await Promise.all([
-    sb.from('orders').select('id,order_number,customer_name,city,total,status,payment_status,created_at').order('created_at', { ascending: false }).limit(1000),
+  const [ord, pays, pend, enq, bills, cash, wages, att, wk, rev] = await Promise.all([
+    sb.from('orders').select('id,order_number,customer_name,city,total,status,payment_status,created_at').order('created_at', { ascending: false }).limit(2000),
     sb.from('customer_payment_submissions').select('amount,verified_at').eq('status', 'verified').gte('verified_at', new Date(Math.min(since, new Date(now.getFullYear(), now.getMonth(), 1))).toISOString()),
     sb.from('customer_payment_submissions').select('amount').eq('status', 'pending'),
     sb.from('custom_inquiries').select('id', { count: 'exact', head: true }).eq('status', 'new'),
     sb.from('bill_requests').select('id', { count: 'exact', head: true }).eq('request_status', 'pending'),
-    sb.from('shop_cashbook').select('direction,amount,entry_date').gte('entry_date', monthStart),
+    sb.from('shop_cashbook').select('direction,amount,entry_date').gte('entry_date', yearAgoStart).limit(5000),
+    sb.from('shop_worker_payments').select('amount,paid_on').gte('paid_on', yearAgoStart).limit(5000),
     sb.from('shop_attendance').select('worker_id', { count: 'exact', head: true }).eq('work_date', today),
     sb.from('shop_workers').select('id', { count: 'exact', head: true }).eq('is_active', true),
     sb.from('customer_reviews').select('id', { count: 'exact', head: true }).eq('is_approved', false),
   ]);
   if (ord.error) { $('#ov-kpis').innerHTML = `<p class="message">${esc(ord.error.message)}</p>`; return; }
-  const orders = ord.data || [], verified = pays.data || [], pending = pend.data || [], cb = cash.data || [];
+  const orders = ord.data || [], verified = pays.data || [], pending = pend.data || [], cbAll = cash.data || [], wageAll = wages.data || [];
+  const cb = cbAll.filter((r) => r.entry_date && r.entry_date.slice(0, 10) >= monthStart);
   const inMonth = (d) => d && d.slice(0, 10) >= monthStart;
   const recvMonth = verified.filter((p) => inMonth(new Date(p.verified_at).toISOString())).reduce((s, p) => s + Number(p.amount), 0);
   const ordMonth = orders.filter((o) => o.created_at.slice(0, 10) >= monthStart);
@@ -95,6 +99,23 @@ async function load() {
   const max = Math.max(1, ...Object.values(byDay)); const total14 = Object.values(byDay).reduce((a, b) => a + b, 0);
   $('#ov-14').textContent = rupee(total14);
   $('#ov-bars').innerHTML = days.map((d) => { const v = byDay[d]; const dt = new Date(d + 'T00:00'); return `<div class="bar${d === today ? ' today' : ''}" title="${dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}: ${rupee(v)}"><i style="height:${Math.max(v ? 4 : 1, Math.round((v / max) * 100))}%"></i><span>${dt.getDate()}</span></div>`; }).join('');
+
+  // Recharts Monthly Profit & Loss Chart
+  const pnlMount = $('#ov-pnl-mount');
+  if (pnlMount) {
+    import('./pnl-chart.js?v=1')
+      .then((mod) => {
+        mod.renderMonthlyPnlChart(pnlMount, {
+          cashbookRows: cbAll,
+          wageRows: wageAll,
+          orderRows: orders,
+          error: cash.error?.message || '',
+        });
+      })
+      .catch((err) => {
+        pnlMount.innerHTML = `<div class="pnl-empty">${esc(err?.message || 'Could not load Recharts Monthly P&L chart')}</div>`;
+      });
+  }
 
   // attention
   const items = [];

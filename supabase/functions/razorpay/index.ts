@@ -14,7 +14,8 @@ const WH_SECRET = Deno.env.get("RAZORPAY_WEBHOOK_SECRET") || "";
 const ORIGINS = ["https://rudrafurnituremart.com", "https://www.rudrafurnituremart.com"];
 const FN = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-alert`;
 
-const cors = (req: Request) => { const o = req.headers.get("Origin") || ""; return { "Access-Control-Allow-Origin": ORIGINS.includes(o) ? o : ORIGINS[0], "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" }; };
+const isAllowedOrigin = (o: string) => ORIGINS.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(o) || /^https:\/\/[a-z0-9-]+\.run\.app$/i.test(o);
+const cors = (req: Request) => { const o = req.headers.get("Origin") || ""; return { "Access-Control-Allow-Origin": isAllowedOrigin(o) ? o : ORIGINS[0], "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" }; };
 const phone10 = (p: unknown) => String(p ?? "").replace(/\D/g, "").slice(-10);
 async function hmacHex(key: string, msg: string) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -32,7 +33,7 @@ async function due(orderId: string) {
   return { o, paid, due: Math.max(0, Math.round((Number(o.total) - paid) * 100) / 100) };
 }
 
-// Save one captured Razorpay payment (once), then run the normal "payment verified" steps.
+// Save one captured Razorpay payment (once), notify Admin & Manager to verify and generate the bill.
 async function record(orderId: string, pay: any) {
   const { data: exists } = await db.from("customer_payment_submissions").select("id").eq("transaction_reference", pay.id).maybeSingle();
   if (exists) return { ok: true, already: true };
@@ -47,12 +48,23 @@ async function record(orderId: string, pay: any) {
   await db.from("orders").update({ payment_method: "online" }).eq("id", d.o.id);
   const { data: res, error: e2 } = await db.rpc("apply_verified_payment", { p_order_id: d.o.id, p_payment_id: row.id });
   if (e2) return { ok: false, message: e2.message };
-  if (res?.payment_status === "paid") {
-    // customer gets the bill PDF too (receipt email is queued by apply_verified_payment)
-    const { data: q } = await db.from("alert_queue").insert({ kind: "customer_bill", payload: { order_id: d.o.id } }).select("id").single();
-    if (q) fetch(FN, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: q.id }) }).catch(() => {});
-  }
-  return { ok: true, payment_status: res?.payment_status, invoice_number: res?.invoice_number, paid: res?.paid, balance: res?.balance };
+  // Do NOT auto-release customer_bill here; Admin/Manager verify and generate the bill after full payment.
+  const { data: pq } = await db.from("alert_queue").insert({
+    kind: "payment",
+    payload: {
+      id: row.id,
+      order_id: d.o.id,
+      amount,
+      phone: d.o.phone,
+      transaction_reference: pay.id,
+      status: "verified",
+      source: "razorpay",
+      payment_status: res?.payment_status || "paid",
+      order: { order_number: d.o.order_number, customer_name: d.o.customer_name, total: d.o.total },
+    },
+  }).select("id").single();
+  fetch(FN, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pq ? { flush: true } : { flush: true }) }).catch(() => {});
+  return { ok: true, payment_status: res?.payment_status, paid: res?.paid, balance: res?.balance };
 }
 
 Deno.serve(async (req) => {

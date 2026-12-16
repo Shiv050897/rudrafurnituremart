@@ -81,7 +81,7 @@ async function loadStorefront(){
  try{const {data}=await supabase.from('site_settings').select('value').eq('key','storefront').maybeSingle();
   let v=data?.value;if(typeof v==='string'){try{v=JSON.parse(v);}catch{v=null;}}if(v&&typeof v==='object')Object.assign(STORE,v);}catch(e){}
  document.documentElement.classList.toggle('is-catalogue',isCatalogue());
- const po=document.getElementById('pay-online-opt');if(po)po.hidden=!(STORE.online_pay===true&&cartOn());
+ const po=document.getElementById('pay-online-opt');if(po)po.hidden=!cartOn();
 }
 const ROOM_HI={All:'सभी',Living:'बैठक',Bedroom:'बेडरूम',Dining:'डाइनिंग',Office:'ऑफिस',Kids:'बच्चों का',Doors:'दरवाज़े'};
 const ROOM_EN={All:'All',Living:'Living',Bedroom:'Bedroom',Dining:'Dining',Office:'Office',Kids:'Kids',Doors:'Doors'};
@@ -954,16 +954,17 @@ function initCommerce(){
 // Purchase popup: payment choice → amounts shown and the confirm button text.
 function advancePct(){const n=Number(storePayment.advance_percent);return Number.isFinite(n)&&n>=1&&n<=100?n:10;}
 function cartSubtotal(){return cartProducts().reduce((n,x)=>n+x.product.price*x.quantity,0);}
-function payChoice(){return document.querySelector('input[name="payment_method"]:checked')?.value||'cod';}
+function payChoice(){return document.querySelector('input[name="payment_method"]:checked')?.value||'online';}
 function refreshUpiDisplay(){
  const total=cartSubtotal(),pct=advancePct(),adv=Math.ceil(total*pct/100),choice=payChoice();
  document.querySelectorAll('[data-adv-pct]').forEach(n=>n.textContent=String(pct));
  const set=(id,t)=>{const n=document.getElementById(id);if(n)n.textContent=t;};
+ set('pay-online-note','UPI, PhonePe, Google Pay, Card या NetBanking से '+inr(total)+' अभी दें · Pay '+inr(total)+' online now');
  set('pay-cod-note','डिलीवरी पर '+inr(total)+' देना है · Pay '+inr(total)+' at delivery');
  set('pay-adv-note','अभी '+inr(adv)+', बाक़ी '+inr(total-adv)+' डिलीवरी पर · '+inr(adv)+' now, '+inr(total-adv)+' on delivery');
  set('pay-full-note','अभी '+inr(total)+' UPI से · '+inr(total)+' now by UPI');
  const upiOff=!storePayment.upi_id;
- document.querySelectorAll('input[value="upi_full"],input[value="upi_advance"]').forEach(r=>{r.disabled=upiOff;if(upiOff&&r.checked){document.querySelector('input[value="cod"]').checked=true;}});
+ document.querySelectorAll('input[value="upi_full"],input[value="upi_advance"]').forEach(r=>{r.disabled=upiOff;if(upiOff&&r.checked){const onlineRadio=document.querySelector('input[value="online"]');if(onlineRadio)onlineRadio.checked=true;else document.querySelector('input[value="cod"]').checked=true;}});
  const now=choice==='upi_advance'?adv:choice==='cod'?0:total;
  const box=document.getElementById('checkout-total');
  if(box){box.replaceChildren(
@@ -972,7 +973,11 @@ function refreshUpiDisplay(){
   el('div',{class:'cart-total-row'},[el('span',{text:'डिलीवरी पर · On delivery'}),el('strong',{text:inr(total-now)})]),
   el('small',{text:'डिलीवरी चार्ज (अगर हो) दुकान फ़ोन पर बताएगी · Delivery charges, if any, are confirmed by the shop.'}));}
  const btn=document.getElementById('checkout-submit');
- if(btn&&!btn.disabled)btn.textContent=choice==='cod'?'✅ ऑर्डर पक्का करें (कैश ऑन डिलीवरी) · Confirm order':'✅ ऑर्डर पक्का करें, फिर '+inr(now)+' UPI से दें · Confirm & pay '+inr(now);
+ if(btn&&!btn.disabled){
+  if(choice==='cod')btn.textContent='✅ ऑर्डर पक्का करें (कैश ऑन डिलीवरी) · Confirm order';
+  else if(choice==='online')btn.textContent='💳 अभी भुगतान करें · Pay Now ('+inr(now)+')';
+  else btn.textContent='✅ ऑर्डर पक्का करें व अभी भुगतान करें · Confirm & Pay Now ('+inr(now)+')';
+ }
 }
 function renderCheckoutItems(){
  const root=document.getElementById('checkout-items');if(!root)return;const items=cartProducts();
@@ -1010,7 +1015,7 @@ function cartProducts(){return cart.map(item=>({...item,product:PRODUCTS.find(p=
 function renderCart(){
  const root=document.getElementById('cart-items'),summary=document.getElementById('cart-summary'),items=cartProducts();root.replaceChildren();summary.replaceChildren();
  if(!items.length){root.append(el('p',{class:'muted',text:'Your cart is empty. Add a fixed-price product to continue.'}));document.getElementById('checkout-start').disabled=true;document.getElementById('checkout-start').textContent='Your cart is empty';return;}
- document.getElementById('checkout-start').disabled=false;document.getElementById('checkout-start').textContent='Proceed to checkout';
+ document.getElementById('checkout-start').disabled=false;document.getElementById('checkout-start').textContent='💳 आगे बढ़ें — विवरण भरें व भुगतान करें · Proceed to Pay Now';
  items.forEach(({id,quantity,product,selected_size,custom_dimensions})=>root.append(el('article',{class:'cart-line'},[
   photo(product.image,product.name,'cart-line__image'),el('div',{class:'cart-line__info'},[
    el('strong',{text:product.name}),el('span',{class:'muted',text:(selected_size?'Size: '+selected_size:'')+(custom_dimensions?' · Custom: '+custom_dimensions:'')}),el('span',{class:'muted',text:inr(product.price)+' each'}),
@@ -1046,6 +1051,7 @@ async function placeCodOrder(event){
  const {data,error}=await supabase.rpc('place_order',{p_customer:customer,p_items:items.map(x=>({product_id:x.id,quantity:x.quantity,selected_size:x.selected_size||null,custom_dimensions:x.custom_dimensions||null})),p_payment_method:method,p_coupon:null});
  button.disabled=false;refreshUpiDisplay();
  if(error){msg.textContent=error.message||'ऑर्डर नहीं हो पाया, जानकारी जाँचकर दोबारा कोशिश करें · We could not place your order.';return;}
+ flushEmailAlerts();
  cart=[];saveCart();renderProducts();form.hidden=true;document.getElementById('checkout-items').hidden=true;
  if(method==='online'){payOnline(data,customer);return;}
  orderConfirmed(data,customer,method,items);
@@ -1055,71 +1061,136 @@ function orderConfirmed(data,customer,method,items){
  const success=document.getElementById('order-success');success.hidden=false;
  const payNow=Number(data.pay_now)||0,total=Number(data.total)||0,isAdv=data.payment_plan==='advance';
  const kids=[
-  el('div',{class:'order-success__mark',text:'✓'}),el('h3',{text:'आपका ऑर्डर पक्का हो गया! · Order confirmed!'}),
+  el('div',{class:'order-success__mark',text:'✓'}),el('h3',{text:'आपका ऑर्डर बुक हो गया! · Order booked!'}),
   el('p',{text:'ऑर्डर नंबर · Order no.: '+data.order_number}),el('p',{text:'सामान · Items: '+items.map(x=>x.product.name+' × '+x.quantity).join(', ')}),
   el('p',{text:'कुल रक़म · Total: '+inr(total)}),
-  el('p',{text:method==='cod'?'💵 कैश ऑन डिलीवरी — डिलीवरी पर '+inr(total)+' देना है। · Pay '+inr(total)+' at delivery.':isAdv?'📱 एडवांस: अभी '+inr(payNow)+' UPI से, बाक़ी '+inr(total-payNow)+' डिलीवरी पर। · Advance '+inr(payNow)+' now, '+inr(total-payNow)+' on delivery.':'📱 पूरा भुगतान: अभी '+inr(payNow)+' UPI से। · Pay '+inr(payNow)+' now by UPI.'}),
-  el('p',{class:'order-mail-note',text:'📧 ऑर्डर की पुष्टि '+customer.email+' पर भेज दी गई है, और दुकान को भी सूचना चली गई है। · Confirmation emailed to you and to the shop.'})
+  el('p',{text:method==='cod'?'💵 कैश ऑन डिलीवरी — डिलीवरी पर '+inr(total)+' देना है। · Pay '+inr(total)+' at delivery.':isAdv?'📱 एडवांस: अभी '+inr(payNow)+' भुगतान करें, बाक़ी '+inr(total-payNow)+' डिलीवरी पर। · Advance '+inr(payNow)+' now, '+inr(total-payNow)+' on delivery.':'📱 पूरा भुगतान: अभी '+inr(payNow)+' भुगतान करें। · Pay '+inr(payNow)+' now.'}),
+  el('p',{class:'order-mail-note',text:'📧 ऑर्डर की सूचना '+customer.email+' तथा एडमिन/मैनेजर को ईमेल से भेज दी गई है। · Booking confirmation emailed to you, Admin & Manager.'})
  ];
  if(method==='upi'&&storePayment.upi_id){
   const upiUri='upi://pay?pa='+encodeURIComponent(storePayment.upi_id)+'&pn='+encodeURIComponent(storePayment.upi_name||'Rudra Furniture Mart')+(storePayment.upi_mc?'&mc='+encodeURIComponent(storePayment.upi_mc):'')+'&am='+encodeURIComponent(payNow.toFixed(2))+'&cu=INR&tn='+encodeURIComponent('Order '+data.order_number);
   const merchant=String(storePayment.upi_is_merchant).toLowerCase()==='true';
   const utr=el('input',{name:'utr',required:'',minlength:6,maxlength:100,placeholder:'भुगतान के बाद UPI नंबर / UTR'});
   const st=el('p',{class:'message',role:'status'});
-  const proof=el('form',{class:'form',onsubmit:async(e)=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;st.textContent='भेज रहे हैं… · Sending…';
+  const payStateBox=el('div');
+  const proof=el('form',{class:'form',onsubmit:async(e)=>{e.preventDefault();const b=e.currentTarget.querySelector('button[type=submit]');b.disabled=true;st.textContent='भेज रहे हैं… · Verifying…';payStateBox.replaceChildren();
    const {data:r,error:er}=await supabase.rpc('submit_customer_upi_payment',{p_order_number:data.order_number,p_phone:customer.phone,p_amount:payNow,p_transaction_reference:utr.value.trim(),p_email:customer.email});
-   b.disabled=false;st.textContent=er?'नहीं भेज पाए, दुकान पर कॉल करें · Could not submit, please call the shop.':(r?.ok?'✅ जाँच के लिए भेज दिया। पैसे मिलते ही रसीद ईमेल पर आएगी। · Submitted — receipt will be emailed after verification.':(r?.message||'नहीं भेज पाए'));if(r?.ok)b.hidden=true;}},[
+   b.disabled=false;
+   if(er||!r?.ok){
+    st.textContent='';
+    payStateBox.replaceChildren(el('div',{class:'pay-result-box is-failed'},[
+     el('span',{class:'pay-result-badge is-failed',text:'❌ भुगतान विफल · Payment Failed'}),
+     el('p',{text:er?.message||r?.message||'भुगतान की पुष्टि नहीं हो सकी। कृपया UTR जाँचकर दोबारा प्रयास करें। · Payment confirmation failed. Please check UTR and retry.'})
+    ]));
+    return;
+   }
+   flushEmailAlerts();
+   st.textContent='';
+   b.hidden=true;
+   payStateBox.replaceChildren(el('div',{class:'pay-result-box is-paid'},[
+    el('span',{class:'pay-result-badge is-paid',text:'✅ भुगतान सफल / सबमिट · Payment Submitted'}),
+    el('p',{text:'भुगतान विवरण (UTR: '+utr.value.trim()+') सफलतापूर्वक भेज दिया गया है। एडमिन और मैनेजर को ईमेल चला गया है — वे जाँच के बाद और पूरा भुगतान होते ही पक्का बिल (PDF) जारी करेंगे।'})
+   ]));
+  }},[
    el('label',{},[el('span',{text:'भुगतान के बाद UPI नंबर (UTR) लिखें · Enter UTR after paying'}),utr]),
-   el('button',{class:'btn btn--green',type:'submit',text:'✅ मैंने भुगतान कर दिया · I have paid'}),st]);
+   el('button',{class:'btn btn--green',type:'submit',text:'✅ मैंने भुगतान कर दिया · I have paid'}),st,payStateBox]);
   kids.push(el('div',{class:'upi-payment-info'},[
-   el('strong',{text:'📱 '+inr(payNow)+' UPI से भेजें · Pay '+inr(payNow)+' by UPI'}),
+   el('strong',{text:'📱 '+inr(payNow)+' अभी भुगतान करें · Pay '+inr(payNow)+' now'}),
    el('p',{text:storePayment.upi_id+' · '+(storePayment.upi_name||'Rudra Furniture Mart')}),
    el('img',{src:storePayment.upi_qr_url||('https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=12&data='+encodeURIComponent(upiUri)),alt:'UPI QR',style:'width:190px;max-width:100%;height:auto;border:1px solid #e4d5bd;border-radius:12px;padding:8px;background:#fff'}),
    storePayment.upi_qr_url?el('p',{class:'muted',text:'QR स्कैन करके '+inr(payNow)+' डालें · Scan and enter '+inr(payNow)}):null,
-   el('button',{type:'button',class:'btn btn--outline',text:'UPI ID कॉपी करें · Copy UPI ID',onclick:async(e)=>{try{await navigator.clipboard.writeText(storePayment.upi_id);e.currentTarget.textContent='कॉपी हो गई ✓';}catch{prompt('UPI ID',storePayment.upi_id);}}}),
-   merchant?el('a',{class:'btn btn--green',href:upiUri,rel:'nofollow',text:'UPI ऐप खोलें · Open UPI app'}):null,
+   el('div',{class:'pay-result-actions'},[
+    el('button',{type:'button',class:'btn btn--green',text:'💳 अभी भुगतान करें (Razorpay) · Pay Now',onclick:()=>payOnline(data,customer)}),
+    el('button',{type:'button',class:'btn btn--outline',text:'UPI ID कॉपी करें · Copy UPI ID',onclick:async(e)=>{try{await navigator.clipboard.writeText(storePayment.upi_id);e.currentTarget.textContent='कॉपी हो गई ✓';}catch{prompt('UPI ID',storePayment.upi_id);}}}),
+    merchant?el('a',{class:'btn btn--outline',href:upiUri,rel:'nofollow',text:'UPI ऐप खोलें · Open UPI app'}):null
+   ].filter(Boolean)),
    proof
   ].filter(Boolean)));
  }
+ if(method==='cod'){
+  kids.push(el('button',{type:'button',class:'btn btn--green btn--lg',text:'💳 अभी ऑनलाइन भुगतान करें · Pay Now Online ('+inr(total)+')',onclick:()=>payOnline(data,customer)}));
+ }
  kids.push(
-  el('a',{class:'btn btn--green',href:'https://wa.me/919451713626?text='+encodeURIComponent('नमस्ते Rudra Furniture Mart, मैंने ऑर्डर '+data.order_number+' किया है।'),target:'_blank',rel:'noopener',text:'💬 WhatsApp पर बात करें'}),
+  el('a',{class:'btn btn--outline',href:'https://wa.me/919451713626?text='+encodeURIComponent('नमस्ते Rudra Furniture Mart, मैंने ऑर्डर '+data.order_number+' बुक किया है।'),target:'_blank',rel:'noopener',text:'💬 WhatsApp पर बात करें'}),
   el('button',{class:'btn btn--outline',type:'button',text:'और सामान देखें · Continue shopping',onclick:()=>closeLayer('checkout-modal')}));
  success.replaceChildren(el('div',{class:'order-success'},kids));
  success.scrollIntoView({behavior:'smooth',block:'start'});
 }
-// ---- Razorpay online payment ----
+// ---- Razorpay online payment + Alert Flush ----
 const PAY_FN='https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/razorpay';
+const ALERT_FN='https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/send-alert';
+function flushEmailAlerts(){
+ try{fetch(ALERT_FN,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({flush:true})}).catch(()=>{});}catch{}
+}
 async function payFn(body){const r=await fetch(PAY_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json().catch(()=>({ok:false,message:'Network error'}));}
 function loadRzp(){return window.Razorpay?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://checkout.razorpay.com/v1/checkout.js';sc.onload=ok;sc.onerror=()=>no(new Error('Could not load Razorpay'));document.head.append(sc);});}
-function payScreen(order,customer,state,text){
+function payScreen(order,customer,state,text,meta={}){
  const box=document.getElementById('order-success');box.hidden=false;
- const ok=state==='paid';
- box.replaceChildren(el('div',{class:'order-success'},[
-  el('div',{class:'order-success__mark',text:ok?'✓':state==='wait'?'⏳':'!'}),
-  el('h3',{text:ok?'भुगतान सफल! · Payment successful':state==='wait'?'भुगतान खुल रहा है… · Opening payment…':'ऑर्डर मिल गया — भुगतान बाक़ी · Order received, payment pending'}),
-  el('p',{text:'Order number: '+order.order_number}),el('p',{text:'Order total: '+inr(order.total)}),
+ const ok=state==='paid',failed=state==='failed',wait=state==='wait';
+ const cls='order-success '+(ok?'order-success--paid':failed?'order-success--failed':'order-success--wait');
+ const mark=ok?'✓':failed?'✕':wait?'⏳':'!';
+ const heading=ok?'भुगतान सफल! · Payment Successful':failed?'भुगतान विफल · Payment Failed':wait?'भुगतान खुल रहा है… · Opening payment…':'ऑर्डर बुक — भुगतान बाक़ी · Payment Pending';
+ const badgeText=ok?'✅ भुगतान सफल · PAYMENT SUCCESSFUL':failed?'❌ भुगतान विफल · PAYMENT FAILED':wait?'⏳ भुगतान प्रक्रिया चल रही है…':'⏳ भुगतान बाक़ी';
+ const badgeCls=ok?'is-paid':failed?'is-failed':'is-wait';
+ const paidAmt=meta.paidAmount!=null?meta.paidAmount:order.total;
+ const detailsBox=el('div',{class:'pay-result-box '+badgeCls},[
+  el('div',{class:'pay-result-row'},[el('span',{text:'ऑर्डर नंबर · Order No.'}),el('strong',{text:order.order_number})]),
+  el('div',{class:'pay-result-row'},[el('span',{text:'कुल रक़म · Order Total'}),el('strong',{text:inr(order.total)})]),
+  ok?el('div',{class:'pay-result-row'},[el('span',{text:'मिला भुगतान · Amount Paid'}),el('strong',{text:inr(paidAmt)})]):null,
+  meta.paymentId?el('div',{class:'pay-result-row'},[el('span',{text:'लेन-देन आईडी · Payment ID'}),el('strong',{text:meta.paymentId})]):null
+ ].filter(Boolean));
+ const actions=[
+  !ok&&!wait?el('button',{class:'btn btn--green btn--lg',type:'button',text:'💳 फिर से अभी भुगतान करें · Retry Pay Now',onclick:()=>payOnline(order,customer)}):null,
+  failed&&meta.showQuickLink?el('a',{class:'btn btn--royal',href:'https://razorpay.me/@mysmath',target:'_blank',rel:'noopener',text:'🔗 Razorpay लिंक से भुगतान करें · Pay via Razorpay Link'}):null,
+  ok?el('a',{class:'btn btn--green',href:'/order-bill.html?order='+encodeURIComponent(order.order_number),text:'🧾 मेरा ऑर्डर व बिल देखें · View Order & Bill'}):null,
+  el('a',{class:'btn btn--outline',href:'https://wa.me/919451713626?text='+encodeURIComponent('नमस्ते Rudra Furniture Mart, मेरा ऑर्डर '+order.order_number+(ok?' का ऑनलाइन भुगतान सफल हो गया है ('+(meta.paymentId||'')+').':' का भुगतान पूरा नहीं हो पाया, कृपया सहायता करें।')),target:'_blank',rel:'noopener',text:'💬 WhatsApp'}),
+  el('button',{class:'btn btn--outline',type:'button',text:'और सामान देखें · Continue shopping',onclick:()=>closeLayer('checkout-modal')})
+ ].filter(Boolean);
+ box.replaceChildren(el('div',{class:cls},[
+  el('div',{class:'order-success__mark',text:mark}),
+  el('span',{class:'pay-result-badge '+badgeCls,text:badgeText}),
+  el('h3',{text:heading}),
+  detailsBox,
   text?el('p',{text}):null,
-  ok?el('p',{text:'बिल और रसीद (PDF) आपके ईमेल पर भेज दी गई है'+(customer.email?' ('+customer.email+')':'')+'। Bill and receipt have been emailed to you.'}):null,
-  !ok&&state!=='wait'?el('button',{class:'btn btn--green btn--lg',type:'button',text:'💳 अभी भुगतान करें · Pay now',onclick:()=>payOnline(order,customer)}):null,
-  el('a',{class:'btn btn--outline',href:'https://wa.me/919451713626?text='+encodeURIComponent('Hello Rudra Furniture Mart, my order '+order.order_number+(ok?' is paid online.':' — I need help with payment.')),target:'_blank',rel:'noopener',text:'WhatsApp'}),
-  el('button',{class:'btn btn--outline',type:'button',text:'Continue shopping',onclick:()=>closeLayer('checkout-modal')})
+  ok?el('p',{class:'order-mail-note',text:'📧 भुगतान और ऑर्डर की सूचना '+(customer.email?customer.email+' तथा ':'')+'एडमिन और मैनेजर को ईमेल कर दी गई है। वे जाँचकर आपका पक्का बिल (PDF) जारी करेंगे। · Payment confirmation sent to Admin & Manager to verify and generate your bill.'}):null,
+  failed?el('p',{class:'order-mail-note',text:'आपका ऑर्डर ('+order.order_number+') सुरक्षित है। कृपया फिर से भुगतान करें या सहायता के लिए कॉल/WhatsApp करें। · Your order booking is saved; retry payment anytime.'}):null,
+  el('div',{class:'pay-result-actions'},actions)
  ].filter(Boolean)));
+ box.scrollIntoView({behavior:'smooth',block:'start'});
 }
 async function payOnline(order,customer){
- payScreen(order,customer,'wait');
+ payScreen(order,customer,'wait','सुरक्षित Razorpay पेमेंट खुल रहा है… · Opening Razorpay checkout…');
  try{
   await loadRzp();
   const c=await payFn({action:'create',order_id:order.order_id,phone:customer.phone});
-  if(c.paid){payScreen(order,customer,'paid');return;}
-  if(!c.ok){payScreen(order,customer,'pending',c.message||'Could not start payment. Try again or pay on delivery.');return;}
+  if(c.paid){flushEmailAlerts();payScreen(order,customer,'paid','आपका भुगतान पहले ही पूरा हो चुका है। · Payment already completed.',{paidAmount:order.total});return;}
+  if(!c.ok){
+   payScreen(order,customer,'failed',(c.message||'ऑनलाइन भुगतान शुरू नहीं हो सका।')+' · Online payment could not start.',{showQuickLink:true});
+   return;
+  }
   const rz=new window.Razorpay({key:c.key_id,order_id:c.razorpay_order_id,amount:c.amount,currency:'INR',name:'Rudra Furniture Mart',description:'Order '+c.order_number,prefill:c.prefill,theme:{color:'#2B1B12'},
-   handler:async(resp)=>{payScreen(order,customer,'wait','भुगतान जाँचा जा रहा है… · Confirming payment…');
+   handler:async(resp)=>{
+    payScreen(order,customer,'wait','भुगतान की जाँच हो रही है… कृपया प्रतीक्षा करें · Verifying payment…');
     const v=await payFn({action:'verify',order_id:order.order_id,...resp});
-    if(v.ok)payScreen(order,customer,'paid');else payScreen(order,customer,'pending',(v.message||'Payment could not be confirmed')+' — अगर पैसे कट गए हैं तो चिंता न करें, हम जाँचकर पुष्टि करेंगे।');},
-   modal:{ondismiss:()=>payScreen(order,customer,'pending','भुगतान पूरा नहीं हुआ। दोबारा करें या WhatsApp करें। · Payment not completed.')}});
-  rz.on('payment.failed',(r)=>payScreen(order,customer,'pending','भुगतान नहीं हुआ: '+(r?.error?.description||'failed')));
+    flushEmailAlerts();
+    if(v.ok){
+     payScreen(order,customer,'paid','आपका ऑनलाइन भुगतान सफलतापूर्वक पूरा हो गया है! · Your online payment is complete.',{paymentId:resp.razorpay_payment_id,paidAmount:v.paid||order.total,balance:v.balance??0});
+    }else{
+     payScreen(order,customer,'failed',(v.message||'भुगतान की पुष्टि नहीं हो सकी।')+' — अगर पैसे कट गए हैं तो चिंता न करें, एडमिन जाँचकर पुष्टि करेंगे। · Verification failed; please retry or contact support.',{paymentId:resp.razorpay_payment_id,showQuickLink:true});
+    }
+   },
+   modal:{ondismiss:()=>{
+    payScreen(order,customer,'failed','भुगतान पूरा नहीं हुआ — पेमेंट विंडो बंद कर दी गई। · Payment failed (window closed before finishing).',{showQuickLink:true});
+   }}
+  });
+  rz.on('payment.failed',(r)=>{
+   const desc=r?.error?.description||r?.error?.reason||'Transaction failed';
+   payScreen(order,customer,'failed','भुगतान विफल रहा: '+desc+' · Payment failed: '+desc,{paymentId:r?.error?.metadata?.payment_id||'',showQuickLink:true});
+  });
   rz.open();
- }catch(e){payScreen(order,customer,'pending',e.message);}
+ }catch(e){
+  payScreen(order,customer,'failed','भुगतान लोड नहीं हो पाया: '+(e?.message||'Network error'),{showQuickLink:true});
+ }
 }
 function openPhotoZoom(photos,startIndex,productName,onIndexChange){
  if(!photos||!photos.length)return;

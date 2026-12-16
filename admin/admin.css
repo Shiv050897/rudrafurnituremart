@@ -633,3 +633,43 @@ body[data-page] #dashboard .inquiry-panel{margin-top:22px}
 .sf-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}.sf-card h3{margin:0}
 .sf-row{display:flex;gap:10px;align-items:flex-start;margin:10px 0}.sf-row input{width:20px;height:20px;margin-top:3px}.sf-row small{display:block;color:var(--muted);font-size:12px}
 .sf-modes label{display:block;margin:6px 0;font-weight:700}.sf-note{font-size:13px;background:#F0FDF4;border-radius:10px;padding:8px 10px}
+
+/* ================= Monthly Profit & Loss Recharts Card ================= */
+.ov-pnl{grid-column:1/-1;padding:20px 22px}
+.pnl-loading,.pnl-empty{padding:44px 16px;text-align:center;color:var(--muted);font-weight:600;background:#FAF8F3;border-radius:14px;border:1px dashed var(--line)}
+.pnl-wrap{display:flex;flex-direction:column;gap:14px}
+.pnl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pnl-head h3{margin:2px 0 0;font:700 18px var(--display);color:var(--ink)}
+.pnl-ctrls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pnl-seg{display:inline-flex;gap:3px;padding:3px;background:#EFEBE3;border:1px solid var(--line);border-radius:11px}
+.pnl-seg button{border:0;background:transparent;border-radius:8px;padding:6px 12px;min-height:34px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer;white-space:nowrap;transition:background .14s,color .14s}
+.pnl-seg button.is-on{background:var(--navy);color:#fff;box-shadow:0 1px 4px rgba(15,26,46,.22)}
+.pnl-wage-chk{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;min-height:38px;border:1px solid var(--line);border-radius:11px;background:#FAF8F3;font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer;white-space:nowrap}
+.pnl-wage-chk input{width:16px;height:16px;min-height:16px;margin:0;accent-color:var(--navy)}
+.pnl-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;font-variant-numeric:tabular-nums}
+.pnl-kpi{background:#FAF8F3;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.pnl-kpi span{font-size:12px;font-weight:700;color:var(--muted)}
+.pnl-kpi strong{font:800 21px/1.15 var(--display);color:var(--ink)}
+.pnl-kpi small{font-size:12px;color:var(--muted)}
+.pnl-kpi.is-in strong{color:#0F7B6C}
+.pnl-kpi.is-out strong{color:#D2553F}
+.pnl-kpi.is-profit{background:#EFF8F5;border-color:#A7F3D0}
+.pnl-kpi.is-profit strong{color:#15803D}
+.pnl-kpi.is-loss{background:#FEF2F2;border-color:#FECACA}
+.pnl-kpi.is-loss strong{color:#B91C1C}
+.pnl-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:var(--muted)}
+.pnl-legend span{display:inline-flex;align-items:center;gap:6px}
+.pnl-legend i{display:inline-block;width:11px;height:11px;border-radius:3px}
+.pnl-legend i.is-line{width:14px;height:4px;border-radius:99px}
+.pnl-chart-box{width:100%;height:325px;min-width:0}
+.pnl-tt{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 13px;box-shadow:0 12px 30px rgba(15,26,46,.14);min-width:210px;font-variant-numeric:tabular-nums}
+.pnl-tt-title{font:800 13.5px var(--display);color:var(--navy);margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid #F1EDE5}
+.pnl-tt-row{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:12.5px;padding:3px 0}
+.pnl-tt-lbl{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-weight:600}
+.pnl-tt-lbl i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.pnl-tt-net{margin-top:4px;padding-top:6px;border-top:1px dashed var(--line);font-weight:700}
+.pnl-tt-foot{margin-top:6px;padding-top:5px;border-top:1px solid #F1EDE5;font-size:11.5px;color:var(--muted);font-weight:600}
+.bill-lock-btn{opacity:.65;cursor:not-allowed!important;border-style:dashed!important;color:#9A3412!important;background:#FFF7ED!important;border-color:#FDBA74!important}
+@media(max-width:980px){.pnl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.pnl-kpis{grid-template-columns:1fr}.pnl-chart-box{height:280px}}
+

@@ -42,6 +42,7 @@ const phone10 = (p: unknown) => String(p ?? "").replace(/\D/g, "").slice(-10);
 function payPlanRows(o: Record<string, any>): Row[] {
   const total = Number(o.total) || 0, adv = Number(o.advance_amount) || 0;
   if (o.payment_method === "cod") return [["भुगतान · Payment", "💵 कैश ऑन डिलीवरी · Cash on Delivery"], ["डिलीवरी पर देना · Pay on delivery", rupee(total)]];
+  if (o.payment_method === "online") return [["भुगतान · Payment", "💳 ऑनलाइन भुगतान · Pay Now (Razorpay)"], ["रक़म · Amount", rupee(total)]];
   if (o.payment_method === "upi" && o.payment_plan === "advance" && adv > 0) return [["भुगतान · Payment", "📱 UPI — एडवांस · Advance"], ["अभी देना (एडवांस) · Pay now", rupee(adv)], ["डिलीवरी पर बाक़ी · Balance on delivery", rupee(Math.max(total - adv, 0))]];
   if (o.payment_method === "upi") return [["भुगतान · Payment", "📱 UPI — पूरा भुगतान · Full payment"], ["अभी देना · Pay now", rupee(total)]];
   return [["भुगतान · Payment", o.payment_method]];
@@ -96,12 +97,22 @@ async function build(kind: string, r: Record<string, any>) {
       };
     case "payment": {
       const o = r.order || {};
+      const isOnlinePaid = r.status === "verified" || r.source === "razorpay" || /^pay_/i.test(String(r.transaction_reference || ""));
+      if (isOnlinePaid) {
+        return {
+          subject: `💳 भुगतान पूरा हुआ — जाँचकर बिल बनाएँ · ${rupee(r.amount ?? o.total)} — ${o.customer_name || r.phone || ""}`,
+          html: page("💳 ऑनलाइन भुगतान पूरा हुआ · Payment done — generate bill", "ग्राहक ने ऑनलाइन भुगतान पूरा कर दिया है। एडमिन और मैनेजर भुगतान जाँचकर अब पक्का बिल जारी करें।<br><span style='color:#6E5D4B;font-size:13px'>Online payment completed. Admin &amp; Manager: please verify the payment details and generate the official bill.</span>", [
+            ["रक़म · Amount paid", rupee(r.amount ?? o.total)], ["भुगतान आईडी · Payment / Ref ID", r.transaction_reference], ["ऑर्डर · Order", o.order_number],
+            ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", r.phone], ["स्थिति · Status", r.payment_status === "paid" ? "✅ पूरा भुगतान हो गया (Paid)" : "✅ भुगतान मिला"],
+          ], r.phone, o.customer_name, ["🧾 एडमिन में बिल बनाएँ · Verify & Bill", `${SITE}/admin/#sec-bills`], ["📲 ऐप में ऑर्डर देखें · Open App", `${SITE}/app/#orders`]),
+        };
+      }
       return {
         subject: `💳 UPI भुगतान जाँचें · ${rupee(r.amount ?? o.total)} — ${o.customer_name || r.phone || ""}`,
-        html: page("💳 ग्राहक ने UPI भुगतान भेजा · Payment to verify", "PhonePe / बैंक में देखें कि पैसे सच में आए हैं, फिर नीचे बटन दबाकर ऐप में ✅ पैसे आ गए दबाएँ। कंपनी में कोई भी जाँच सकता है।<br><span style='color:#6E5D4B;font-size:13px'>Check your PhonePe / bank, then open the app and tap ✅ Received. Anyone in the company can verify.</span>", [
+        html: page("💳 ग्राहक ने UPI भुगतान भेजा · Payment to verify", "PhonePe / बैंक में देखें कि पैसे सच में आए हैं, फिर नीचे बटन दबाकर ऐप या एडमिन में ✅ वेरिफ़ाई करें। पूरा भुगतान होने के बाद एडमिन बिल जारी करेंगे।<br><span style='color:#6E5D4B;font-size:13px'>Check your PhonePe / bank, then verify in the app or Admin portal before generating the bill.</span>", [
           ["रक़म · Amount", rupee(r.amount ?? o.total)], ["UPI नंबर / UTR", r.transaction_reference], ["ऑर्डर · Order", o.order_number],
           ["ग्राहक · Customer", o.customer_name], ["मोबाइल · Mobile", r.phone],
-        ], r.phone, o.customer_name, ["✅ भुगतान जाँचें · Verify payment", `${SITE}/app/#pay-${r.id}`], ["🧾 एडमिन पैनल · Admin", `${SITE}/admin/`]),
+        ], r.phone, o.customer_name, ["✅ भुगतान जाँचें · Verify payment", `${SITE}/app/#pay-${r.id}`], ["🧾 एडमिन पैनल · Admin", `${SITE}/admin/#sec-payments`]),
       };
     }
     case "bill":
@@ -384,58 +395,68 @@ async function sendOne(row: Record<string, any>) {
   return { id: row.id, ok: true };
 }
 
-const CORS = { "Access-Control-Allow-Origin": "https://rudrafurnituremart.com", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
+const ALLOWED_ORIGINS = ["https://rudrafurnituremart.com", "https://www.rudrafurnituremart.com"];
+const isAllowedOrigin = (o: string) => ALLOWED_ORIGINS.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(o) || /^https:\/\/[a-z0-9-]+\.run\.app$/i.test(o);
+const corsHeaders = (req: Request) => {
+  const o = req.headers.get("Origin") || "";
+  return { "Access-Control-Allow-Origin": isAllowedOrigin(o) ? o : ALLOWED_ORIGINS[0], "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
+};
+
 // Signed-in owner / manager downloads the latest receipt PDF of an order (for WhatsApp sharing).
-async function staffReceipt(req: Request, orderId: string) {
+async function staffReceipt(req: Request, orderId: string, H: Record<string, string>) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u } = token ? await db.auth.getUser(token) : { data: null as any };
-  if (!u?.user) return Response.json({ ok: false, error: "login required" }, { status: 401, headers: CORS });
+  if (!u?.user) return Response.json({ ok: false, error: "login required" }, { status: 401, headers: H });
   const { data: role } = await db.from("admin_users").select("role").eq("user_id", u.user.id).maybeSingle();
-  if (!role || !["admin", "staff"].includes(role.role)) return Response.json({ ok: false, error: "not allowed" }, { status: 403, headers: CORS });
+  if (!role || !["admin", "staff"].includes(role.role)) return Response.json({ ok: false, error: "not allowed" }, { status: 403, headers: H });
   const b = await orderBundle(orderId);
-  if (!b) return Response.json({ ok: false, error: "order not found" }, { status: 404, headers: CORS });
-  if (!b.pays.length) return Response.json({ ok: false, error: "no verified payment yet" }, { status: 409, headers: CORS });
+  if (!b) return Response.json({ ok: false, error: "order not found" }, { status: 404, headers: H });
+  if (!b.pays.length) return Response.json({ ok: false, error: "no verified payment yet" }, { status: 409, headers: H });
   const { d, b64, filename } = await receiptPdf(b, await settings());
-  return Response.json({ ok: true, filename, receipt_no: d.receiptNo, pdf: b64 }, { headers: CORS });
+  return Response.json({ ok: true, filename, receipt_no: d.receiptNo, pdf: b64 }, { headers: H });
 }
 
 // Signed-in admin / MD downloads the bill PDF of an order (to share on WhatsApp from the app).
-async function staffBill(req: Request, orderId: string) {
+async function staffBill(req: Request, orderId: string, H: Record<string, string>) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u } = token ? await db.auth.getUser(token) : { data: null as any };
-  if (!u?.user) return Response.json({ ok: false, error: "login required" }, { status: 401, headers: CORS });
+  if (!u?.user) return Response.json({ ok: false, error: "login required" }, { status: 401, headers: H });
   const { data: role } = await db.from("admin_users").select("role").eq("user_id", u.user.id).maybeSingle();
-  if (!role || !["admin", "staff"].includes(role.role)) return Response.json({ ok: false, error: "not allowed" }, { status: 403, headers: CORS });
+  if (!role || !["admin", "staff"].includes(role.role)) return Response.json({ ok: false, error: "not allowed" }, { status: 403, headers: H });
   const b = await orderBundle(orderId);
-  if (!b) return Response.json({ ok: false, error: "order not found" }, { status: 404, headers: CORS });
-  if (!b.invoice) return Response.json({ ok: false, error: "bill not made yet" }, { status: 409, headers: CORS });
+  if (!b) return Response.json({ ok: false, error: "order not found" }, { status: 404, headers: H });
+  if (!b.invoice) return Response.json({ ok: false, error: "bill not made yet" }, { status: 409, headers: H });
   const { d, b64, filename } = await billPdf(b, await settings());
-  return Response.json({ ok: true, filename, bill_no: d.receiptNo, pdf: b64 }, { headers: CORS });
+  return Response.json({ ok: true, filename, bill_no: d.receiptNo, pdf: b64 }, { headers: H });
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (req.method !== "POST") return new Response("POST only", { status: 405 });
+  const H = corsHeaders(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: H });
+  if (req.method !== "POST") return new Response("POST only", { status: 405, headers: H });
   let body: Record<string, unknown> = {};
-  try { body = await req.json(); } catch { /* empty body */ }
-  if (typeof body.receipt_for === "string") return staffReceipt(req, body.receipt_for);
-  if (typeof body.bill_for === "string") return staffBill(req, body.bill_for);
+  try {
+    const raw = await req.text();
+    if (raw) body = JSON.parse(raw);
+  } catch { /* empty or invalid body */ }
+  if (typeof body.receipt_for === "string") return staffReceipt(req, body.receipt_for, H);
+  if (typeof body.bill_for === "string") return staffBill(req, body.bill_for, H);
   if (body.preview === "sample") {
     const { buildReceipt: br } = await import("./receipt.js");
     const pdf = await br(pdfLib, { receiptNo: "RFM-SAMPLE-R", receiptDate: IST(), shopAddress: "Vishwakarma Nagar, Bataubeer, Shahpur Badlapur, Jaunpur, Uttar Pradesh - 222125", shopPhone: "94517 13626", shopEmail: "rudrafurnituremartsupport@gmail.com", gstin: "",
       customerName: "राम कुमार", customerPhone: "90000 00000", customerEmail: "", customerAddress: "Sample address, Jaunpur - 222125", orderNo: "RFM-SAMPLE", orderDate: IST(), payMode: "UPI", payRef: "000000000000", paidOn: IST(),
       items: [{ name: "Sample sheesham bed", detail: "6 x 6.5 ft", qty: 1, rate: 15000, amount: 15000 }], subtotal: 15000, delivery: 0, discount: 0, total: 15000, paid: 15000, balance: 0, isPartial: false });
-    return Response.json({ ok: true, bytes: pdf.length, pdf: btoa(Array.from(pdf, (c: number) => String.fromCharCode(c)).join("")) });
+    return Response.json({ ok: true, bytes: pdf.length, pdf: btoa(Array.from(pdf, (c: number) => String.fromCharCode(c)).join("")) }, { headers: H });
   }
   let q = db.from("alert_queue").select("*").is("sent_at", null).lt("attempts", 5).order("created_at").limit(20);
   if (body.flush !== true) {
     const id = Number(body.id);
-    if (!Number.isInteger(id) || id <= 0) return Response.json({ ok: false, error: "id required" }, { status: 400 });
+    if (!Number.isInteger(id) || id <= 0) return Response.json({ ok: false, error: "id required" }, { status: 400, headers: H });
     q = q.eq("id", id);
   }
   const { data, error } = await q;
-  if (error) return Response.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return Response.json({ ok: false, error: error.message }, { status: 500, headers: H });
   const results = [];
   for (const row of data || []) results.push(await sendOne(row));
-  return Response.json({ ok: true, results });
+  return Response.json({ ok: true, results }, { headers: H });
 });

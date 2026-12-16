@@ -946,7 +946,7 @@ async function renderPayments(q = '') {
     <div class="row-btns">${callBtns(p.phone, 'नमस्ते, रुद्र फ़र्नीचर मार्ट से। आपके भुगतान के बारे में।')}</div>
     ${paySub === 'pending'
       ? `<div class="row-btns two"><button type="button" class="btn btn-main" data-verify="${p.id}" data-amt="${p.amount}" data-order="${p.order_id}">✅ पैसे आ गए — वेरिफ़ाई<small>Verify payment</small></button><button type="button" class="btn btn-danger" data-reject="${p.id}">❌ नहीं आए<small>Not received</small></button></div>`
-      : `<div class="row-btns">${p.invoice ? `<a class="btn btn-soft" href="${billWaLink({ customer_name: p.customer_name, phone: p.phone, order_number: p.order_number, total: p.total, paid: p.paid }, p.invoice, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल<small>Share bill</small></a>` : ''}<button type="button" class="btn btn-main" data-genbill="${p.order_id}" data-bal="${bal}" data-name="${esc(p.customer_name)}">${p.invoice ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : `🧾 बिल बनाएँ और भेजें<small>${bal > 0.009 ? 'Make bill (with balance due)' : 'Make &amp; send bill'}</small>`}</button>${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink({ order_number: p.order_number, customer_name: p.customer_name, phone: p.phone, total: p.total, paid: p.paid, created_at: p.order_created }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>`}
+      : `<div class="row-btns">${p.invoice ? `<a class="btn btn-soft" href="${billWaLink({ customer_name: p.customer_name, phone: p.phone, order_number: p.order_number, total: p.total, paid: p.paid }, p.invoice, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल<small>Share bill</small></a>` : ''}${bal <= 0.009 ? `<button type="button" class="btn btn-main" data-genbill="${p.order_id}" data-bal="${bal}" data-name="${esc(p.customer_name)}">${p.invoice ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill</small>'}</button>` : `<span class="pill warn">🔒 पूरा भुगतान होने पर बिल बनेगा<small class="en">Full payment needed for bill</small></span>`}${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink({ order_number: p.order_number, customer_name: p.customer_name, phone: p.phone, total: p.total, paid: p.paid, created_at: p.order_created }, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>Reminder</small></a>` : ''}</div>`}
     <div class="pay-result"></div></div>`; }).join('') || `<div class="empty">${paySub === 'pending' ? '✅ कोई भुगतान जाँचना बाक़ी नहीं।<br><small>Nothing to verify.</small>' : 'पिछले 45 दिन में कोई पक्का भुगतान नहीं।<br><small>No verified payments in 45 days.</small>'}</div>`);
   bindPaySub();
   box.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', async () => {
@@ -954,9 +954,9 @@ async function renderPayments(q = '') {
     b.disabled = true;
     const { data: r, error: e } = await supabase.rpc('verify_payment', { p_id: b.dataset.verify, p_ok: true });
     if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
-    const card = b.closest('.item'); const full = r.payment_status === 'paid';
-    card.querySelector('.row-btns.two').outerHTML = `<div class="card" style="background:#DCFCE7;border-color:#86EFAC"><b>✅ वेरिफ़ाई हो गया · Verified</b><br>मिला / Paid ${rupee(r.paid)} · बाक़ी / Balance <b>${rupee(r.balance)}</b><br>${full ? `🧾 बिल ${esc(r.invoice_number || '')} अपने आप बन गया — ग्राहक और कंपनी को ईमेल जा रहा है। <span class="en">Bill made automatically and emailed to all three.</span>` : 'रसीद ईमेल जा रही है। <span class="en">Receipt is being emailed.</span>'}
-      <div class="row-btns">${full ? '' : `<button type="button" class="btn btn-main" data-genbill="${b.dataset.order}" data-bal="${r.balance}">🧾 बिल बनाएँ (बाक़ी सहित)<small>Make bill with balance due</small></button>`}</div></div>`;
+    const card = b.closest('.item'); const full = r.payment_status === 'paid' || Number(r.balance || 0) <= 0.009;
+    card.querySelector('.row-btns.two').outerHTML = `<div class="card" style="background:#DCFCE7;border-color:#86EFAC"><b>✅ वेरिफ़ाई हो गया · Verified</b><br>मिला / Paid ${rupee(r.paid)} · बाक़ी / Balance <b>${rupee(r.balance)}</b><br>${full ? `🧾 पूरा भुगतान हो गया — ${r.invoice_number ? `बिल ${esc(r.invoice_number)} तैयार है` : 'अब एडमिन बिल बना सकते हैं'}। <span class="en">Full payment finished — Admin can now generate bill.</span>` : 'रसीद ईमेल जा रही है। पूरा भुगतान होने पर ही बिल बनेगा। <span class="en">Receipt emailed. Bill unlocks once full payment is finished.</span>'}
+      <div class="row-btns">${full && !r.invoice_number ? `<button type="button" class="btn btn-main" data-genbill="${b.dataset.order}" data-bal="${r.balance}">🧾 बिल बनाएँ और भेजें<small>Generate &amp; email bill</small></button>` : ''}</div></div>`;
     bindGenBill(card); toast('✅ वेरिफ़ाई ✓'); loadOrdersBadges();
   }));
   box.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', async () => {
@@ -970,7 +970,8 @@ function bindPaySub() { document.querySelectorAll('[data-psub]').forEach((b) => 
 function bindGenBill(root) {
   root.querySelectorAll('[data-genbill]').forEach((b) => b.addEventListener('click', async () => {
     const bal = Number(b.dataset.bal) || 0;
-    if (!confirm(`${bal > 0.009 ? `बिल में बाक़ी ${rupee(bal)} दिखेगा।\nThe bill will show ${rupee(bal)} balance due.\n` : ''}बिल बनाकर ग्राहक और कंपनी को ईमेल करें?\nMake and email the bill?`)) return;
+    if (bal > 0.009) { toast('🔒 पूरा भुगतान होने पर ही एडमिन बिल बना सकते हैं / Finish full payment before generating bill'); return; }
+    if (!confirm('बिल बनाकर ग्राहक और कंपनी को ईमेल करें?\nGenerate and email the official bill?')) return;
     b.disabled = true;
     const { data: r, error: e } = await supabase.rpc('generate_bill', { p_order: b.dataset.genbill });
     if (e || !r?.ok) { b.disabled = false; toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; }
@@ -4414,12 +4415,13 @@ async function loadBills() {
       <div class="item-sub">💰 मिला / Paid ${rupee(o.paid)}${bal > 0.009 ? ` · बाक़ी / Balance <b>${rupee(bal)}</b>` : ' ✓'} · ${o.email ? '📧 ' + esc(o.email) : '📧 ईमेल नहीं — WhatsApp से भेजें / No email: send on WhatsApp'}</div>
       <div class="row-btns">
         ${!made ? `<button type="button" class="btn btn-soft" data-edit-ord="${o.order_id}">✏️ बदलें<small>Edit details / items</small></button>` : ''}
-        ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(o, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>WhatsApp reminder</small></a><button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पैसे दर्ज करें<small>Record payment</small></button>${Number(o.paid) > 0 ? `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ (बाक़ी सहित)<small>Bill with balance due</small>'}</button>` : ''}`
-          : `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर से भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill</small>'}</button>`}
+        ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(o, shopUpi || '')}" target="_blank" rel="noopener">💬 याद दिलाएँ<small>WhatsApp reminder</small></a><button type="button" class="btn btn-soft" data-gorecv="${o.order_id}">💵 पैसे दर्ज करें<small>Record payment</small></button><span class="pill warn">🔒 पूरा भुगतान होने पर बिल बनेगा<small class="en">Full payment required</small></span>`
+          : `<button type="button" class="btn btn-main" data-bill="${o.order_id}" data-bal="${bal}" data-name="${esc(o.customer_name)}">${made ? '📤 बिल फिर से भेजें<small>Re-send bill</small>' : '🧾 बिल बनाएँ और भेजें<small>Make &amp; send bill</small>'}</button>`}
         ${made ? `<button type="button" class="btn btn-main" data-pdf="${o.order_id}" data-inv="${esc(o.invoice_number)}" data-name="${esc(o.customer_name)}">📄 बिल PDF भेजें<small>Share PDF</small></button><a class="btn btn-soft" href="${billWaLink(o, o.invoice_number, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल<small>Share bill on WhatsApp</small></a>` : ''}
       </div></div>`;
   }).join('');
   box.querySelectorAll('[data-bill]').forEach((b) => b.addEventListener('click', async () => {
+    if ((Number(b.dataset.bal) || 0) > 0.009) { toast('🔒 पूरा भुगतान होने पर ही बिल बन सकता है / Finish full payment first'); return; }
     if (!confirm(`${b.dataset.name} का बिल बनाकर ईमेल करें? (ग्राहक और कंपनी को)\nMake and email the bill?`)) return;
     b.disabled = true;
     const { data: r, error: e } = await supabase.rpc('generate_bill', { p_order: b.dataset.bill });
@@ -5019,7 +5021,7 @@ async function renderOrdQuick(orderId, first) {
   const total = Number(o.total), paid = Number(o.paid), bal = Math.max(0, total - paid), inv = bill?.invoice_number || '', pending = pend || [];
   const order = { ...o, customer_name: o.name }; const upi = await upiId();
   const offTxt = offerLines(o.offers).map(([k, v]) => `${esc(k)} −${rupee(v)}`).join(' · ');
-  const paidUp = bal <= 0.009 && !pending.length, canBill = paid > 0 && !pending.length;
+  const paidUp = bal <= 0.009 && !pending.length, canBill = paidUp;
   const step = inv ? 3 : (!paidUp ? 1 : 2);
   const custCid = extractCustomerId(o);
   msg('#ord-msg', `✅ सेव हो गया — ऑर्डर ID #${o.order_number}`, true);
@@ -5036,11 +5038,10 @@ async function renderOrdQuick(orderId, first) {
           <a class="btn btn-soft" href="${reminderLink(order, upi)}" target="_blank" rel="noopener">💬 बाक़ी की याद दिलाएँ<small>WhatsApp reminder</small></a></div>` : (pending.length ? '' : '<p class="hint">✅ सारा पैसा मिल गया और पक्का है। <span class="en">Fully paid and verified.</span></p>')}
     </details>
     <details class="card oq-step ${inv ? 'done' : ''}" ${step === 2 ? 'open' : ''}>
-      <summary><h2><span class="ob-n">2</span> 🧾 बिल बनाएँ <small class="en">Generate bill</small></h2><span class="ob-peek">${inv ? '✅ ' + esc(inv) : canBill ? 'तैयार' : 'PDF तुरंत उपलब्ध'}</span></summary>
+      <summary><h2><span class="ob-n">2</span> 🧾 बिल बनाएँ <small class="en">Generate bill</small></h2><span class="ob-peek">${inv ? '✅ ' + esc(inv) : canBill ? 'तैयार' : '🔒 पूरा भुगतान बाक़ी'}</span></summary>
       ${inv ? `<p class="hint">🧾 बिल <b>${esc(inv)}</b> बन गया${o.email ? ` — ईमेल ${esc(o.email)} पर भेजा गया` : ''}। <span class="en">Bill made${o.email ? ' and emailed' : ''}.</span></p>`
-        : canBill ? `<button type="button" class="btn btn-main btn-big" id="oq-bill">🧾 बिल बनाएँ${bal > 0.009 ? ' (बाक़ी दिखेगा)' : ''}<small>Make bill${o.email ? ' — also emailed to customer' : ''}</small></button>`
-        : `<p class="hint">${pending.length ? '⏳ पहले ऊपर दर्ज भुगतान वेरिफ़ाई करें।' : '💵 ऑफ़िशियल इनवॉइस नंबर के लिए कम से कम एक भुगतान दर्ज करें, या नीचे से तुरंत Bill PDF भेजें / डाउनलोड करें।'}</p>
-           <div class="row-btns"><button type="button" class="btn btn-main" id="oq-pdf-now">📄💬 तुरंत बिल PDF भेजें<small>Send PDF on WhatsApp</small></button><button type="button" class="btn btn-soft" id="oq-dl-now">⬇️ PDF डाउनलोड<small>Download PDF</small></button></div>`}
+        : canBill ? `<button type="button" class="btn btn-main btn-big" id="oq-bill">🧾 बिल बनाएँ<small>Make bill${o.email ? ' — also emailed to customer' : ''}</small></button>`
+        : `<p class="hint">${pending.length ? '⏳ पहले ऊपर दर्ज भुगतान वेरिफ़ाई करें।' : `🔒 पूरा भुगतान (${rupee(bal)} बाक़ी) मिलने के बाद ही एडमिन ऑफ़िशियल बिल बना सकते हैं। <span class="en">Bill unlocks after full payment is finished &amp; verified.</span>`}</p>`}
     </details>
     <details class="card oq-step" ${step === 3 ? 'open' : ''}>
       <summary><h2><span class="ob-n">3</span> 📤 बिल भेजें <small class="en">Share bill</small></h2><span class="ob-peek">${inv ? 'PDF · WhatsApp' : 'PDF तैयार'}</span></summary>
@@ -6811,7 +6812,7 @@ async function showVerifiedCard(orderId, d) {
     <p>${esc(o.name)} · #${esc(o.order_number)}<br>कुल / Total ${rupee(o.total)} · मिला / Paid <b>${rupee(o.paid)}</b> · बाक़ी / Balance <b>${rupee(bal)}</b></p>
     <p class="hint">🧾 रसीद ईमेल हो रही है${o.email ? ` — ग्राहक (${esc(o.email)}) और कंपनी को` : ' — कंपनी को (ग्राहक का ईमेल नहीं है)'}। <span class="en">Receipt is being emailed.</span></p>
     <div class="row-btns" id="recv-bill-btns">
-      ${inv ? `<span class="pill ok">🧾 ${esc(inv)} ✓</span>` : `<button type="button" class="btn btn-main btn-big" id="recv-genbill">🧾 बिल बनाएँ और ईमेल करें<small>${bal > 0.009 ? 'Make bill (shows balance due)' : 'Make &amp; email bill'} — customer + company</small></button>`}
+      ${inv ? `<span class="pill ok">🧾 ${esc(inv)} ✓</span>` : bal <= 0.009 ? `<button type="button" class="btn btn-main btn-big" id="recv-genbill">🧾 बिल बनाएँ और ईमेल करें<small>Make &amp; email bill — customer + company</small></button>` : `<span class="pill warn">🔒 पूरा भुगतान होने पर बिल बनेगा (${rupee(bal)} बाक़ी)<small class="en">Bill unlocks once full payment is done</small></span>`}
       ${inv ? `<button type="button" class="btn btn-main" id="recv-pdf">📄 बिल PDF भेजें<small>Share PDF</small></button><a class="btn btn-soft" href="${billWaLink(order, inv, bal)}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>` : ''}
       ${bal > 0.009 ? `<a class="btn btn-soft" href="${reminderLink(order, shopUpi || '')}" target="_blank" rel="noopener">💬 बाक़ी की याद<small>Balance reminder</small></a>` : ''}
     </div>
