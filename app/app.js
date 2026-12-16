@@ -12,7 +12,7 @@ import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
 import { createRwApprovalsModule } from './rw-approvals.js?v=1';
 import { isTaggedRwPlan } from '../shared/rw-live.js?v=1';
-import { getQuickPayUrl, openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=1';
+import { getQuickPayUrl, openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
 const $ = (s) => document.querySelector(s);

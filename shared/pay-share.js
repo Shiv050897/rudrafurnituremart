@@ -1,9 +1,9 @@
-// Shared Quick Payment Link (Razorpay /pay) share helpers across all Rudra Furniture Mart apps
+// Shared Quick Payment Link (Razorpay) share helpers across all Rudra Furniture Mart apps
 
-export function getQuickPayUrl({ note = '' } = {}) {
-  const base = `${window.location.origin}/pay`;
-  const cleanNote = String(note || '').trim().slice(0, 80);
-  return cleanNote ? `${base}?for=${encodeURIComponent(cleanNote)}` : base;
+export const RAZORPAY_QUICK_PAY_URL = 'https://razorpay.me/@mysmath';
+
+export function getQuickPayUrl() {
+  return RAZORPAY_QUICK_PAY_URL;
 }
 
 export function buildQuickPayMessage({
@@ -13,7 +13,7 @@ export function buildQuickPayMessage({
   upiId = '',
   merchantName = 'Rudra Furniture Mart',
 } = {}) {
-  const url = getQuickPayUrl({ note });
+  const url = getQuickPayUrl();
   const a = Number(amount);
   const amtLine = Number.isFinite(a) && a > 0
     ? `रक़म: ₹${Math.round(a).toLocaleString('en-IN')}`
@@ -24,12 +24,13 @@ export function buildQuickPayMessage({
 
   return [
     `नमस्ते${cleanName ? ` ${cleanName} जी` : ''} 🙏`,
-    `${merchantName} के लिए सुरक्षित ऑनलाइन भुगतान लिंक:`,
+    `${merchantName} की तरफ़ से भुगतान अनुरोध:`,
     cleanNote ? `विवरण: ${cleanNote}` : '',
     amtLine,
+    'रक़म भरकर सुरक्षित Razorpay भुगतान करने के लिए इस लिंक का उपयोग करें:',
     url,
     cleanUpi ? `सीधा UPI ID: ${cleanUpi}` : '',
-    'UPI (PhonePe, GPay, Paytm), Card या NetBanking से तुरंत भुगतान करें। भुगतान के बाद रसीद/स्क्रीनशॉट भेज दें। धन्यवाद!',
+    'UPI (PhonePe, GPay, Paytm), Card या NetBanking से भुगतान करें। धन्यवाद!',
   ].filter(Boolean).join('\n');
 }
 
@@ -47,8 +48,8 @@ export function openWhatsAppPayShare(opts = {}) {
   a.click();
 }
 
-export async function copyQuickPayLink(opts = {}) {
-  const url = getQuickPayUrl(opts);
+export async function copyQuickPayLink() {
+  const url = getQuickPayUrl();
   try {
     await navigator.clipboard.writeText(url);
     return { ok: true, url };
@@ -71,7 +72,7 @@ export async function copyQuickPayLink(opts = {}) {
 }
 
 export async function shareQuickPayNative(opts = {}) {
-  const url = getQuickPayUrl(opts);
+  const url = getQuickPayUrl();
   if (typeof navigator.share === 'function') {
     try {
       await navigator.share({
@@ -84,6 +85,6 @@ export async function shareQuickPayNative(opts = {}) {
       if (err && err.name === 'AbortError') return { ok: false, aborted: true, url };
     }
   }
-  const copied = await copyQuickPayLink(opts);
+  const copied = await copyQuickPayLink();
   return { ...copied, shared: false };
 }

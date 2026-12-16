@@ -2,9 +2,19 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=13';
+import { directSupabaseApi } from './sb-adapter.js?v=14';
 import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
-import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=1';
+import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
+import {
+  formatOrderTag,
+  openBillGeneratorModal,
+  renderOrdersView,
+  bindOrdersView,
+  renderProfitLossView,
+  bindProfitLossView,
+  renderMarketingView,
+  bindMarketingView,
+} from './orders-analytics.js?v=1';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -95,7 +105,8 @@ const state = {
   session: null,
   token: null,
   user: null,
-  view: 'home', // 'home' | 'money_in' | 'money_out' | 'history'
+  view: 'home', // 'home' | 'orders' | 'money_in' | 'money_out' | 'history'
+  reportTab: 'ledger', // 'ledger' | 'pnl' | 'marketing'
   moneyInTab: 'received', // 'received' | 'recovery'
   historyMode: 'day', // 'day' | 'month'
   historyFilter: 'all', // 'all' | 'in' | 'out'
@@ -113,6 +124,7 @@ const state = {
   customers: [],
   creditors: [],
   projects: [],
+  products: [],
   orders: [],
   submissions: [],
   attendance_taken: [],
@@ -499,9 +511,12 @@ async function bootstrap({ skipRender = false } = {}) {
     state.historyMonth = newToday.slice(0, 7);
     state._initDone = true;
     restoreFormCache();
+    if (location.hash === '#orders') state.view = 'orders';
     if (location.hash === '#money-in') state.view = 'money_in';
     if (location.hash === '#money-out') state.view = 'money_out';
     if (location.hash === '#history') state.view = 'history';
+    if (location.hash === '#pnl') { state.view = 'history'; state.reportTab = 'pnl'; }
+    if (location.hash === '#marketing') { state.view = 'history'; state.reportTab = 'marketing'; }
   } else {
     state.today = newToday;
   }
@@ -510,6 +525,7 @@ async function bootstrap({ skipRender = false } = {}) {
   state.customers = res.customers || [];
   state.creditors = res.creditors || [];
   state.projects = res.projects || [];
+  state.products = res.products || [];
   state.orders = res.orders || [];
   state.submissions = res.submissions || [];
   state.attendance_taken = res.attendance_taken || [];
@@ -1340,6 +1356,9 @@ function renderBottomNav() {
     <button type="button" class="rw-nav-item ${state.view === 'home' ? 'active' : ''}" data-cview="home">
       <span class="ico">🏠</span><span>होम</span>
     </button>
+    <button type="button" class="rw-nav-item ${state.view === 'orders' ? 'active' : ''}" data-cview="orders">
+      <span class="ico">📦</span><span>ऑर्डर</span>
+    </button>
     <button type="button" class="rw-nav-item nav-in ${state.view === 'money_in' ? 'active' : ''}" data-cview="money_in">
       <span class="ico">⬇️</span><span>आया</span>
     </button>
@@ -1347,7 +1366,7 @@ function renderBottomNav() {
       <span class="ico">⬆️</span><span>गया</span>
     </button>
     <button type="button" class="rw-nav-item ${state.view === 'history' ? 'active' : ''}" data-cview="history">
-      <span class="ico">📊</span><span>इतिहास</span>
+      <span class="ico">📊</span><span>रिपोर्ट</span>
     </button>
   `;
   nav.querySelectorAll('[data-cview]').forEach((b) => {
@@ -1453,6 +1472,22 @@ function renderHome() {
         <small>💰 बचा</small>
         <strong class="num" style="color:${totals.net < 0 ? 'var(--danger)' : 'var(--in-dark)'}">${totals.net < 0 ? '-' : ''}${money(Math.abs(totals.net))}</strong>
       </div>
+    </div>
+
+    <!-- Quick Business Shortcuts -->
+    <div class="rw-quick-launch" aria-label="मुख्य सुविधाएँ">
+      <button type="button" class="rw-ql-btn" id="home-go-orders">
+        <span class="ico">📦</span>
+        <span>नया ऑर्डर / किस्त</span>
+      </button>
+      <button type="button" class="rw-ql-btn" id="home-go-pnl">
+        <span class="ico">📈</span>
+        <span>लाभ-हानि</span>
+      </button>
+      <button type="button" class="rw-ql-btn" id="home-go-mkt">
+        <span class="ico">📣</span>
+        <span>मार्केटिंग</span>
+      </button>
     </div>
 
     <!-- BIG VISIBLE SHARE PAYMENT LINK CARD -->
@@ -1721,10 +1756,15 @@ function renderMoneyIn() {
 
       ${selCust && selCust.orders?.length ? `
         <div class="rw-field">
-          <label>ऑर्डर</label>
+          <label>ऑर्डर (RF नंबर · नाम · सामान · कुल रक़म)</label>
           <select id="rec-order">
             <option value="">— सभी ऑर्डर —</option>
-            ${selCust.orders.map((o) => `<option value="${esc(o.id)}" ${r.order_id === o.id ? 'selected' : ''}>#${esc(o.order_number)}</option>`).join('')}
+            ${selCust.orders.map((o) => {
+              const fullOrd = (state.orders || []).find((x) => String(x.id) === String(o.id)) || { ...o, customer_name: selCust.name };
+              const { tag } = formatOrderTag(fullOrd);
+              const tot = Number(fullOrd.total || o.total) || 0;
+              return `<option value="${esc(o.id)}" ${r.order_id === o.id ? 'selected' : ''}>${esc(tag)}${tot > 0 ? ` — कुल ${money(tot)}` : ''}</option>`;
+            }).join('')}
           </select>
         </div>
       ` : ''}
@@ -2087,8 +2127,38 @@ function renderMoneyOut() {
   `;
 }
 
-// ---------- HISTORY SCREEN (📊 इतिहास — आया, गया, ऑर्डर व रोज़ का हिसाब · फोल्ड बटन के साथ) ----------
+function getRwCtx() {
+  return {
+    state,
+    api,
+    esc,
+    money,
+    fmtDate,
+    fmtDateTime,
+    toast,
+    bootstrap,
+    render,
+    openModal,
+    closeModal,
+  };
+}
+
+// ---------- HISTORY & REPORTS SCREEN (📊 रिपोर्ट · हिसाब, मासिक लाभ-हानि व मार्केटिंग) ----------
 function renderHistory() {
+  const repTabsHtml = `
+    <div class="rw-rep-tabs" role="tablist" aria-label="रिपोर्ट अनुभाग">
+      <button type="button" class="${state.reportTab === 'ledger' ? 'active' : ''}" data-rep-tab="ledger">📒 हिसाब</button>
+      <button type="button" class="${state.reportTab === 'pnl' ? 'active' : ''}" data-rep-tab="pnl">📈 लाभ-हानि</button>
+      <button type="button" class="${state.reportTab === 'marketing' ? 'active' : ''}" data-rep-tab="marketing">📣 मार्केटिंग</button>
+    </div>
+  `;
+  if (state.reportTab === 'pnl') {
+    return repTabsHtml + renderProfitLossView(getRwCtx());
+  }
+  if (state.reportTab === 'marketing') {
+    return repTabsHtml + renderMarketingView(getRwCtx());
+  }
+
   const isMonth = state.historyMode === 'month';
   const targetSubs = state.submissions
     .filter((s) => {
@@ -2149,8 +2219,9 @@ function renderHistory() {
   }).join('') : `<div class="rw-empty">कोई एंट्री नहीं है।</div>`;
 
   return `
+    ${repTabsHtml}
     <div class="rw-view-head">
-      <h1 class="rw-view-title">📊 इतिहास</h1>
+      <h1 class="rw-view-title">📒 दैनिक व मासिक हिसाब</h1>
     </div>
 
     <div class="rw-seg">
@@ -2246,24 +2317,23 @@ function renderHistory() {
             const isOpen = state.openOrderId === String(o.id);
             const hasDue = Number(o.due) > 0;
             const hasTotal = Number(o.total) > 0;
+            const { tag } = formatOrderTag(o);
             return `
               <div class="rw-ord-card ${isOpen ? 'open' : ''}">
                 <button type="button" class="rw-ord-head" data-ord-toggle="${esc(o.id)}" aria-expanded="${isOpen ? 'true' : 'false'}">
                   <div class="rw-ord-left">
-                    <div class="rw-ord-title">
-                      ${o.order_number ? `<span class="rw-ord-num">#${esc(o.order_number)}</span>` : ''}
-                      <strong>${esc(o.customer_name || 'ग्राहक')}</strong>
-                    </div>
+                    <div class="rw-ord-rf-title">${esc(tag)}</div>
                     <div class="rw-ord-sub">
                       <span class="rw-ord-st">${orderStatusLabel(o.status)}</span>
                       ${o.created_at ? ` · ${fmtDate(String(o.created_at).slice(0, 10))}` : ''}
                     </div>
                   </div>
                   <div class="rw-ord-right">
+                    ${hasTotal ? `<span class="rw-ord-fullamt num">कुल ${money(o.total)}</span>` : ''}
                     ${hasDue
                       ? `<span class="rw-ord-due num">बाक़ी ${money(o.due)}</span>`
                       : hasTotal
-                        ? `<span class="rw-ord-paid num">${money(o.total)}</span>`
+                        ? `<span class="rw-ord-paid num">✅ पूरा जमा</span>`
                         : ''}
                     <span class="rw-acc-chev">${isOpen ? '▴' : '▾'}</span>
                   </div>
@@ -2289,10 +2359,16 @@ function renderHistory() {
                       ${o.city ? `<span>📍 ${esc(o.city)}</span>` : ''}
                     </div>
                     ${o.notes ? `<div class="rw-ord-note">📝 ${esc(o.notes)}</div>` : ''}
-                    <button type="button" class="rw-payshare-btn wa" style="width:100%;margin-top:8px" data-ord-share-pay="${esc(o.id)}">
-                      <span class="ico">💬</span>
-                      <span>भुगतान लिंक भेजें</span>
-                    </button>
+                    <div class="rw-btn-row" style="margin-top:8px">
+                      <button type="button" class="rw-btn primary sm" data-ord-open-tab="${esc(o.id)}">${hasDue ? '💵 किस्त जमा करें' : '📦 ऑर्डर खोलें'}</button>
+                      <button type="button" class="rw-btn soft sm" data-h-ord-bill="${esc(o.id)}">🧾 बिल (PDF)</button>
+                    </div>
+                    ${hasDue ? `
+                      <button type="button" class="rw-payshare-btn wa" style="width:100%;margin-top:8px" data-ord-share-pay="${esc(o.id)}">
+                        <span class="ico">💬</span>
+                        <span>भुगतान लिंक भेजें</span>
+                      </button>
+                    ` : ''}
                   </div>
                 ` : ''}
               </div>
@@ -2355,9 +2431,27 @@ function bindEvents(root) {
   });
   root.querySelector('#rw-sync-drafts')?.addEventListener('click', syncAllDrafts);
   root.querySelector('#home-install-btn')?.addEventListener('click', handleInstallClick);
+  root.querySelector('#home-go-orders')?.addEventListener('click', () => {
+    state.view = 'orders';
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
+  root.querySelector('#home-go-pnl')?.addEventListener('click', () => {
+    state.view = 'history';
+    state.reportTab = 'pnl';
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
+  root.querySelector('#home-go-mkt')?.addEventListener('click', () => {
+    state.view = 'history';
+    state.reportTab = 'marketing';
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
   root.querySelector('#home-open-history')?.addEventListener('click', () => {
     state.historyMode = 'day';
     state.historyDate = state.homeDate;
+    state.reportTab = 'ledger';
     state.view = 'history';
     render();
   });
@@ -3087,6 +3181,39 @@ function bindEvents(root) {
     });
   });
 
+  // HISTORY / REPORTS tab switcher & order shortcuts
+  root.querySelectorAll('[data-rep-tab]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.reportTab = b.dataset.repTab;
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  });
+  root.querySelectorAll('[data-ord-open-tab]').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.openOrderId = String(b.dataset.ordOpenTab || '');
+      state.view = 'orders';
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  });
+  root.querySelectorAll('[data-h-ord-bill]').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const ord = (state.orders || []).find((x) => String(x.id) === String(b.dataset.hOrdBill || ''));
+      if (ord) openBillGeneratorModal(ord, getRwCtx());
+    });
+  });
+
+  if (state.view === 'orders') {
+    bindOrdersView(root, getRwCtx());
+  } else if (state.view === 'history' && state.reportTab === 'pnl') {
+    bindProfitLossView(root, getRwCtx());
+  } else if (state.view === 'history' && state.reportTab === 'marketing') {
+    bindMarketingView(root, getRwCtx());
+  }
+
   // Delete attachments
   root.querySelectorAll('[data-del-att]').forEach((b) => {
     b.addEventListener('click', () => {
@@ -3109,6 +3236,7 @@ function render() {
 
   root.className = 'rw-main';
   root.innerHTML =
+    state.view === 'orders' ? renderOrdersView(getRwCtx()) :
     state.view === 'money_in' ? renderMoneyIn() :
     state.view === 'money_out' ? renderMoneyOut() :
     state.view === 'history' ? renderHistory() :

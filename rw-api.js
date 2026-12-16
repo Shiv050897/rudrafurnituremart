@@ -592,10 +592,12 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       rpcWorkshopOrders,
       rpcProjects,
       rpcPaySettings,
+      sbProducts,
+      sbBills,
     ] = await Promise.all([
       safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,phone,work_type,daily_wage,is_active&order=name.asc`),
-      safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,city,total,status,payment_status,notes,created_at,order_items(product_name,quantity,selected_size)&status=neq.cancelled&order=created_at.desc&limit=250`),
-      safeFetch(`${SUPABASE_URL}/rest/v1/customer_payment_submissions?select=order_id,amount,status&status=eq.verified&limit=500`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)&status=neq.cancelled&order=created_at.desc&limit=250`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/customer_payment_submissions?select=id,order_id,amount,mode,status,transaction_reference,submitted_at,verified_at&status=neq.rejected&order=submitted_at.asc&limit=800`),
       safeFetch(`${SUPABASE_URL}/rest/v1/projects?select=id,project_code,order_id,order_number,customer_name,project_name,status,approved_order_value&order=created_at.desc&limit=200`),
       isManager ? safeRpc('dues_list', {}) : Promise.resolve(null),
       isManager ? safeFetch(`${SUPABASE_URL}/rest/v1/shop_dues?select=id,kind,party,phone,amount,paid,note,settled_at&settled_at=is.null&limit=200`) : Promise.resolve([]),
@@ -603,6 +605,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       safeRpc('workshop_orders', {}),
       safeRpc('erp_projects_list', {}),
       safeRpc('get_public_payment_settings', {}),
+      safeFetch(`${SUPABASE_URL}/rest/v1/products?select=id,name,category,material&active=eq.true&order=name.asc&limit=200`),
+      isManager ? safeFetch(`${SUPABASE_URL}/rest/v1/bill_requests?select=order_id,invoice_number,request_status,approved_at&request_status=eq.approved&order=approved_at.desc&limit=500`) : Promise.resolve([]),
     ]);
 
     // Merge workers: cached Manager sync + live Supabase shop_workers + carpenter workshop_attendance RPC + store.workers overrides
@@ -665,8 +669,27 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     // Compute customer outstanding map from orders + verified payments + dues('they_owe') + cached sync + RW approved recoveries + store.customers
     const paidByOrder = new Map();
+    const paymentsByOrder = new Map();
     for (const p of sbPayments) {
-      paidByOrder.set(p.order_id, (paidByOrder.get(p.order_id) || 0) + num(p.amount));
+      if (!p?.order_id) continue;
+      if (!paymentsByOrder.has(p.order_id)) paymentsByOrder.set(p.order_id, []);
+      paymentsByOrder.get(p.order_id).push({
+        id: p.id,
+        amount: num(p.amount),
+        mode: cleanMode(p.mode),
+        status: cleanStr(p.status, 24),
+        ref: cleanStr(p.transaction_reference, 60),
+        date: p.verified_at || p.submitted_at || '',
+      });
+      if (p.status === 'verified') {
+        paidByOrder.set(p.order_id, (paidByOrder.get(p.order_id) || 0) + num(p.amount));
+      }
+    }
+    const invoiceByOrder = new Map();
+    for (const b of Array.isArray(sbBills) ? sbBills : []) {
+      if (b?.order_id && b.invoice_number && !invoiceByOrder.has(b.order_id)) {
+        invoiceByOrder.set(b.order_id, cleanStr(b.invoice_number, 60));
+      }
     }
     const rwRecoveredByOrder = new Map();
     const rwRecoveredByCustomer = new Map();
@@ -887,26 +910,37 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       upi_mc: cleanStr(rpcPaySettings?.upi_mc, 30),
     };
 
-    // Unified Orders list for RUDRA WORKS History
+    // Unified Orders list for RUDRA WORKS Orders, History, P&L & Marketing
     const orderMap = new Map();
     const putOrder = (ord) => {
       if (!ord?.id) return;
       const key = String(ord.id);
       const prev = orderMap.get(key) || {};
       const items = (Array.isArray(ord.items) && ord.items.length ? ord.items : prev.items) || [];
+      const payments = (Array.isArray(ord.payments) && ord.payments.length ? ord.payments : prev.payments) || [];
+      const total = ord.total != null ? num(ord.total) : num(prev.total);
+      const paid = ord.paid != null ? num(ord.paid) : num(prev.paid);
+      const due = ord.due != null ? num(ord.due) : Math.max(0, Math.round((total - paid) * 100) / 100);
       orderMap.set(key, {
         id: key,
         order_number: cleanStr(ord.order_number || prev.order_number || key.slice(0, 8), 60),
         customer_name: cleanStr(ord.customer_name || prev.customer_name, 120) || 'ग्राहक',
         phone: cleanPhone(ord.phone || prev.phone),
+        email: cleanStr(ord.email || prev.email, 120),
+        address_line: cleanStr(ord.address_line || prev.address_line, 240),
         city: cleanStr(ord.city || prev.city, 80),
         status: cleanStr(ord.status || prev.status || 'received', 40),
         payment_status: cleanStr(ord.payment_status || prev.payment_status, 40),
-        total: ord.total != null ? num(ord.total) : num(prev.total),
-        paid: ord.paid != null ? num(ord.paid) : num(prev.paid),
-        due: ord.due != null ? num(ord.due) : num(prev.due),
+        subtotal: ord.subtotal != null ? num(ord.subtotal) : num(prev.subtotal || total),
+        delivery_charge: ord.delivery_charge != null ? num(ord.delivery_charge) : num(prev.delivery_charge),
+        discount: ord.discount != null ? num(ord.discount) : num(prev.discount),
+        total,
+        paid,
+        due,
+        invoice_number: cleanStr(ord.invoice_number || prev.invoice_number, 60),
         notes: cleanStr(ord.notes || prev.notes, 300),
         items,
+        payments,
         created_at: ord.created_at || prev.created_at || '',
         order_date: String(ord.order_date || ord.created_at || prev.order_date || prev.created_at || todayIST()).slice(0, 10),
       });
@@ -915,24 +949,38 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       const paid = (paidByOrder.get(o.id) || 0) + (rwRecoveredByOrder.get(o.id) || 0);
       const total = num(o.total);
       const due = Math.max(0, Math.round((total - paid) * 100) / 100);
-      const items = (Array.isArray(o.order_items) ? o.order_items : []).map((it) => ({
-        name: cleanStr(it.product_name, 120),
-        qty: Math.max(1, Number(it.quantity) || 1),
-        size: cleanStr(it.selected_size, 60),
-      })).filter((it) => it.name);
+      const items = (Array.isArray(o.order_items) ? o.order_items : []).map((it) => {
+        const q = Math.max(1, Number(it.quantity) || 1);
+        const rate = num(it.unit_price);
+        const amount = it.line_total != null ? num(it.line_total) : Math.round(q * rate * 100) / 100;
+        return {
+          name: cleanStr(it.product_name, 120),
+          qty: q,
+          rate,
+          amount,
+          size: cleanStr(it.selected_size, 60),
+        };
+      }).filter((it) => it.name);
       putOrder({
         id: o.id,
         order_number: o.order_number,
         customer_name: o.customer_name,
         phone: o.phone,
+        email: o.email,
+        address_line: o.address_line,
         city: o.city,
         status: o.status,
         payment_status: o.payment_status,
+        subtotal: o.subtotal != null ? num(o.subtotal) : total,
+        delivery_charge: num(o.delivery_charge),
+        discount: num(o.discount),
         total,
         paid,
         due,
+        invoice_number: invoiceByOrder.get(o.id) || '',
         notes: o.notes,
         items,
+        payments: paymentsByOrder.get(o.id) || [],
         created_at: o.created_at,
       });
     }
@@ -941,6 +989,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       const items = (Array.isArray(wo.items) ? wo.items : []).map((it) => ({
         name: cleanStr(it.name || it.product_name, 120),
         qty: Math.max(1, Number(it.qty || it.quantity) || 1),
+        rate: num(it.rate || it.unit_price),
+        amount: num(it.amount || it.line_total),
         size: cleanStr(it.size || it.dims || it.selected_size, 60),
       })).filter((it) => it.name);
       putOrder({
@@ -973,11 +1023,20 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         });
       }
     }
+    for (const lo of Array.isArray(store.orders) ? store.orders : []) {
+      if (lo?.id) putOrder(lo);
+    }
     const orders = [...orderMap.values()].sort((a, b) =>
       String(b.created_at || b.order_date).localeCompare(String(a.created_at || a.order_date))
     );
+    const products = (Array.isArray(sbProducts) ? sbProducts : []).map((pr) => ({
+      id: pr.id,
+      name: cleanStr(pr.name, 140),
+      category: cleanStr(pr.category, 80),
+      material: cleanStr(pr.material, 80),
+    })).filter((pr) => pr.name);
 
-    return { workers, customers, creditors, projects, orders, payment_settings };
+    return { workers, customers, creditors, projects, products, orders, payment_settings };
   }
 
   async function syncApprovedToLegacySupabase(sub, token) {
@@ -1424,6 +1483,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         customers: lookups.customers.map((c) => ({ id: c.id, name: c.name, phone: c.phone, outstanding: c.outstanding, orders: c.orders })),
         creditors: lookups.creditors.map((c) => ({ id: c.id, name: c.name, creditor_type: c.creditor_type, remaining_due: c.remaining_due })),
         projects: lookups.projects.map((p) => ({ id: p.id, project_code: p.project_code, customer_name: p.customer_name, project_name: p.project_name })),
+        products: lookups.products || [],
         orders: lookups.orders || [],
         submissions: mySubmissions,
         attendance_taken: attendanceTaken,
@@ -1454,6 +1514,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       customers: lookups.customers,
       creditors: lookups.creditors,
       projects: lookups.projects,
+      products: lookups.products || [],
       orders: lookups.orders || [],
       submissions: allSubmissions,
       ledgers: store.ledgers,
@@ -2329,5 +2390,286 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     store.work_logs.splice(idx, 1);
     await saveStore(store, auth.user.isManager ? auth.user.token : null);
     return res.json({ ok: true });
+  });
+
+  // 13. Create Order from RUDRA WORKS
+  app.post('/api/rw/orders', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const body = req.body || {};
+    const c = body.customer && typeof body.customer === 'object' ? body.customer : body;
+    const custName = cleanStr(c.name || body.customer_name, 120);
+    const phone = cleanPhone(c.phone || body.phone);
+    const email = cleanStr(c.email || body.email, 120);
+    const addressLine = cleanStr(c.address || body.address_line, 240);
+    const city = cleanStr(c.city || body.city, 80) || 'Jaunpur';
+    const orderDate = cleanDate(body.order_date);
+    const notes = cleanStr(body.notes, 300);
+    const status = cleanStr(body.status || 'confirmed', 40) || 'confirmed';
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const items = rawItems
+      .map((it) => ({
+        name: cleanStr(it.name || it.product_name, 160),
+        qty: Math.max(1, Math.round(Number(it.qty) || 1)),
+        rate: Math.round(num(it.rate) * 100) / 100,
+        size: cleanStr(it.size, 80),
+      }))
+      .filter((it) => it.name && it.rate >= 0);
+
+    if (!custName) return res.status(400).json({ ok: false, error: 'ग्राहक का नाम लिखें' });
+    if (!items.length) return res.status(400).json({ ok: false, error: 'कम से कम एक सामान और उसका दाम लिखें' });
+    const subtotal = Math.round(items.reduce((s, it) => s + it.qty * it.rate, 0) * 100) / 100;
+    const delivery = Math.round(num(body.delivery_charge) * 100) / 100;
+    const discount = Math.round(num(body.discount) * 100) / 100;
+    const grandTotal = Math.max(0, Math.round((subtotal + delivery - discount) * 100) / 100);
+    if (!(grandTotal > 0)) return res.status(400).json({ ok: false, error: 'कुल रक़म 0 से ज़्यादा होनी चाहिए' });
+
+    const pay = body.payment && typeof body.payment === 'object' ? body.payment : {};
+    const paidNow = Math.min(grandTotal, Math.round(num(pay.amount) * 100) / 100);
+    const payMode = cleanMode(pay.mode) === 'mixed' ? 'cash' : cleanMode(pay.mode);
+    const payRef = cleanStr(pay.ref, 60);
+    const sbHeaders = {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${auth.user.token}`,
+      'Content-Type': 'application/json',
+    };
+
+    if (auth.user.isManager) {
+      try {
+        const rpcRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/staff_new_order`, {
+          method: 'POST',
+          headers: sbHeaders,
+          body: JSON.stringify({
+            p_customer: { name: custName, phone, email, address: addressLine, city },
+            p_items: items.map((it) => ({ name: it.name, qty: it.qty, rate: it.rate, size: it.size })),
+            p_payment: (paidNow > 0 && delivery === 0 && discount === 0) ? { amount: paidNow, mode: payMode, ref: payRef || null } : null,
+            p_date: orderDate,
+            p_status: status,
+            p_note: notes || null,
+            p_offers: null,
+          }),
+        });
+        const data = await rpcRes.json().catch(() => null);
+        if (rpcRes.ok && data?.ok && data.order_id) {
+          let invoiceNumber = cleanStr(data.invoice_number, 60);
+          let finalPaid = num(data.paid);
+          if (delivery > 0 || discount > 0) {
+            await fetch(`${SUPABASE_URL}/rest/v1/orders?id=eq.${data.order_id}`, {
+              method: 'PATCH',
+              headers: { ...sbHeaders, Prefer: 'return=minimal' },
+              body: JSON.stringify({ subtotal, delivery_charge: delivery, discount, total: grandTotal }),
+            });
+            if (paidNow > 0) {
+              const pr = await fetch(`${SUPABASE_URL}/rest/v1/rpc/record_payment`, {
+                method: 'POST',
+                headers: sbHeaders,
+                body: JSON.stringify({ p_order_id: data.order_id, p_amount: paidNow, p_mode: payMode, p_ref: payRef || null }),
+              });
+              const pd = await pr.json().catch(() => null);
+              if (pr.ok && pd?.ok) {
+                finalPaid = num(pd.paid ?? paidNow);
+                invoiceNumber = cleanStr(pd.invoice_number || invoiceNumber, 60);
+              }
+            }
+          }
+          const due = Math.max(0, Math.round((grandTotal - finalPaid) * 100) / 100);
+          return res.status(201).json({
+            ok: true,
+            invoice_number: invoiceNumber,
+            order: {
+              id: data.order_id,
+              order_number: data.order_number,
+              customer_name: custName,
+              phone,
+              email,
+              address_line: addressLine,
+              city,
+              status,
+              payment_status: finalPaid >= grandTotal - 0.01 ? 'paid' : (finalPaid > 0 ? 'partial' : 'pending'),
+              subtotal,
+              delivery_charge: delivery,
+              discount,
+              total: grandTotal,
+              paid: finalPaid,
+              due,
+              invoice_number: invoiceNumber,
+              notes,
+              items: items.map((it) => ({ ...it, amount: Math.round(it.qty * it.rate * 100) / 100 })),
+              payments: finalPaid > 0 ? [{ amount: finalPaid, mode: payMode, status: 'verified', ref: payRef, date: orderDate }] : [],
+              created_at: new Date().toISOString(),
+              order_date: orderDate,
+            },
+          });
+        }
+      } catch { /* fallback below */ }
+    }
+
+    if (phone && delivery === 0 && discount === 0) {
+      try {
+        const mainItem = items[0];
+        const extraDesc = items.length > 1
+          ? items.map((it) => `${it.name} x${it.qty} (${it.rate})`).join(', ') + (notes ? ` · ${notes}` : '')
+          : notes;
+        const dr = await fetch(`${SUPABASE_URL}/rest/v1/rpc/create_direct_shop_purchase`, {
+          method: 'POST',
+          headers: sbHeaders,
+          body: JSON.stringify({
+            p_customer: { full_name: custName, phone, email, address_line: addressLine || 'Shop counter sale', city, state: 'Uttar Pradesh', pincode: '222125' },
+            p_product_name: mainItem.name,
+            p_description: extraDesc || mainItem.size || '',
+            p_quantity: mainItem.qty,
+            p_agreed_amount: grandTotal,
+          }),
+        });
+        const dd = await dr.json().catch(() => null);
+        if (dr.ok && dd?.ok && dd.order_id) {
+          if (paidNow > 0) {
+            await fetch(`${SUPABASE_URL}/rest/v1/rpc/staff_payment_submit`, {
+              method: 'POST',
+              headers: sbHeaders,
+              body: JSON.stringify({ p_order: dd.order_id, p_amount: paidNow, p_mode: payMode, p_ref: payRef || null }),
+            }).catch(() => {});
+          }
+          const due = Math.max(0, Math.round((grandTotal - paidNow) * 100) / 100);
+          return res.status(201).json({
+            ok: true,
+            pending_verify: paidNow > 0,
+            order: {
+              id: dd.order_id,
+              order_number: dd.order_number,
+              customer_name: custName,
+              phone,
+              email,
+              address_line: addressLine,
+              city,
+              status: 'confirmed',
+              payment_status: paidNow > 0 ? 'partial' : 'pending',
+              subtotal,
+              delivery_charge: delivery,
+              discount,
+              total: grandTotal,
+              paid: paidNow,
+              due,
+              invoice_number: '',
+              notes,
+              items: items.map((it) => ({ ...it, amount: Math.round(it.qty * it.rate * 100) / 100 })),
+              payments: paidNow > 0 ? [{ amount: paidNow, mode: payMode, status: 'pending', ref: payRef, date: orderDate }] : [],
+              created_at: new Date().toISOString(),
+              order_date: orderDate,
+            },
+          });
+        }
+      } catch { /* fallback below */ }
+    }
+
+    const store = await loadStore();
+    if (!Array.isArray(store.orders)) store.orders = [];
+    const ordNo = `RF-${orderDate.replace(/-/g, '').slice(2)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const order = {
+      id: `rwo_${crypto.randomBytes(6).toString('hex')}`,
+      order_number: ordNo,
+      customer_name: custName,
+      phone,
+      email,
+      address_line: addressLine,
+      city,
+      status,
+      payment_status: paidNow >= grandTotal - 0.01 ? 'paid' : (paidNow > 0 ? 'partial' : 'pending'),
+      subtotal,
+      delivery_charge: delivery,
+      discount,
+      total: grandTotal,
+      paid: paidNow,
+      due: Math.max(0, Math.round((grandTotal - paidNow) * 100) / 100),
+      invoice_number: '',
+      notes,
+      items: items.map((it) => ({ ...it, amount: Math.round(it.qty * it.rate * 100) / 100 })),
+      payments: paidNow > 0 ? [{ amount: paidNow, mode: payMode, status: 'verified', ref: payRef, date: orderDate }] : [],
+      created_at: new Date().toISOString(),
+      order_date: orderDate,
+    };
+    store.orders.unshift(order);
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.status(201).json({ ok: true, order, invoice_number: '' });
+  });
+
+  // 14. Record Order Installment / Full Due Payment
+  app.post('/api/rw/orders/:id/pay', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const orderId = String(req.params.id || '');
+    const amount = Math.round(num(req.body?.amount) * 100) / 100;
+    const payMode = cleanMode(req.body?.mode) === 'mixed' ? 'cash' : cleanMode(req.body?.mode);
+    const payRef = cleanStr(req.body?.ref, 60);
+    const entryDate = cleanDate(req.body?.entry_date);
+    if (!(amount > 0)) return res.status(400).json({ ok: false, error: 'कृपया सही रक़म (₹) लिखें' });
+
+    const sbHeaders = {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${auth.user.token}`,
+      'Content-Type': 'application/json',
+    };
+    if (isUuid(orderId)) {
+      const rpcName = auth.user.isManager ? 'record_payment' : 'staff_payment_submit';
+      const rpcBody = auth.user.isManager
+        ? { p_order_id: orderId, p_amount: amount, p_mode: payMode, p_ref: payRef || null }
+        : { p_order: orderId, p_amount: amount, p_mode: payMode, p_ref: payRef || null };
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${rpcName}`, {
+        method: 'POST',
+        headers: sbHeaders,
+        body: JSON.stringify(rpcBody),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d?.ok) {
+        return res.status(400).json({ ok: false, error: d?.message || 'भुगतान सेव नहीं हुआ' });
+      }
+      return res.json({
+        ok: true,
+        status: d.status || (auth.user.isManager ? 'verified' : 'pending'),
+        paid: d.paid != null ? num(d.paid) : undefined,
+        balance: d.balance != null ? num(d.balance) : undefined,
+        invoice_number: cleanStr(d.invoice_number, 60),
+        payment: { amount, mode: payMode, status: d.status || (auth.user.isManager ? 'verified' : 'pending'), ref: payRef, date: entryDate },
+      });
+    }
+
+    const store = await loadStore();
+    const loc = (store.orders || []).find((o) => o.id === orderId);
+    if (!loc) return res.status(404).json({ ok: false, error: 'ऑर्डर नहीं मिला' });
+    loc.payments = Array.isArray(loc.payments) ? loc.payments : [];
+    loc.payments.push({ amount, mode: payMode, status: 'verified', ref: payRef, date: entryDate });
+    loc.paid = Math.round((num(loc.paid) + amount) * 100) / 100;
+    loc.due = Math.max(0, Math.round((num(loc.total) - loc.paid) * 100) / 100);
+    loc.payment_status = loc.due <= 0.01 ? 'paid' : 'partial';
+    await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    return res.json({ ok: true, paid: loc.paid, balance: loc.due, invoice_number: loc.invoice_number || '' });
+  });
+
+  // 15. Generate Official Bill / Invoice Number when eligible
+  app.post('/api/rw/orders/:id/bill', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+    const orderId = String(req.params.id || '');
+    if (auth.user.isManager && isUuid(orderId)) {
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/generate_bill`, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${auth.user.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ p_order: orderId }),
+        });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d?.ok && d.invoice_number) {
+          return res.json({ ok: true, invoice_number: d.invoice_number, official: true });
+        }
+      } catch { /* fallback */ }
+    }
+    return res.json({ ok: true, invoice_number: '', official: false });
   });
 }

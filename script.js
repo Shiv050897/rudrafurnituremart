@@ -762,18 +762,17 @@ document.getElementById('year').textContent=new Date().getFullYear();
 // Each request is saved as an enquiry (furniture_type "Quick payment — …") so the
 // shop sees it in the admin panel, then the customer pays with any UPI app.
 let quickPay=null;
-function getQuickPayShareUrl(productName){
- const base=window.location.origin+'/pay';
- const note=String(productName||'').trim().slice(0,80);
- return note?(base+'?for='+encodeURIComponent(note)):base;
+function getQuickPayShareUrl(){
+ return 'https://razorpay.me/@mysmath';
 }
 function getQuickPayShareMessage(productName){
- const url=getQuickPayShareUrl(productName);
+ const url=getQuickPayShareUrl();
  const note=String(productName||'').trim().slice(0,80);
  return [
   'नमस्ते 🙏',
-  'रुद्र फ़र्नीचर मार्ट (Rudra Furniture Mart, जौनपुर) के लिए सुरक्षित ऑनलाइन भुगतान लिंक:',
+  'Rudra Furniture Mart की तरफ़ से भुगतान अनुरोध:',
   note?('विवरण: '+note):'',
+  'रक़म भरकर सुरक्षित Razorpay भुगतान करने के लिए इस लिंक का उपयोग करें:',
   url,
   'आप UPI, PhonePe, Google Pay, Paytm, Card या NetBanking से भुगतान कर सकते हैं।'
  ].filter(Boolean).join('\n');

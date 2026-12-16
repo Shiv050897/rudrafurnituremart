@@ -52,7 +52,7 @@
 
       <div class="pay-card__rzp">
         <div class="pay-now-cta-wrap">
-          <a class="btn btn--pay-now btn--pay-now-lg" href="https://pages.razorpay.com/pl_UCP4S803SDLInT/view">
+          <a class="btn btn--pay-now btn--pay-now-lg" href="https://razorpay.me/@mysmath">
             <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             <span>अभी भुगतान करें · Pay Now</span>
             <span class="btn--pay-now__arrow" aria-hidden="true">→</span>
@@ -67,7 +67,7 @@
             <h2 id="pay-share-heading">भुगतान लिंक शेयर करें</h2>
             <p>ग्राहक, परिवार या किसी भी व्यक्ति को यह लिंक भेजें ताकि वे सीधे भुगतान कर सकें।</p>
           </div>
-          <code class="pay-share-url" id="pay-share-url">https://rudrafurnituremart.com/pay</code>
+          <code class="pay-share-url" id="pay-share-url">https://razorpay.me/@mysmath</code>
         </div>
         <div class="pay-share-actions">
           <a id="pay-share-wa" class="btn btn--wa-vivid" href="https://wa.me/?text=" target="_blank" rel="noopener">
@@ -110,14 +110,15 @@
         forEl.hidden = false;
       }
 
-      var shareUrl = window.location.origin + '/pay' + (itemNote ? '?for=' + encodeURIComponent(itemNote) : '');
+      var shareUrl = 'https://razorpay.me/@mysmath';
       var urlEl = document.getElementById('pay-share-url');
       if (urlEl) urlEl.textContent = shareUrl;
 
       var shareText = [
         'नमस्ते 🙏',
-        'रुद्र फ़र्नीचर मार्ट (Rudra Furniture Mart, जौनपुर) के लिए सुरक्षित ऑनलाइन भुगतान लिंक:',
+        'Rudra Furniture Mart की तरफ़ से भुगतान अनुरोध:',
         itemNote ? 'विवरण: ' + itemNote : '',
+        'रक़म भरकर सुरक्षित Razorpay भुगतान करने के लिए इस लिंक का उपयोग करें:',
         shareUrl,
         'आप UPI, PhonePe, Google Pay, Paytm, Card या NetBanking से भुगतान कर सकते हैं।'
       ].filter(Boolean).join('\n');

@@ -378,7 +378,7 @@ html, body {
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -1959,3 +1959,388 @@ html, body {
   font-weight: 600;
 }
 
+/* Home Quick Launch Strip */
+.rw-quick-launch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.rw-ql-btn {
+  min-height: 54px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line-strong);
+  background: #FFFFFF;
+  color: var(--walnut-deep);
+  font: 800 12.5px/1.2 inherit;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.rw-ql-btn .ico { font-size: 19px; line-height: 1; }
+.rw-ql-btn:active { background: var(--surface-warm); transform: scale(0.98); }
+
+/* Reports Segmented Switcher (Ledger / P&L / Marketing) */
+.rw-rep-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface-warm);
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.rw-rep-tabs button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: 800 13px/1.15 inherit;
+  cursor: pointer;
+}
+.rw-rep-tabs button.active {
+  background: #FFFFFF;
+  color: var(--walnut-deep);
+  box-shadow: 0 1px 4px rgba(44, 27, 16, 0.1);
+}
+
+/* Orders View, Search, RF(...) Format & Installment Payments */
+.rw-new-order-card {
+  border-color: var(--walnut);
+  background: #FFFFFF;
+}
+.rw-mini-link {
+  border: 0;
+  background: transparent;
+  color: var(--walnut);
+  font: 700 13px/1.2 inherit;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.rw-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.rw-search-wrap .ico {
+  position: absolute;
+  left: 12px;
+  font-size: 15px;
+  pointer-events: none;
+}
+.rw-search-wrap input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 36px 8px 36px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface-warm);
+  font: 600 14.5px inherit;
+  color: var(--ink);
+}
+.rw-search-clr {
+  position: absolute;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.rw-ord-pro .rw-ord-head {
+  align-items: flex-start;
+}
+.rw-ord-rf-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--walnut-deep);
+  line-height: 1.3;
+  word-break: break-word;
+}
+.rw-ord-pro .rw-ord-right {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.rw-ord-fullamt {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--walnut);
+  font-variant-numeric: tabular-nums;
+}
+.rw-ord-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--surface-warm);
+  font-size: 13.5px;
+}
+.rw-ord-item-row span { color: var(--ink-soft); font-size: 12px; }
+
+.rw-inst-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #F4FBF6;
+  border: 1.5px solid #A7DFBE;
+}
+.rw-inst-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--in-dark);
+  margin-bottom: 8px;
+}
+.rw-inst-history {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.rw-inst-hist-hd {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+.rw-inst-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 13px;
+  border-bottom: 1px dashed var(--line);
+}
+.rw-inst-row:last-child { border-bottom: 0; }
+
+/* Bill Generator Modal */
+.rw-bill-tag {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--walnut-deep);
+  background: var(--surface-warm);
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.rw-bill-preview {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #FFFFFF;
+}
+.rw-bill-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 13.5px;
+}
+.rw-bill-row span { color: var(--ink-soft); }
+
+/* P&L Analytics & Marketing Growth */
+.rw-analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.rw-kpi-card {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.rw-kpi-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.rw-kpi-val {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--walnut-deep);
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.rw-kpi-sub {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  margin-top: 3px;
+}
+.rw-highlight-banner {
+  background: #FFF7ED;
+  border: 1px solid #FED7AA;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #7C2D12;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+}
+.rw-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rw-bar-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.rw-bar-val { color: var(--walnut); font-variant-numeric: tabular-nums; }
+.rw-bar-track {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--surface-warm);
+  overflow: hidden;
+}
+.rw-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.rw-advice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rw-advice-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 11px;
+  background: var(--surface-warm);
+  border: 1px solid var(--line);
+}
+.rw-advice-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--walnut);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.rw-advice-title { font-size: 13.5px; font-weight: 800; color: var(--walnut-deep); }
+.rw-advice-desc { font-size: 12.5px; color: var(--ink-soft); margin-top: 2px; line-height: 1.35; }
+
+.rw-season-note {
+  background: #F4FBF6;
+  border: 1px solid #BBF7D0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #14532D;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.rw-city-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--walnut-deep);
+}
+.rw-city-item {
+  background: var(--surface-warm);
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.rw-mkt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rw-mkt-row:last-child { border-bottom: 0; padding-bottom: 0; }
+
+.rw-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rw-check-row {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: #FFFFFF;
+  color: var(--ink);
+  font: 600 13px/1.3 inherit;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.rw-check-row.done {
+  background: #F0FDF4;
+  border-color: #A7DFBE;
+  color: #14532D;
+}
+.rw-check-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid var(--line-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: #FFFFFF;
+}
+.rw-check-row.done .rw-check-box {
+  background: #16A34A;
+  border-color: #16A34A;
+  color: #FFFFFF;
+}
+
+.rw-tpl-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--surface-warm);
+}
+.rw-tpl-card:last-child { margin-bottom: 0; }
+.rw-tpl-title { font-size: 13.5px; font-weight: 800; color: var(--walnut-deep); margin-bottom: 6px; }
+.rw-tpl-text {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  font: 500 12.5px/1.4 inherit;
+  color: var(--ink);
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+}

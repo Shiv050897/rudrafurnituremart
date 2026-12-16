@@ -1,0 +1,1687 @@
+// RUDRA WORKS — Orders, Installment Payments, PDF Billing, Monthly P&L & Marketing Growth
+// Parent Brand: Rudra Furniture Mart
+
+import { buildReceipt } from '../app/receipt.js';
+import { PAY_LINK_URL, openWhatsAppPayShare } from '../shared/pay-share.js?v=2';
+
+const SHOP_INFO = {
+  shopPhone: '+91 94517 13626',
+  shopEmail: 'rudrafurnituremart@gmail.com',
+  shopAddress: 'Vishwakarma Nagar, Bataubeer, Shahpur Badlapur, Jaunpur, UP 222125',
+  siteUrl: 'https://rudrafurnituremart.com',
+};
+
+const MKT_CHECK_KEY = 'rw_marketing_checks_v1';
+const PNL_PLAN_KEY = 'rw_pnl_next_plan_v1';
+
+const PNL_CATEGORY_META = [
+  { key: 'raw_material', label: 'कच्चा माल (लकड़ी, प्लाई, हार्डवेयर)', color: '#B45309', tip: 'थोक लकड़ी/प्लाई खरीद और कटिंग वेस्टेज कम करने पर सीधा मुनाफ़ा बढ़ेगा।' },
+  { key: 'wages', label: 'कारीगर मज़दूरी व बकाया', color: '#8A4F1D', tip: 'हर कारीगर के रोज़ के काम (Work Log) से उत्पादन व समय प्रबंधन सुधारें।' },
+  { key: 'transport', label: 'डीजल, गाड़ी किराया व ढुलाई', color: '#C2410C', tip: 'एक ही रूट (बदलापुर / जौनपुर) के ऑर्डर साथ में डिलीवर कर भाड़ा बचाएँ।' },
+  { key: 'workshop', label: 'बिजली, मशीन मरम्मत व औजार', color: '#4B5563', tip: 'मशीनों की समय पर सर्विसिंग कराएँ ताकि अचानक बड़े मरम्मत खर्च न आएँ।' },
+  { key: 'site_other', label: 'साइट, खाना-पानी व अन्य व्यापारिक खर्च', color: '#6D28D9', tip: 'अतिरिक्त साइट व छोटे दैनिक खर्चों की साप्ताहिक सीमा तय करें।' },
+  { key: 'dues_other', label: 'सप्लायर / पुराना बकाया भुगतान', color: '#991B1B', tip: 'उधार चुकता करने के साथ नक़द छूट (Cash Discount) लेने की कोशिश करें।' },
+];
+
+const SEASONAL_PLAYBOOK = {
+  1: { season: 'सर्दियाँ व मकर संक्रांति / लगन तैयारी', focus: 'विवाह पैकेज (बेड + अलमारी + ड्रेसिंग) और प्री-बुकिंग एडवांस', hook: 'फ़रवरी लगन से पहले आज ही बुकिंग कर मनपसंद सागौन डिज़ाइन पक्का करें।' },
+  2: { season: 'वसंत पंचमी व मुख्य शादी-विवाह सीज़न', focus: 'शादी फ़र्नीचर कॉम्बो, सोफ़ा सेट व डाइनिंग टेबल', hook: 'शादी के शुभ अवसर पर पक्के सागौन-शीशम का टिकाऊ सेट सीधी कारखाना कीमत पर।' },
+  3: { season: 'मार्च क्लोज़िंग व नया वित्त वर्ष', focus: 'तैयार स्टॉक क्लियरेंस, ऑफिस/दुकान काउंटर व पुराने ग्राहकों की रिकवरी', hook: 'मार्च स्पेशल: रेडी स्टॉक फ़र्नीचर पर फ़ौरन डिलीवरी और आसान किस्त सुविधा।' },
+  4: { season: 'अप्रैल-मई लगन व गृह प्रवेश सीज़न', focus: 'डबल बेड, बॉक्स दीवान, अलमारी व कस्टम मुख्य दरवाज़े', hook: 'गृह प्रवेश व शादी के लिए कारखाने से सीधा मज़बूत और शानदार फ़र्नीचर।' },
+  5: { season: 'तेज़ शादी सीज़न व गर्मी की तैयारी', focus: 'मॉड्यूलर अलमारी, किचन कैबिनेट व स्टडी/ऑफिस टेबल', hook: 'गर्मी की छुट्टियों में घर के नए मेकओवर और कस्टम काम पर विशेष ध्यान।' },
+  6: { season: 'मानसून पूर्व मरम्मत व पॉलिश', focus: 'दरवाज़े-खिड़की, मेलामिन पॉलिश, रि-पॉलिश व कस्टम आर्डर', hook: 'बरसात से पहले दरवाज़ों और फ़र्नीचर की पॉलिश-रखरखाव कराएँ।' },
+  7: { season: 'सावन व सामुदायिक कॉन्ट्रैक्ट माह', focus: 'मंदिर सिंहासन, लकड़ी के झूले, स्कूल/ऑफिस बेंच व थोक ऑर्डर', hook: 'पवित्र सावन में सागौन का नक्काशीदार घर मंदिर और कस्टम फ़र्नीचर बनवाएँ।' },
+  8: { season: 'रक्षाबंधन व त्योहारी पूर्व बुकिंग', focus: 'ड्रॉइंग रूम सोफ़ा सेट, सेंटर टेबल व डाइनिंग अपडेट', hook: 'त्योहारों से पहले कस्टम सोफ़ा व डाइनिंग अभी बुक करें ताकि समय पर डिलीवरी मिले।' },
+  9: { season: 'पितृपक्ष तैयारी व नवरात्रि पूर्व स्टॉक', focus: 'दशहरा-दिवाली के लिए रेडी डिस्प्ले स्टॉक तैयार करना व लीड जुटाना', hook: 'नवरात्रि शुभ आरंभ के लिए पहले से डिज़ाइन फाइनल करें।' },
+  10: { season: 'नवरात्रि व दशहरा महा-सीज़न', focus: 'लिविंग रूम सोफ़ा, टीवी यूनिट, पूजा घर व डबल बेड', hook: 'त्योहारी शुभ मुहूर्त पर नया फ़र्नीचर घर लाएँ — कारखाना दाम, लाइफटाइम भरोसा।' },
+  11: { season: 'दीपावली व देवउठनी एकादशी लगन', focus: 'विवाह फ़र्नीचर पैकेज, फुल होम सेटअप व तेज़ प्रोडक्शन', hook: 'देवउठनी लगन के लिए पूरा बेडरूम व सोफ़ा पैकेज 1 ही जगह से।' },
+  12: { season: 'साल के अंत का विवाह व ईयर-एंड ऑफर', focus: 'रेडी स्टॉक बिक्री, बकाया वसूली और अगले साल की बुकिंग', hook: 'साल के आख़िरी ऑफ़र — आज ही छोटा एडवांस देकर दाम पक्का करें।' },
+};
+
+const MKT_CHECKLIST_ITEMS = [
+  { id: 'wa_status', title: 'दुकान के बने हुए नए पीस की फ़ोटो/वीडियो WhatsApp Status पर लगाएँ (हफ़्ते में 3 बार)' },
+  { id: 'old_followup', title: 'पिछले 6 माह के खुश ग्राहकों को ₹500 रेफ़रल स्कीम का मैसेज भेजें' },
+  { id: 'due_collect', title: 'बाक़ी पेमेंट वाले ग्राहकों को विनम्र रिमाइंडर + Razorpay लिंक भेजें' },
+  { id: 'gmaps_update', title: 'Google Maps प्रोफ़ाइल पर 4 नई फ़र्नीचर फ़ोटो और ग्राहकों के Review जुड़वाएँ' },
+  { id: 'local_tieup', title: 'आसपास के पेंटर, ठेकेदार व नए बन रहे मकान मालिकों से संपर्क करें' },
+];
+
+let pdfLibPromise = null;
+function loadPdfLib() {
+  if (!pdfLibPromise) {
+    pdfLibPromise = import('https://esm.sh/pdf-lib@1.17.1').catch((err) => {
+      pdfLibPromise = null;
+      throw err;
+    });
+  }
+  return pdfLibPromise;
+}
+
+function num(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function loadJsonStore(key, fallback) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || 'null');
+    return raw && typeof raw === 'object' ? raw : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJsonStore(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch { /* ignore */ }
+}
+
+/**
+ * Formats an order strictly as: RF(order number)first name of customer(product name)
+ * Example: RF(1042) Rajesh(Double Bed, Wardrobe)
+ */
+export function formatOrderTag(order) {
+  const rawNum = String(order?.order_number || String(order?.id || '').slice(0, 8) || 'NEW').trim();
+  const cleanNum = rawNum.replace(/^#/, '').replace(/^RF[-\s(]*/i, '').replace(/\)$/, '') || rawNum;
+  const fullName = String(order?.customer_name || 'ग्राहक').trim();
+  const firstName = fullName.split(/\s+/)[0] || 'ग्राहक';
+  const items = Array.isArray(order?.items) ? order.items : [];
+  const prodNames = items.map((it) => String(it?.name || it?.product_name || '').trim()).filter(Boolean);
+  let prodLabel = prodNames.length
+    ? (prodNames.slice(0, 2).join(', ') + (prodNames.length > 2 ? ` +${prodNames.length - 2}` : ''))
+    : String(order?.notes || 'फ़र्नीचर').trim().slice(0, 26);
+  if (!prodLabel) prodLabel = 'फ़र्नीचर';
+
+  const tag = `RF(${cleanNum})${firstName}(${prodLabel})`;
+  return {
+    tag,
+    cleanNum,
+    firstName,
+    prodLabel,
+  };
+}
+
+export function matchesOrderQuery(order, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  const { tag, cleanNum, firstName, prodLabel } = formatOrderTag(order);
+  const itemsText = (Array.isArray(order?.items) ? order.items : [])
+    .map((it) => String(it?.name || it?.product_name || ''))
+    .join(' ');
+  const haystack = [
+    tag,
+    cleanNum,
+    order?.order_number,
+    order?.customer_name,
+    firstName,
+    order?.phone,
+    order?.city,
+    prodLabel,
+    itemsText,
+    String(Math.round(num(order?.total))),
+    String(Math.round(num(order?.due))),
+  ].join(' ').toLowerCase();
+  return q.split(/\s+/).every((part) => haystack.includes(part));
+}
+
+function cleanOrderStateDefaults(state) {
+  if (!state.newOrderForm) {
+    state.newOrderForm = {
+      open: false,
+      showMore: false,
+      showCharges: false,
+      saving: false,
+      order_date: state.today,
+      customer_name: '',
+      phone: '',
+      city: 'Jaunpur',
+      address_line: '',
+      email: '',
+      notes: '',
+      items: [{ name: '', qty: '1', rate: '', size: '' }],
+      delivery_charge: '',
+      discount: '',
+      paid_now: '',
+      payment_mode: 'cash',
+      pay_ref: '',
+    };
+  }
+  if (!state.orderPayDrafts) state.orderPayDrafts = {};
+  if (state.orderSearch == null) state.orderSearch = '';
+  if (!state.orderFilter) state.orderFilter = 'all';
+  if (!state.analyticsMonth) state.analyticsMonth = state.historyMonth || state.today.slice(0, 7);
+  if (!state.mktFocusTab) state.mktFocusTab = 'customers';
+  if (!state.mktCustSeg) state.mktCustSeg = 'due';
+}
+
+function getOrderPayDraft(state, orderId) {
+  cleanOrderStateDefaults(state);
+  if (!state.orderPayDrafts[orderId]) {
+    state.orderPayDrafts[orderId] = {
+      amount: '',
+      mode: 'cash',
+      ref: '',
+      entry_date: state.today,
+      saving: false,
+    };
+  }
+  return state.orderPayDrafts[orderId];
+}
+
+function calcNewOrderTotals(f) {
+  const subtotal = Math.round(
+    (f.items || []).reduce((sum, it) => sum + Math.max(1, Number(it.qty) || 1) * num(it.rate), 0) * 100
+  ) / 100;
+  const delivery = Math.round(num(f.delivery_charge) * 100) / 100;
+  const discount = Math.round(num(f.discount) * 100) / 100;
+  const total = Math.max(0, Math.round((subtotal + delivery - discount) * 100) / 100);
+  const paid = Math.min(total, Math.round(num(f.paid_now) * 100) / 100);
+  const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+  return { subtotal, delivery, discount, total, paid, due };
+}
+
+function payModeText(m) {
+  const v = String(m || 'cash').toLowerCase();
+  if (v === 'upi') return 'UPI';
+  if (v === 'bank') return 'Bank Transfer';
+  return 'Cash';
+}
+
+function ordStatusLabel(st) {
+  const s = String(st || '').toLowerCase();
+  if (s === 'delivered' || s === 'completed') return '🏁 पूरा';
+  if (s === 'out_for_delivery') return '🚚 डिलीवरी';
+  if (s === 'ready_for_delivery' || s === 'ready') return '✅ तैयार';
+  if (s === 'finishing') return '✨ पॉलिश';
+  if (s === 'manufacturing' || s === 'in_progress') return '🔨 बन रहा';
+  if (s === 'design_approved' || s === 'confirmed') return '👍 पक्का';
+  return '🆕 नया';
+}
+
+// ---------- PDF Bill & Installment Receipt Generator ----------
+export async function openBillGeneratorModal(order, ctx, initialKind = '') {
+  const { state, api, esc, money, fmtDate, toast, openModal, closeModal } = ctx;
+  const total = num(order.total);
+  const paid = num(order.paid);
+  const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+  const payments = Array.isArray(order.payments) ? order.payments : [];
+  const lastPay = payments.length ? payments[payments.length - 1] : null;
+  const { tag } = formatOrderTag(order);
+
+  let billType = initialKind;
+  if (!billType) {
+    billType = due <= 0.01 ? 'final_paid' : (paid > 0.01 ? 'installment' : 'new_order');
+  }
+
+  let busy = false;
+  let generatedFile = null;
+  let generatedUrl = '';
+
+  const buildDataForType = (kind, officialInvoiceNo = '') => {
+    const receiptBase = officialInvoiceNo || order.invoice_number || `RF-${String(order.order_number || order.id).slice(-6).toUpperCase()}`;
+    const orderDate = String(order.order_date || order.created_at || state.today).slice(0, 10);
+    const items = (Array.isArray(order.items) && order.items.length)
+      ? order.items.map((it) => {
+          const qty = Math.max(1, Number(it.qty) || 1);
+          const rate = num(it.rate);
+          const amount = num(it.amount) || Math.round(qty * rate * 100) / 100;
+          return {
+            name: it.name || 'Furniture Item',
+            detail: it.size || '',
+            qty,
+            rate: rate || (qty ? Math.round((amount / qty) * 100) / 100 : amount),
+            amount,
+          };
+        })
+      : [{ name: order.notes || 'Furniture Order', detail: '', qty: 1, rate: total, amount: total }];
+
+    const subtotal = num(order.subtotal) || items.reduce((s, it) => s + it.amount, 0) || total;
+    const isFinal = kind === 'final_paid';
+    const isInst = kind === 'installment';
+    const docTitle = isFinal ? 'BILL / INVOICE' : (isInst ? 'PAYMENT RECEIPT (PART PAYMENT)' : 'ORDER BILL / ESTIMATE');
+    const thisPayment = isInst && lastPay ? num(lastPay.amount) : paid;
+    const payMode = lastPay ? payModeText(lastPay.mode) : (paid > 0 ? 'Cash / UPI' : 'Due on Delivery');
+    const payRef = lastPay?.ref || '';
+    const paidOn = lastPay?.date ? String(lastPay.date).slice(0, 10) : state.today;
+
+    return {
+      docTitle,
+      receiptNo: isInst ? `${receiptBase}-P${Math.max(1, payments.length)}` : receiptBase,
+      receiptDate: state.today,
+      isPartial: due > 0.01,
+      customerName: order.customer_name || 'Customer',
+      customerPhone: order.phone || '',
+      customerEmail: order.email || '',
+      customerAddress: [order.address_line, order.city].filter(Boolean).join(', '),
+      orderNo: order.order_number || String(order.id).slice(0, 8),
+      orderDate,
+      payMode,
+      payRef,
+      paidOn: paid > 0 ? paidOn : 'Pending',
+      items,
+      subtotal,
+      delivery: num(order.delivery_charge),
+      discount: num(order.discount),
+      total,
+      paid,
+      thisPayment: isInst ? thisPayment : 0,
+      balance: due,
+      ...SHOP_INFO,
+    };
+  };
+
+  const makePdf = async (kind) => {
+    busy = true;
+    renderModalBody();
+    try {
+      let invNo = order.invoice_number || '';
+      if (!invNo && (kind === 'final_paid' || paid > 0)) {
+        const billRes = await api(`/api/rw/orders/${encodeURIComponent(order.id)}/bill`, { method: 'POST', body: {} });
+        if (billRes?.ok && billRes.invoice_number) {
+          invNo = billRes.invoice_number;
+          order.invoice_number = invNo;
+        }
+      }
+      const pdfLib = await loadPdfLib();
+      const d = buildDataForType(kind, invNo);
+      const bytes = await buildReceipt(pdfLib, d);
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      if (generatedUrl) URL.revokeObjectURL(generatedUrl);
+      generatedUrl = URL.createObjectURL(blob);
+      const safeSlug = String(d.receiptNo || order.order_number || 'bill').replace(/[^a-zA-Z0-9_-]/g, '-');
+      generatedFile = new File([blob], `Rudra-Furniture-${safeSlug}.pdf`, { type: 'application/pdf' });
+      busy = false;
+      renderModalBody();
+    } catch (err) {
+      busy = false;
+      renderModalBody();
+      toast('PDF बिल तैयार करने में समस्या आई — इंटरनेट जाँचें');
+      console.warn('Bill generation failed:', err);
+    }
+  };
+
+  let modalEl = null;
+  const renderModalBody = () => {
+    if (!modalEl) return;
+    const d = buildDataForType(billType);
+    const kindLabel = billType === 'final_paid'
+      ? '✅ पूरा जमा फाइनल बिल'
+      : billType === 'installment'
+        ? '💵 किस्त भुगतान रसीद'
+        : '🆕 नया ऑर्डर बिल';
+    modalEl.innerHTML = `
+      <div class="rw-bill-box">
+        <div class="rw-bill-tag">${esc(tag)}</div>
+        <div class="rw-mode-row" style="margin:10px 0">
+          <button type="button" class="rw-choice-btn in ${billType === 'new_order' ? 'active' : ''}" data-bill-kind="new_order">🆕 ऑर्डर बिल</button>
+          <button type="button" class="rw-choice-btn in ${billType === 'installment' ? 'active' : ''}" data-bill-kind="installment" ${payments.length ? '' : 'disabled'}>💵 किस्त रसीद</button>
+          <button type="button" class="rw-choice-btn in ${billType === 'final_paid' ? 'active' : ''}" data-bill-kind="final_paid">✅ फाइनल बिल</button>
+        </div>
+
+        <div class="rw-bill-preview">
+          <div class="rw-bill-row"><span>दस्तावेज़</span><strong>${kindLabel}</strong></div>
+          <div class="rw-bill-row"><span>रसीद / बिल नं.</span><strong class="num">${esc(d.receiptNo)}</strong></div>
+          <div class="rw-bill-row"><span>कुल ऑर्डर</span><strong class="num">${money(total)}</strong></div>
+          <div class="rw-bill-row"><span>कुल जमा</span><strong class="num" style="color:var(--in-dark)">${money(paid)}</strong></div>
+          ${billType === 'installment' && d.thisPayment > 0 ? `<div class="rw-bill-row"><span>ताज़ा किस्त</span><strong class="num" style="color:var(--in)">${money(d.thisPayment)}</strong></div>` : ''}
+          <div class="rw-bill-row"><span>बाक़ी</span><strong class="num" style="color:${due > 0.01 ? 'var(--out-dark)' : 'var(--in-dark)'}">${due > 0.01 ? money(due) : '₹0 (पूरा जमा)'}</strong></div>
+        </div>
+
+        ${busy ? `<div class="rw-hint" style="text-align:center;font-weight:700;margin:10px 0">⏳ A4 PDF बिल तैयार हो रहा है…</div>` : ''}
+
+        <div class="rw-btn-row" style="margin-top:12px">
+          <button type="button" class="rw-btn primary" id="rw-bill-dl" ${busy || !generatedUrl ? 'disabled' : ''}>⬇️ PDF डाउनलोड करें</button>
+          <button type="button" class="rw-btn in" id="rw-bill-share" ${busy || !generatedFile ? 'disabled' : ''}>📤 PDF शेयर करें</button>
+        </div>
+        <div class="rw-btn-row" style="margin-top:8px">
+          <button type="button" class="rw-btn soft" id="rw-bill-wa">💬 WhatsApp विवरण व लिंक भेजें</button>
+        </div>
+      </div>
+    `;
+
+    modalEl.querySelectorAll('[data-bill-kind]').forEach((b) => {
+      b.addEventListener('click', () => {
+        billType = b.dataset.billKind;
+        makePdf(billType);
+      });
+    });
+    modalEl.querySelector('#rw-bill-dl')?.addEventListener('click', () => {
+      if (!generatedUrl || !generatedFile) return;
+      const a = document.createElement('a');
+      a.href = generatedUrl;
+      a.download = generatedFile.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('📄 PDF बिल डाउनलोड हो गया ✓');
+    });
+    modalEl.querySelector('#rw-bill-share')?.addEventListener('click', async () => {
+      if (!generatedFile) return;
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [generatedFile] })) {
+          await navigator.share({
+            files: [generatedFile],
+            title: `${tag} — Rudra Furniture Mart`,
+            text: `नमस्ते ${order.customer_name || 'जी'}, रुद्र फ़र्नीचर मार्ट से आपका ${kindLabel}। कुल: ${money(total)}, जमा: ${money(paid)}${due > 0.01 ? `, बाक़ी: ${money(due)}` : ''}।`,
+          });
+          return;
+        }
+      } catch (e) {
+        if (e?.name === 'AbortError') return;
+      }
+      const a = document.createElement('a');
+      a.href = generatedUrl;
+      a.download = generatedFile.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('PDF डाउनलोड हुआ — WhatsApp पर अटैच कर दें ✓');
+    });
+    modalEl.querySelector('#rw-bill-wa')?.addEventListener('click', () => {
+      const cleanPh = String(order.phone || '').replace(/\D/g, '').slice(-10);
+      const target = cleanPh.length === 10 ? `91${cleanPh}` : '';
+      const lines = [
+        `*Rudra Furniture Mart · बिल विवरण*`,
+        `ऑर्डर: ${tag}`,
+        `कुल रक़म: ${money(total)}`,
+        `जमा हो चुका: ${money(paid)}`,
+        due > 0.01 ? `बाक़ी रक़म: ${money(due)}` : `स्थिति: ✅ पूरा भुगतान हो चुका`,
+        billType === 'installment' && lastPay ? `ताज़ा किस्त: ${money(lastPay.amount)} (${payModeText(lastPay.mode)})` : '',
+        due > 0.01 ? `\nऑनलाइन भुगतान लिंक (Razorpay): ${PAY_LINK_URL}` : `\nऑनलाइन बिल देखें: ${SHOP_INFO.siteUrl}/order-bill`,
+      ].filter(Boolean).join('\n');
+      const waUrl = `https://wa.me/${target}?text=${encodeURIComponent(lines)}`;
+      const a = document.createElement('a');
+      a.href = waUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+  };
+
+  openModal({
+    title: '🧾 बिल व रसीद (PDF)',
+    html: '<div id="rw-bill-modal-body"></div>',
+    onBind: (el) => {
+      modalEl = el.querySelector('#rw-bill-modal-body');
+      renderModalBody();
+      makePdf(billType);
+    },
+  });
+}
+
+// ============================================================================
+// 1. ORDERS TAB (नया ऑर्डर · किस्त भुगतान · आसान खोज · PDF बिल)
+// ============================================================================
+export function renderOrdersView(ctx) {
+  const { state, esc, money, fmtDate } = ctx;
+  cleanOrderStateDefaults(state);
+  const nf = state.newOrderForm;
+  const calc = calcNewOrderTotals(nf);
+  const catalogProducts = Array.isArray(state.products) ? state.products : [];
+
+  const allOrders = [...(state.orders || [])].sort((a, b) =>
+    String(b.created_at || b.order_date || '').localeCompare(String(a.created_at || a.order_date || ''))
+  );
+  const dueCount = allOrders.filter((o) => num(o.due) > 0.01).length;
+  const paidCount = allOrders.filter((o) => num(o.due) <= 0.01 && num(o.total) > 0).length;
+  const activeCount = allOrders.filter((o) => !['delivered', 'completed', 'cancelled'].includes(String(o.status || '').toLowerCase())).length;
+
+  const filteredOrders = allOrders.filter((o) => {
+    if (state.orderFilter === 'due' && !(num(o.due) > 0.01)) return false;
+    if (state.orderFilter === 'paid' && !(num(o.due) <= 0.01 && num(o.total) > 0)) return false;
+    if (state.orderFilter === 'active' && ['delivered', 'completed', 'cancelled'].includes(String(o.status || '').toLowerCase())) return false;
+    return matchesOrderQuery(o, state.orderSearch);
+  });
+
+  const sumTotal = filteredOrders.reduce((s, o) => s + num(o.total), 0);
+  const sumPaid = filteredOrders.reduce((s, o) => s + num(o.paid), 0);
+  const sumDue = filteredOrders.reduce((s, o) => s + num(o.due), 0);
+
+  return `
+    <div class="rw-view-head">
+      <h1 class="rw-view-title">📦 ऑर्डर व किस्त</h1>
+      <button type="button" class="rw-btn ${nf.open ? 'soft' : 'primary'} sm" id="ord-toggle-new">
+        ${nf.open ? '✖ बंद करें' : '+ नया ऑर्डर'}
+      </button>
+    </div>
+
+    <datalist id="rw-ord-catalog">
+      ${catalogProducts.map((p) => `<option value="${esc(p.name)}">${p.category ? esc(p.category) : ''}</option>`).join('')}
+    </datalist>
+
+    ${nf.open ? `
+      <section class="rw-card rw-new-order-card">
+        <div class="rw-card-head" style="margin-bottom:10px">
+          <h2>🆕 नया ऑर्डर बनाएँ</h2>
+          <input type="date" id="no-date" value="${esc(nf.order_date)}" style="min-height:38px;padding:4px 8px;border:1.5px solid var(--line-strong);border-radius:10px;background:#fff;font:700 13.5px inherit">
+        </div>
+
+        <div class="rw-grid-2 stack-sm">
+          <div class="rw-field">
+            <label>ग्राहक का नाम *</label>
+            <input type="text" id="no-name" value="${esc(nf.customer_name)}" placeholder="पूरा नाम लिखें">
+          </div>
+          <div class="rw-field">
+            <label>मोबाइल नंबर (वैकल्पिक)</label>
+            <input type="tel" inputmode="numeric" id="no-phone" value="${esc(nf.phone)}" placeholder="10 अंक">
+          </div>
+        </div>
+
+        <button type="button" class="rw-mini-link" id="no-toggle-more" style="margin-bottom:10px">
+          ${nf.showMore ? '▴ पता / नोट छुपाएँ' : '▾ शहर, पता व नोट लिखें'}
+        </button>
+
+        ${nf.showMore ? `
+          <div class="rw-grid-2 stack-sm" style="margin-bottom:8px">
+            <div class="rw-field">
+              <label>शहर / गाँव</label>
+              <input type="text" id="no-city" value="${esc(nf.city)}" placeholder="Jaunpur / बदलापुर">
+            </div>
+            <div class="rw-field">
+              <label>ईमेल (वैकल्पिक)</label>
+              <input type="email" id="no-email" value="${esc(nf.email)}" placeholder="customer@email.com">
+            </div>
+          </div>
+          <div class="rw-field">
+            <label>पूरा पता</label>
+            <input type="text" id="no-addr" value="${esc(nf.address_line)}" placeholder="मकान नं., मोहल्ला / गाँव">
+          </div>
+          <div class="rw-field">
+            <label>ऑर्डर नोट</label>
+            <input type="text" id="no-notes" value="${esc(nf.notes)}" placeholder="रंग, लकड़ी या डिलीवरी समय">
+          </div>
+        ` : ''}
+
+        <div style="font-size:13px;font-weight:800;color:var(--walnut);margin:6px 0">🛋️ फ़र्नीचर व दाम (दाम ख़ाली है — ख़ुद लिखें)</div>
+        ${nf.items.map((it, idx) => `
+          <div class="rw-subitem-box" data-no-item="${idx}">
+            <div class="rw-subitem-head">
+              <span>सामान #${idx + 1}</span>
+              ${nf.items.length > 1 ? `<button type="button" class="rw-del-btn" data-no-del-item="${idx}">✖</button>` : ''}
+            </div>
+            <div class="rw-field">
+              <label>सामान का नाम *</label>
+              <input type="text" list="rw-ord-catalog" data-no-it="${idx}:name" value="${esc(it.name)}" placeholder="चुनें या नाम लिखें">
+            </div>
+            <div class="rw-grid-2">
+              <div class="rw-field">
+                <label>संख्या (Qty)</label>
+                <input type="number" inputmode="numeric" min="1" data-no-it="${idx}:qty" value="${esc(it.qty)}" placeholder="1">
+              </div>
+              <div class="rw-field">
+                <label>प्रति पीस दाम (₹) *</label>
+                <input type="number" inputmode="decimal" class="big-amt" data-no-it="${idx}:rate" value="${esc(it.rate)}" placeholder="₹ लिखें">
+              </div>
+            </div>
+            <div class="rw-field" style="margin-bottom:0">
+              <label>साइज़ / विवरण (वैकल्पिक)</label>
+              <input type="text" data-no-it="${idx}:size" value="${esc(it.size)}" placeholder="जैसे: 6x6 फ़ीट, सागौन">
+            </div>
+          </div>
+        `).join('')}
+
+        <div class="rw-btn-row" style="margin-bottom:10px">
+          <button type="button" class="rw-btn soft sm" id="no-add-item">+ और सामान जोड़ें</button>
+          <button type="button" class="rw-btn soft sm" id="no-toggle-charges">${nf.showCharges ? '▴ डिलीवरी/छूट बंद' : '+ डिलीवरी / छूट'}</button>
+        </div>
+
+        ${nf.showCharges ? `
+          <div class="rw-grid-2" style="margin-bottom:10px">
+            <div class="rw-field">
+              <label>डिलीवरी चार्ज (₹)</label>
+              <input type="number" inputmode="decimal" id="no-delivery" value="${esc(nf.delivery_charge)}" placeholder="₹ लिखें">
+            </div>
+            <div class="rw-field">
+              <label>छूट / डिस्काउंट (₹)</label>
+              <input type="number" inputmode="decimal" id="no-discount" value="${esc(nf.discount)}" placeholder="₹ लिखें">
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="rw-total-box in" style="margin-bottom:12px">
+          <span>कुल ऑर्डर रक़म</span>
+          <span class="amt num" id="no-grand-total">${money(calc.total)}</span>
+        </div>
+
+        <div class="rw-field">
+          <label>आज जमा / एडवांस (₹) (पूरा बाक़ी हो तो ख़ाली छोड़ें)</label>
+          <input type="number" inputmode="decimal" class="big-amt" id="no-paid-now" value="${esc(nf.paid_now)}" placeholder="₹ लिखें">
+        </div>
+
+        <div class="rw-field">
+          <label>भुगतान तरीका</label>
+          <div class="rw-mode-row">
+            <button type="button" class="rw-choice-btn in ${nf.payment_mode === 'cash' ? 'active' : ''}" data-no-mode="cash">💵 नक़द</button>
+            <button type="button" class="rw-choice-btn in ${nf.payment_mode === 'upi' ? 'active' : ''}" data-no-mode="upi">📲 UPI</button>
+            <button type="button" class="rw-choice-btn in ${nf.payment_mode === 'bank' ? 'active' : ''}" data-no-mode="bank">🏦 बैंक</button>
+          </div>
+        </div>
+
+        ${nf.payment_mode !== 'cash' ? `
+          <div class="rw-field">
+            <label>UTR / रेफ़रेंस नं. (वैकल्पिक)</label>
+            <input type="text" id="no-pay-ref" value="${esc(nf.pay_ref)}" placeholder="UTR या ट्रांज़ैक्शन नंबर">
+          </div>
+        ` : ''}
+
+        <div class="rw-summary-3" style="margin-bottom:12px">
+          <div class="rw-summary-cell"><small>कुल बिल</small><strong class="num" id="no-sum-tot">${money(calc.total)}</strong></div>
+          <div class="rw-summary-cell"><small>आज जमा</small><strong class="num" style="color:var(--in-dark)" id="no-sum-paid">${money(calc.paid)}</strong></div>
+          <div class="rw-summary-cell"><small>बाक़ी</small><strong class="num" style="color:${calc.due > 0 ? 'var(--out-dark)' : 'var(--in-dark)'}" id="no-sum-due">${money(calc.due)}</strong></div>
+        </div>
+
+        <button type="button" class="rw-btn in full" id="no-save-btn" ${nf.saving ? 'disabled' : ''}>
+          ${nf.saving ? '⏳ सेव हो रहा है…' : '✅ नया ऑर्डर सेव करें'}
+        </button>
+      </section>
+    ` : ''}
+
+    <!-- Search & Filter Bar -->
+    <div class="rw-card" style="padding:12px">
+      <div class="rw-search-wrap">
+        <span class="ico">🔍</span>
+        <input type="search" id="ord-search" value="${esc(state.orderSearch)}" placeholder="खोजें: RF नंबर, नाम, सामान या रक़म...">
+        ${state.orderSearch ? `<button type="button" class="rw-search-clr" id="ord-search-clr" aria-label="साफ़ करें">✖</button>` : ''}
+      </div>
+      <div class="rw-mode-row" style="margin-top:8px">
+        <button type="button" class="rw-choice-btn in ${state.orderFilter === 'all' ? 'active' : ''}" data-ord-flt="all">सभी (${allOrders.length})</button>
+        <button type="button" class="rw-choice-btn out ${state.orderFilter === 'due' ? 'active' : ''}" data-ord-flt="due">बाक़ी (${dueCount})</button>
+        <button type="button" class="rw-choice-btn in ${state.orderFilter === 'paid' ? 'active' : ''}" data-ord-flt="paid">पूरा जमा (${paidCount})</button>
+        <button type="button" class="rw-choice-btn in ${state.orderFilter === 'active' ? 'active' : ''}" data-ord-flt="active">चालू (${activeCount})</button>
+      </div>
+    </div>
+
+    <div class="rw-today-strip" style="cursor:default;margin-bottom:12px">
+      <div class="rw-today-pill">
+        <small>कुल ऑर्डर (${filteredOrders.length})</small>
+        <strong class="num">${money(sumTotal)}</strong>
+      </div>
+      <div class="rw-today-pill in">
+        <small>जमा मिला</small>
+        <strong class="num">${money(sumPaid)}</strong>
+      </div>
+      <div class="rw-today-pill out">
+        <small>बाक़ी लेना</small>
+        <strong class="num">${money(sumDue)}</strong>
+      </div>
+    </div>
+
+    ${filteredOrders.length ? filteredOrders.map((o) => {
+      const idStr = String(o.id);
+      const isOpen = state.openOrderId === idStr;
+      const total = num(o.total);
+      const paid = num(o.paid);
+      const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+      const hasDue = due > 0.01;
+      const { tag } = formatOrderTag(o);
+      const draft = getOrderPayDraft(state, idStr);
+      const items = Array.isArray(o.items) ? o.items : [];
+      const payments = Array.isArray(o.payments) ? o.payments : [];
+      const dateStr = String(o.order_date || o.created_at || '').slice(0, 10);
+
+      return `
+        <article class="rw-ord-card rw-ord-pro ${isOpen ? 'open' : ''}">
+          <button type="button" class="rw-ord-head" data-ord-item-toggle="${esc(idStr)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+            <div class="rw-ord-left">
+              <div class="rw-ord-rf-title">${esc(tag)}</div>
+              <div class="rw-ord-sub">
+                <span>${ordStatusLabel(o.status)}</span>
+                ${dateStr ? ` · ${fmtDate(dateStr)}` : ''}
+                ${o.phone ? ` · 📞 ${esc(o.phone)}` : ''}
+              </div>
+            </div>
+            <div class="rw-ord-right">
+              <span class="rw-ord-fullamt num">कुल ${money(total)}</span>
+              ${hasDue
+                ? `<span class="rw-ord-due num">बाक़ी ${money(due)}</span>`
+                : `<span class="rw-ord-paid num">✅ पूरा जमा</span>`}
+            </div>
+          </button>
+
+          ${isOpen ? `
+            <div class="rw-ord-body">
+              <div class="rw-summary-3" style="margin-bottom:10px">
+                <div class="rw-summary-cell"><small>कुल ऑर्डर</small><strong class="num">${money(total)}</strong></div>
+                <div class="rw-summary-cell"><small>जमा हुआ</small><strong class="num" style="color:var(--in-dark)">${money(paid)}</strong></div>
+                <div class="rw-summary-cell"><small>बाक़ी रक़म</small><strong class="num" style="color:${hasDue ? 'var(--out-dark)' : 'var(--in-dark)'}">${money(due)}</strong></div>
+              </div>
+
+              ${items.length ? `
+                <div class="rw-ord-items">
+                  ${items.map((it) => `
+                    <div class="rw-ord-item-row">
+                      <div>🛋️ <b>${esc(it.name || 'फ़र्नीचर')}</b>${it.qty > 1 ? ` × ${esc(it.qty)}` : ''}${it.size ? ` · <span>${esc(it.size)}</span>` : ''}</div>
+                      <div class="num" style="font-weight:700">${it.amount ? money(it.amount) : (it.rate ? money(num(it.rate) * Math.max(1, Number(it.qty) || 1)) : '')}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              <div class="rw-ord-meta">
+                ${o.phone ? `<a class="rw-ord-tel" href="tel:${esc(o.phone)}">📞 ${esc(o.phone)}</a>` : ''}
+                ${o.city ? `<span>📍 ${esc(o.city)}</span>` : ''}
+                ${o.invoice_number ? `<span>🧾 बिल: ${esc(o.invoice_number)}</span>` : ''}
+              </div>
+              ${o.address_line ? `<div class="rw-ord-note">🏠 ${esc(o.address_line)}</div>` : ''}
+              ${o.notes ? `<div class="rw-ord-note">📝 ${esc(o.notes)}</div>` : ''}
+
+              ${hasDue ? `
+                <div class="rw-inst-box">
+                  <div class="rw-inst-title">💵 किस्त / बकाया जमा करें</div>
+                  <div class="rw-grid-2">
+                    <div class="rw-field">
+                      <label>मिली रक़म (₹) * (अधिकतम ${money(due)})</label>
+                      <input type="number" inputmode="decimal" class="big-amt" data-opay-amt="${esc(idStr)}" value="${esc(draft.amount)}" placeholder="₹ लिखें">
+                    </div>
+                    <div class="rw-field">
+                      <label>तारीख़</label>
+                      <input type="date" data-opay-date="${esc(idStr)}" value="${esc(draft.entry_date)}">
+                    </div>
+                  </div>
+                  <div class="rw-mode-row" style="margin-bottom:8px">
+                    <button type="button" class="rw-choice-btn in ${draft.mode === 'cash' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:cash">💵 नक़द</button>
+                    <button type="button" class="rw-choice-btn in ${draft.mode === 'upi' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:upi">📲 UPI</button>
+                    <button type="button" class="rw-choice-btn in ${draft.mode === 'bank' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:bank">🏦 बैंक</button>
+                  </div>
+                  ${draft.mode !== 'cash' ? `
+                    <div class="rw-field" style="margin-bottom:8px">
+                      <input type="text" data-opay-ref="${esc(idStr)}" value="${esc(draft.ref)}" placeholder="UTR / रेफ़रेंस नं. (वैकल्पिक)">
+                    </div>
+                  ` : ''}
+                  <button type="button" class="rw-btn in full" data-opay-submit="${esc(idStr)}" ${draft.saving ? 'disabled' : ''}>
+                    ${draft.saving ? '⏳ जमा हो रहा है…' : '✅ किस्त जमा करें व रसीद पाएँ'}
+                  </button>
+                </div>
+              ` : ''}
+
+              <div class="rw-btn-row" style="margin-top:10px">
+                <button type="button" class="rw-btn primary sm" data-ord-bill="${esc(idStr)}:auto">
+                  🧾 ${hasDue ? (paid > 0 ? 'बिल / किस्त रसीद (PDF)' : 'ऑर्डर बिल (PDF)') : 'फाइनल बिल (PDF)'}
+                </button>
+                ${hasDue ? `
+                  <button type="button" class="rw-btn soft sm" data-ord-wa-pay="${esc(idStr)}" style="background:#ECFDF3;border-color:#A7DFBE;color:#14532D">
+                    💬 पेमेंट लिंक भेजें
+                  </button>
+                ` : ''}
+              </div>
+
+              ${payments.length ? `
+                <div class="rw-inst-history">
+                  <div class="rw-inst-hist-hd">पिछला भुगतान विवरण (${payments.length})</div>
+                  ${payments.map((p, pidx) => `
+                    <div class="rw-inst-row">
+                      <span>#${pidx + 1} · ${p.date ? fmtDate(String(p.date).slice(0, 10)) : '—'} · ${payModeText(p.mode)}${p.status === 'pending' ? ' (मंज़ूरी बाकी)' : ''}</span>
+                      <strong class="num" style="color:var(--in-dark)">+${money(p.amount)}</strong>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </article>
+      `;
+    }).join('') : `
+      <div class="rw-card"><div class="rw-empty">कोई मिलता-जुलता ऑर्डर नहीं मिला। ऊपर से नया ऑर्डर बनाएँ या खोज साफ़ करें।</div></div>
+    `}
+  `;
+}
+
+export function bindOrdersView(root, ctx) {
+  const { state, api, money, toast, bootstrap, render, openModal } = ctx;
+  cleanOrderStateDefaults(state);
+  const nf = state.newOrderForm;
+
+  const refreshNewOrderTotals = () => {
+    const c = calcNewOrderTotals(nf);
+    const gt = root.querySelector('#no-grand-total');
+    const st = root.querySelector('#no-sum-tot');
+    const sp = root.querySelector('#no-sum-paid');
+    const sd = root.querySelector('#no-sum-due');
+    if (gt) gt.textContent = money(c.total);
+    if (st) st.textContent = money(c.total);
+    if (sp) sp.textContent = money(c.paid);
+    if (sd) sd.textContent = money(c.due);
+  };
+
+  root.querySelector('#ord-toggle-new')?.addEventListener('click', () => {
+    nf.open = !nf.open;
+    render();
+  });
+  root.querySelector('#no-toggle-more')?.addEventListener('click', () => {
+    nf.showMore = !nf.showMore;
+    render();
+  });
+  root.querySelector('#no-toggle-charges')?.addEventListener('click', () => {
+    nf.showCharges = !nf.showCharges;
+    render();
+  });
+  root.querySelector('#no-date')?.addEventListener('change', (e) => { nf.order_date = e.target.value || state.today; });
+  root.querySelector('#no-name')?.addEventListener('input', (e) => { nf.customer_name = e.target.value; });
+  root.querySelector('#no-phone')?.addEventListener('input', (e) => { nf.phone = e.target.value; });
+  root.querySelector('#no-city')?.addEventListener('input', (e) => { nf.city = e.target.value; });
+  root.querySelector('#no-email')?.addEventListener('input', (e) => { nf.email = e.target.value; });
+  root.querySelector('#no-addr')?.addEventListener('input', (e) => { nf.address_line = e.target.value; });
+  root.querySelector('#no-notes')?.addEventListener('input', (e) => { nf.notes = e.target.value; });
+  root.querySelector('#no-delivery')?.addEventListener('input', (e) => { nf.delivery_charge = e.target.value; refreshNewOrderTotals(); });
+  root.querySelector('#no-discount')?.addEventListener('input', (e) => { nf.discount = e.target.value; refreshNewOrderTotals(); });
+  root.querySelector('#no-paid-now')?.addEventListener('input', (e) => { nf.paid_now = e.target.value; refreshNewOrderTotals(); });
+  root.querySelector('#no-pay-ref')?.addEventListener('input', (e) => { nf.pay_ref = e.target.value; });
+
+  root.querySelectorAll('[data-no-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      nf.payment_mode = b.dataset.noMode;
+      render();
+    });
+  });
+
+  root.querySelectorAll('[data-no-it]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const [idxStr, field] = inp.dataset.noIt.split(':');
+      nf.items[Number(idxStr)][field] = inp.value;
+      if (field === 'qty' || field === 'rate') refreshNewOrderTotals();
+    });
+  });
+  root.querySelector('#no-add-item')?.addEventListener('click', () => {
+    nf.items.push({ name: '', qty: '1', rate: '', size: '' });
+    render();
+  });
+  root.querySelectorAll('[data-no-del-item]').forEach((b) => {
+    b.addEventListener('click', () => {
+      nf.items.splice(Number(b.dataset.noDelItem), 1);
+      render();
+    });
+  });
+
+  root.querySelector('#no-save-btn')?.addEventListener('click', async () => {
+    if (nf.saving) return;
+    const custName = nf.customer_name.trim();
+    if (!custName) {
+      toast('कृपया ग्राहक का नाम लिखें');
+      root.querySelector('#no-name')?.focus();
+      return;
+    }
+    const cleanItems = nf.items
+      .map((it) => ({
+        name: String(it.name || '').trim(),
+        qty: Math.max(1, Math.round(Number(it.qty) || 1)),
+        rate: Number(it.rate),
+        size: String(it.size || '').trim(),
+      }))
+      .filter((it) => it.name && Number.isFinite(it.rate) && it.rate > 0);
+    if (!cleanItems.length) {
+      toast('सामान का नाम और उसका दाम (₹) भरें');
+      return;
+    }
+
+    const paidNow = Math.max(0, num(nf.paid_now));
+    nf.saving = true;
+    render();
+
+    const res = await api('/api/rw/orders', {
+      method: 'POST',
+      body: {
+        order_date: nf.order_date || state.today,
+        customer: {
+          name: custName,
+          phone: nf.phone.trim(),
+          email: nf.email.trim(),
+          address: nf.address_line.trim(),
+          city: nf.city.trim() || 'Jaunpur',
+        },
+        items: cleanItems,
+        delivery_charge: num(nf.delivery_charge),
+        discount: num(nf.discount),
+        notes: nf.notes.trim(),
+        payment: paidNow > 0 ? { amount: paidNow, mode: nf.payment_mode, ref: nf.pay_ref.trim() } : null,
+      },
+    });
+
+    nf.saving = false;
+    if (!res?.ok || !res.order) {
+      toast(res?.error || 'ऑर्डर सेव नहीं हो पाया');
+      render();
+      return;
+    }
+
+    const created = res.order;
+    state.orders = [created, ...(state.orders || []).filter((x) => String(x.id) !== String(created.id))];
+    state.openOrderId = String(created.id);
+    state.newOrderForm = null;
+    cleanOrderStateDefaults(state);
+    toast('✅ नया ऑर्डर सेव हो गया!');
+    await bootstrap({ skipRender: true }).catch(() => {});
+    // Keep created order visible even before next bootstrap sync
+    if (!state.orders.some((x) => String(x.id) === String(created.id))) {
+      state.orders.unshift(created);
+    }
+    render();
+    openBillGeneratorModal(created, ctx, paidNow >= num(created.total) - 0.01 ? 'final_paid' : (paidNow > 0 ? 'installment' : 'new_order'));
+  });
+
+  // Search & filters
+  const searchInp = root.querySelector('#ord-search');
+  searchInp?.addEventListener('input', (e) => {
+    const pos = e.target.selectionStart;
+    state.orderSearch = e.target.value;
+    render();
+    const nextInp = document.getElementById('ord-search');
+    if (nextInp) {
+      nextInp.focus();
+      try { nextInp.setSelectionRange(pos, pos); } catch { /* ignore */ }
+    }
+  });
+  root.querySelector('#ord-search-clr')?.addEventListener('click', () => {
+    state.orderSearch = '';
+    render();
+  });
+  root.querySelectorAll('[data-ord-flt]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.orderFilter = b.dataset.ordFlt;
+      render();
+    });
+  });
+
+  // Expand/collapse existing orders
+  root.querySelectorAll('[data-ord-item-toggle]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const id = String(b.dataset.ordItemToggle || '');
+      state.openOrderId = state.openOrderId === id ? '' : id;
+      render();
+    });
+  });
+
+  // Installment inputs
+  root.querySelectorAll('[data-opay-amt]').forEach((inp) => {
+    inp.addEventListener('input', () => { getOrderPayDraft(state, inp.dataset.opayAmt).amount = inp.value; });
+  });
+  root.querySelectorAll('[data-opay-date]').forEach((inp) => {
+    inp.addEventListener('change', () => { getOrderPayDraft(state, inp.dataset.opayDate).entry_date = inp.value || state.today; });
+  });
+  root.querySelectorAll('[data-opay-ref]').forEach((inp) => {
+    inp.addEventListener('input', () => { getOrderPayDraft(state, inp.dataset.opayRef).ref = inp.value; });
+  });
+  root.querySelectorAll('[data-opay-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const [oid, mode] = b.dataset.opayMode.split(':');
+      getOrderPayDraft(state, oid).mode = mode;
+      render();
+    });
+  });
+
+  root.querySelectorAll('[data-opay-submit]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const oid = String(b.dataset.opaySubmit || '');
+      const ord = (state.orders || []).find((x) => String(x.id) === oid);
+      if (!ord) return;
+      const draft = getOrderPayDraft(state, oid);
+      if (draft.saving) return;
+      const amt = Math.round(num(draft.amount) * 100) / 100;
+      const maxDue = Math.max(0, Math.round((num(ord.total) - num(ord.paid)) * 100) / 100);
+      if (!(amt > 0)) {
+        toast('कृपया मिली हुई रक़म (₹) लिखें');
+        root.querySelector(`[data-opay-amt="${CSS.escape(oid)}"]`)?.focus();
+        return;
+      }
+      if (maxDue > 0 && amt > maxDue + 0.01) {
+        toast(`रक़म बाक़ी (${money(maxDue)}) से ज़्यादा नहीं हो सकती`);
+        return;
+      }
+
+      draft.saving = true;
+      render();
+      const res = await api(`/api/rw/orders/${encodeURIComponent(oid)}/pay`, {
+        method: 'POST',
+        body: {
+          amount: amt,
+          mode: draft.mode,
+          ref: draft.ref.trim(),
+          entry_date: draft.entry_date || state.today,
+        },
+      });
+      draft.saving = false;
+
+      if (!res?.ok) {
+        toast(res?.error || 'किस्त सेव नहीं हो पाई');
+        render();
+        return;
+      }
+
+      const newPay = res.payment || { amount: amt, mode: draft.mode, status: res.status || 'verified', ref: draft.ref.trim(), date: draft.entry_date || state.today };
+      ord.payments = Array.isArray(ord.payments) ? [...ord.payments, newPay] : [newPay];
+      ord.paid = res.paid != null ? num(res.paid) : Math.round((num(ord.paid) + amt) * 100) / 100;
+      ord.due = res.balance != null ? num(res.balance) : Math.max(0, Math.round((num(ord.total) - ord.paid) * 100) / 100);
+      ord.payment_status = ord.due <= 0.01 ? 'paid' : 'partial';
+      if (res.invoice_number) ord.invoice_number = res.invoice_number;
+      delete state.orderPayDrafts[oid];
+
+      toast(ord.due <= 0.01 ? '✅ पूरा भुगतान जमा हो गया!' : `✅ ${money(amt)} किस्त जमा हो गई!`);
+      await bootstrap({ skipRender: true }).catch(() => {});
+      // Preserve updated balance for non-manager staff until manager approves
+      const liveMatch = (state.orders || []).find((x) => String(x.id) === oid);
+      if (liveMatch && num(liveMatch.paid) < num(ord.paid)) {
+        Object.assign(liveMatch, { paid: ord.paid, due: ord.due, payments: ord.payments, payment_status: ord.payment_status, invoice_number: ord.invoice_number });
+      }
+      render();
+      openBillGeneratorModal(ord, ctx, ord.due <= 0.01 ? 'final_paid' : 'installment');
+    });
+  });
+
+  // Bill & payment share buttons
+  root.querySelectorAll('[data-ord-bill]').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const [oid, kind] = b.dataset.ordBill.split(':');
+      const ord = (state.orders || []).find((x) => String(x.id) === oid);
+      if (!ord) return;
+      openBillGeneratorModal(ord, ctx, kind === 'auto' ? '' : kind);
+    });
+  });
+
+  root.querySelectorAll('[data-ord-wa-pay]').forEach((b) => {
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const oid = String(b.dataset.ordWaPay || '');
+      const ord = (state.orders || []).find((x) => String(x.id) === oid);
+      if (!ord) return;
+      const { tag } = formatOrderTag(ord);
+      openWhatsAppPayShare({
+        phone: ord.phone || '',
+        customerName: ord.customer_name || '',
+        amount: num(ord.due) > 0 ? ord.due : '',
+        note: tag,
+        upiId: state.payment_settings?.upi_id || '',
+        merchantName: state.payment_settings?.upi_name || 'Rudra Furniture Mart',
+      });
+    });
+  });
+}
+
+// ============================================================================
+// 2. MONTHLY PROFIT & LOSS ANALYTICS (मासिक लाभ-हानि व अगले माह की योजना)
+// ============================================================================
+function shiftYm(ym, delta) {
+  const [y, m] = String(ym).split('-').map(Number);
+  const d = new Date(Date.UTC(y, (m || 1) - 1 + delta, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+function fmtYm(ym) {
+  const [y, m] = String(ym).split('-').map(Number);
+  const names = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
+  return `${names[(m || 1) - 1] || m} ${y || ''}`;
+}
+
+function classifyExpenseBucket(sub) {
+  if (sub.sub_type === 'attendance_wages') return 'wages';
+  if (sub.sub_type === 'dues_paid') {
+    const lt = String(sub.payload?.liability_type || '').toLowerCase();
+    if (lt === 'carpenter_arrears') return 'wages';
+    if (lt === 'vehicle_rent') return 'transport';
+    if (lt === 'material_supplier' || lt === 'supplier') return 'raw_material';
+    return 'dues_other';
+  }
+  const exps = Array.isArray(sub.payload?.expenses) ? sub.payload.expenses : [];
+  const cat = String(exps[0]?.category_code || sub.category_code || '').toLowerCase();
+  if (cat === 'home_expenses') return 'home_drawings';
+  if (cat === 'raw_material') return 'raw_material';
+  if (['diesel_petrol', 'vehicle_rent', 'loading_unloading', 'furniture_transport'].includes(cat)) return 'transport';
+  if (['electricity', 'machine_repair', 'tools_purchase'].includes(cat)) return 'workshop';
+  if (['customer_site', 'food_refreshments', 'other_expenses'].includes(cat)) return 'site_other';
+  return 'site_other';
+}
+
+function summarizeMonthFinancials(state, ym) {
+  const subs = (state.submissions || []).filter(
+    (s) => s.status !== 'rejected' && String(s.entry_date || '').startsWith(ym)
+  );
+  const monthOrders = (state.orders || []).filter((o) => {
+    const st = String(o.status || '').toLowerCase();
+    if (st === 'cancelled') return false;
+    const od = String(o.order_date || o.created_at || '').slice(0, 7);
+    return od === ym;
+  });
+
+  let cashInTotal = 0;
+  let cashInSales = 0;
+  let cashInRecovery = 0;
+  for (const s of subs) {
+    if (s.entry_group === 'money_in') {
+      const a = num(s.total_amount);
+      cashInTotal += a;
+      if (s.sub_type === 'customer_recovery') cashInRecovery += a;
+      else cashInSales += a;
+    }
+  }
+
+  const bookedSales = monthOrders.reduce((s, o) => s + num(o.total), 0);
+  const orderCollectedInMonth = monthOrders.reduce((s, o) => s + num(o.paid), 0);
+
+  const buckets = {
+    raw_material: 0,
+    wages: 0,
+    transport: 0,
+    workshop: 0,
+    site_other: 0,
+    dues_other: 0,
+    home_drawings: 0,
+  };
+  for (const s of subs) {
+    if (s.entry_group !== 'money_in') {
+      const b = classifyExpenseBucket(s);
+      buckets[b] = (buckets[b] || 0) + num(s.total_amount);
+    }
+  }
+
+  const businessExpense =
+    buckets.raw_material +
+    buckets.wages +
+    buckets.transport +
+    buckets.workshop +
+    buckets.site_other +
+    buckets.dues_other;
+  const homeDrawings = buckets.home_drawings;
+  const cashProfit = Math.round((cashInTotal - businessExpense) * 100) / 100;
+  const accrualBase = bookedSales > 0 ? bookedSales : cashInTotal;
+  const accrualProfit = Math.round((accrualBase - businessExpense) * 100) / 100;
+  const marginPct = accrualBase > 0 ? Math.round((accrualProfit / accrualBase) * 1000) / 10 : 0;
+
+  const breakdown = PNL_CATEGORY_META.map((m) => ({
+    ...m,
+    amount: Math.round(buckets[m.key] * 100) / 100,
+    shareOfCost: businessExpense > 0 ? Math.round((buckets[m.key] / businessExpense) * 1000) / 10 : 0,
+    shareOfRev: accrualBase > 0 ? Math.round((buckets[m.key] / accrualBase) * 1000) / 10 : 0,
+  })).sort((a, b) => b.amount - a.amount);
+
+  return {
+    ym,
+    orderCount: monthOrders.length,
+    bookedSales: Math.round(bookedSales * 100) / 100,
+    orderCollectedInMonth: Math.round(orderCollectedInMonth * 100) / 100,
+    cashInTotal: Math.round(cashInTotal * 100) / 100,
+    cashInSales: Math.round(cashInSales * 100) / 100,
+    cashInRecovery: Math.round(cashInRecovery * 100) / 100,
+    businessExpense: Math.round(businessExpense * 100) / 100,
+    homeDrawings: Math.round(homeDrawings * 100) / 100,
+    cashProfit,
+    accrualProfit,
+    marginPct,
+    breakdown,
+    topDrain: breakdown[0] && breakdown[0].amount > 0 ? breakdown[0] : null,
+  };
+}
+
+export function renderProfitLossView(ctx) {
+  const { state, esc, money } = ctx;
+  cleanOrderStateDefaults(state);
+  const ym = state.analyticsMonth || state.today.slice(0, 7);
+  const prevYm = shiftYm(ym, -1);
+  const nextYm = shiftYm(ym, 1);
+
+  const cur = summarizeMonthFinancials(state, ym);
+  const prev = summarizeMonthFinancials(state, prevYm);
+
+  const totalReceivables = (state.orders || []).reduce((s, o) => s + Math.max(0, num(o.due)), 0);
+  const allPayables = (state.creditors || []).reduce((s, c) => s + Math.max(0, num(c.remaining_due)), 0);
+
+  // Investment & Next-Month Recommendations derived from real data
+  const recommendations = [];
+  const rawShare = cur.breakdown.find((b) => b.key === 'raw_material');
+  const wageShare = cur.breakdown.find((b) => b.key === 'wages');
+  const transShare = cur.breakdown.find((b) => b.key === 'transport');
+
+  if (cur.topDrain) {
+    recommendations.push({
+      title: `सबसे बड़ा खर्च: ${cur.topDrain.label} (${cur.topDrain.shareOfCost}%)`,
+      action: cur.topDrain.tip,
+    });
+  }
+  if (rawShare && rawShare.shareOfRev > 45) {
+    recommendations.push({
+      title: `कच्चा माल बिक्री का ${rawShare.shareOfRev}% ले रहा है`,
+      action: 'नए स्टॉक के बजाय थोक प्लाई/हार्डवेयर और ऑफ़कट लकड़ी के दोबारा इस्तेमाल में निवेश करें।',
+    });
+  } else if (cur.marginPct >= 18) {
+    recommendations.push({
+      title: `मुनाफ़ा मार्जिन स्वस्थ (${cur.marginPct}%)`,
+      action: 'बिकने वाले तेज़ मॉडल (डबल बेड / अलमारी) का 10–15% तैयार स्टॉक व WhatsApp मार्केटिंग में लगाएँ।',
+    });
+  }
+  if (transShare && transShare.shareOfRev > 8) {
+    recommendations.push({
+      title: `ढुलाई व डीजल खर्च ${transShare.shareOfRev}% तक पहुंचा`,
+      action: 'बदलापुर व जौनपुर शहर की डिलीवरी को सप्ताह के 2 तय दिनों में एक साथ भेजें।',
+    });
+  }
+  if (totalReceivables > 0) {
+    recommendations.push({
+      title: `ग्राहकों पर ${money(totalReceivables)} बाक़ी है`,
+      action: `नए उधार से पहले 50% वसूली (${money(totalReceivables * 0.5)}) का लक्ष्य रखें — इससे कार्यशील पूँजी (Working Capital) खुलेगी।`,
+    });
+  }
+  if (wageShare && wageShare.shareOfCost > 38) {
+    recommendations.push({
+      title: `मज़दूरी कुल खर्च का ${wageShare.shareOfCost}% है`,
+      action: 'पावर टूल्स/सैंडर अपग्रेड पर छोटा निवेश करने से कारीगरों का काम 20% तेज़ हो सकता है।',
+    });
+  }
+  if (!recommendations.length) {
+    recommendations.push({
+      title: 'नियमित हिसाब व ऑर्डर ट्रैकिंग जारी रखें',
+      action: 'हर छोटे खर्च और हर नए ऑर्डर की एंट्री ऐप में डालें ताकि सही बचत और निवेश सलाह मिल सके।',
+    });
+  }
+
+  const nextPlaybook = SEASONAL_PLAYBOOK[Number(nextYm.split('-')[1]) || 1];
+  const plansStore = loadJsonStore(PNL_PLAN_KEY, {});
+  const nextPlan = plansStore[nextYm] || {
+    salesTarget: cur.bookedSales > 0 ? String(Math.round(cur.bookedSales * 1.15)) : '',
+    materialBudget: '',
+    marketingBudget: '',
+  };
+  const plannedSales = num(nextPlan.salesTarget);
+  const plannedExp = num(nextPlan.materialBudget) + num(nextPlan.marketingBudget);
+  const projMargin = cur.marginPct > 5 && cur.marginPct < 55 ? cur.marginPct : 22;
+  const estNextProfit = plannedSales > 0 ? Math.round((plannedSales * (projMargin / 100)) * 100) / 100 : 0;
+
+  const profitDelta = cur.accrualProfit - prev.accrualProfit;
+
+  return `
+    <div class="rw-view-head">
+      <h1 class="rw-view-title">📈 मासिक लाभ-हानि</h1>
+    </div>
+
+    <div class="rw-date-nav">
+      <button type="button" class="rw-nav-step" id="pnl-m-prev">◀</button>
+      <input type="month" id="pnl-month" value="${esc(ym)}">
+      <button type="button" class="rw-nav-step" id="pnl-m-now">इस माह</button>
+      <button type="button" class="rw-nav-step" id="pnl-m-next">▶</button>
+    </div>
+
+    <!-- Executive Summary Grid -->
+    <section class="rw-analytics-grid">
+      <div class="rw-kpi-card">
+        <div class="rw-kpi-lbl">ऑर्डर बुक बिक्री (${cur.orderCount})</div>
+        <div class="rw-kpi-val num">${money(cur.bookedSales)}</div>
+        <div class="rw-kpi-sub">नक़द/UPI आया: <span class="num">${money(cur.cashInTotal)}</span></div>
+      </div>
+      <div class="rw-kpi-card">
+        <div class="rw-kpi-lbl">व्यापारिक कुल खर्च</div>
+        <div class="rw-kpi-val num" style="color:var(--out-dark)">${money(cur.businessExpense)}</div>
+        <div class="rw-kpi-sub">पिछला माह: <span class="num">${money(prev.businessExpense)}</span></div>
+      </div>
+      <div class="rw-kpi-card">
+        <div class="rw-kpi-lbl">शुद्ध अनुमानित लाभ</div>
+        <div class="rw-kpi-val num" style="color:${cur.accrualProfit >= 0 ? 'var(--in-dark)' : 'var(--danger)'}">
+          ${cur.accrualProfit < 0 ? '-' : ''}${money(Math.abs(cur.accrualProfit))}
+        </div>
+        <div class="rw-kpi-sub">मार्जिन: <strong class="num">${cur.marginPct}%</strong> ${prev.businessExpense || prev.bookedSales ? `· पिछला माह ${profitDelta >= 0 ? '+' : '-'}${money(Math.abs(profitDelta))}` : ''}</div>
+      </div>
+      <div class="rw-kpi-card">
+        <div class="rw-kpi-lbl">नक़द स्थिति (आया − गया)</div>
+        <div class="rw-kpi-val num" style="color:${cur.cashProfit >= 0 ? 'var(--in-dark)' : 'var(--out-dark)'}">
+          ${cur.cashProfit < 0 ? '-' : ''}${money(Math.abs(cur.cashProfit))}
+        </div>
+        <div class="rw-kpi-sub">वसूली: <span class="num">${money(cur.cashInRecovery)}</span>${cur.homeDrawings > 0 ? ` · घर खर्च: ${money(cur.homeDrawings)}` : ''}</div>
+      </div>
+    </section>
+
+    <!-- Resource Drain Breakdown -->
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <h2>🔍 पैसा और संसाधन कहाँ ज़्यादा जा रहा है</h2>
+      </div>
+      ${cur.businessExpense > 0 ? `
+        ${cur.topDrain ? `
+          <div class="rw-highlight-banner">
+            <strong>सबसे बड़ा खर्च मद: ${esc(cur.topDrain.label)}</strong>
+            <span>कुल खर्च का <b>${cur.topDrain.shareOfCost}%</b> (<span class="num">${money(cur.topDrain.amount)}</span>) इसी में लगा।</span>
+          </div>
+        ` : ''}
+        <div class="rw-bars-list">
+          ${cur.breakdown.filter((b) => b.amount > 0).map((b) => `
+            <div class="rw-bar-row">
+              <div class="rw-bar-head">
+                <span class="rw-bar-name">${esc(b.label)}</span>
+                <span class="rw-bar-val num">${money(b.amount)} · ${b.shareOfCost}%</span>
+              </div>
+              <div class="rw-bar-track">
+                <div class="rw-bar-fill" style="width:${Math.max(4, Math.min(100, b.shareOfCost))}%;background:${b.color}"></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : `<div class="rw-empty">${esc(fmtYm(ym))} में अभी कोई व्यापारिक खर्च दर्ज नहीं है।</div>`}
+    </section>
+
+    <!-- Receivables vs Payables -->
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <h2>⚖️ बाक़ी लेना बनाम देना (कुल स्थिति)</h2>
+      </div>
+      <div class="rw-summary-3">
+        <div class="rw-summary-cell"><small>ग्राहकों से लेना</small><strong class="num" style="color:var(--in-dark)">${money(totalReceivables)}</strong></div>
+        <div class="rw-summary-cell"><small>सप्लायर को देना</small><strong class="num" style="color:var(--out-dark)">${money(allPayables)}</strong></div>
+        <div class="rw-summary-cell"><small>शुद्ध बकाया अंतर</small><strong class="num">${totalReceivables - allPayables < 0 ? '-' : ''}${money(Math.abs(totalReceivables - allPayables))}</strong></div>
+      </div>
+    </section>
+
+    <!-- Investment & Action Plan -->
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <h2>💡 कहाँ निवेश करें व लाभ कैसे बढ़ाएँ</h2>
+      </div>
+      <div class="rw-advice-list">
+        ${recommendations.map((rec, idx) => `
+          <div class="rw-advice-item">
+            <div class="rw-advice-num">${idx + 1}</div>
+            <div>
+              <div class="rw-advice-title">${esc(rec.title)}</div>
+              <div class="rw-advice-desc">${esc(rec.action)}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+
+    <!-- Next Month Target & Budget Planner -->
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <h2>🗓️ अगले महीने (${esc(fmtYm(nextYm))}) की योजना</h2>
+      </div>
+      <div class="rw-season-note">
+        <strong>सीज़न फोकस: ${esc(nextPlaybook.season)}</strong>
+        <div>🎯 ${esc(nextPlaybook.focus)}</div>
+      </div>
+      <div class="rw-grid-2 stack-sm" style="margin-top:10px">
+        <div class="rw-field">
+          <label>अगले माह बिक्री लक्ष्य (₹)</label>
+          <input type="number" inputmode="decimal" id="pnl-next-sales" value="${esc(nextPlan.salesTarget)}" placeholder="₹ लिखें">
+        </div>
+        <div class="rw-field">
+          <label>कच्चा माल निवेश बजट (₹)</label>
+          <input type="number" inputmode="decimal" id="pnl-next-mat" value="${esc(nextPlan.materialBudget)}" placeholder="₹ लिखें">
+        </div>
+      </div>
+      <div class="rw-field">
+        <label>प्रचार व शोरूम अपग्रेड बजट (₹)</label>
+        <input type="number" inputmode="decimal" id="pnl-next-mkt" value="${esc(nextPlan.marketingBudget)}" placeholder="₹ लिखें">
+      </div>
+      <div class="rw-summary-3" id="pnl-plan-summary">
+        <div class="rw-summary-cell"><small>लक्ष्य बिक्री</small><strong class="num">${money(plannedSales)}</strong></div>
+        <div class="rw-summary-cell"><small>नियोजित निवेश</small><strong class="num">${money(plannedExp)}</strong></div>
+        <div class="rw-summary-cell"><small>अनुमानित लाभ (${projMargin}%)</small><strong class="num" style="color:var(--in-dark)">${money(estNextProfit)}</strong></div>
+      </div>
+    </section>
+  `;
+}
+
+export function bindProfitLossView(root, ctx) {
+  const { state, money, render } = ctx;
+  cleanOrderStateDefaults(state);
+  const ym = state.analyticsMonth || state.today.slice(0, 7);
+  const nextYm = shiftYm(ym, 1);
+
+  root.querySelector('#pnl-m-prev')?.addEventListener('click', () => { state.analyticsMonth = shiftYm(ym, -1); render(); });
+  root.querySelector('#pnl-m-next')?.addEventListener('click', () => { state.analyticsMonth = shiftYm(ym, 1); render(); });
+  root.querySelector('#pnl-m-now')?.addEventListener('click', () => { state.analyticsMonth = state.today.slice(0, 7); render(); });
+  root.querySelector('#pnl-month')?.addEventListener('change', (e) => {
+    state.analyticsMonth = e.target.value || state.today.slice(0, 7);
+    render();
+  });
+
+  const updateNextPlan = () => {
+    const store = loadJsonStore(PNL_PLAN_KEY, {});
+    const salesTarget = root.querySelector('#pnl-next-sales')?.value || '';
+    const materialBudget = root.querySelector('#pnl-next-mat')?.value || '';
+    const marketingBudget = root.querySelector('#pnl-next-mkt')?.value || '';
+    store[nextYm] = { salesTarget, materialBudget, marketingBudget };
+    saveJsonStore(PNL_PLAN_KEY, store);
+
+    const plannedSales = num(salesTarget);
+    const plannedExp = num(materialBudget) + num(marketingBudget);
+    const cur = summarizeMonthFinancials(state, ym);
+    const projMargin = cur.marginPct > 5 && cur.marginPct < 55 ? cur.marginPct : 22;
+    const estNextProfit = plannedSales > 0 ? Math.round((plannedSales * (projMargin / 100)) * 100) / 100 : 0;
+    const sumBox = root.querySelector('#pnl-plan-summary');
+    if (sumBox) {
+      sumBox.innerHTML = `
+        <div class="rw-summary-cell"><small>लक्ष्य बिक्री</small><strong class="num">${money(plannedSales)}</strong></div>
+        <div class="rw-summary-cell"><small>नियोजित निवेश</small><strong class="num">${money(plannedExp)}</strong></div>
+        <div class="rw-summary-cell"><small>अनुमानित लाभ (${projMargin}%)</small><strong class="num" style="color:var(--in-dark)">${money(estNextProfit)}</strong></div>
+      `;
+    }
+  };
+  root.querySelector('#pnl-next-sales')?.addEventListener('input', updateNextPlan);
+  root.querySelector('#pnl-next-mat')?.addEventListener('input', updateNextPlan);
+  root.querySelector('#pnl-next-mkt')?.addEventListener('input', updateNextPlan);
+}
+
+// ============================================================================
+// 3. MARKETING MENU (मार्केटिंग, ग्राहक विश्लेषण व टारगेट प्रोडक्ट)
+// ============================================================================
+function buildCustomerAnalytics(orders) {
+  const byCustomer = new Map();
+  const cityCounts = new Map();
+
+  for (const o of orders) {
+    if (String(o.status || '').toLowerCase() === 'cancelled') continue;
+    const phone = String(o.phone || '').replace(/\D/g, '').slice(-10);
+    const name = String(o.customer_name || 'ग्राहक').trim();
+    const key = phone || name.toLowerCase();
+    if (!key) continue;
+
+    if (!byCustomer.has(key)) {
+      byCustomer.set(key, {
+        key,
+        name,
+        phone,
+        city: String(o.city || '').trim() || 'Jaunpur',
+        orderCount: 0,
+        totalSpent: 0,
+        totalDue: 0,
+        lastDate: '',
+        latestOrder: o,
+        products: new Set(),
+      });
+    }
+    const c = byCustomer.get(key);
+    c.orderCount += 1;
+    c.totalSpent += num(o.total);
+    c.totalDue += Math.max(0, num(o.due));
+    const od = String(o.order_date || o.created_at || '').slice(0, 10);
+    if (od >= c.lastDate) {
+      c.lastDate = od;
+      c.latestOrder = o;
+    }
+    for (const it of Array.isArray(o.items) ? o.items : []) {
+      if (it?.name) c.products.add(it.name);
+    }
+    if (c.city) cityCounts.set(c.city, (cityCounts.get(c.city) || 0) + 1);
+  }
+
+  const list = [...byCustomer.values()];
+  const repeatCount = list.filter((c) => c.orderCount > 1).length;
+  const avgOrderVal = orders.length
+    ? Math.round((orders.reduce((s, o) => s + num(o.total), 0) / orders.length) * 100) / 100
+    : 0;
+  const topCities = [...cityCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+
+  const dueCustomers = [...list].filter((c) => c.totalDue > 0.01).sort((a, b) => b.totalDue - a.totalDue).slice(0, 12);
+  const vipCustomers = [...list].filter((c) => c.totalSpent >= 15000 || c.orderCount > 1).sort((a, b) => b.totalSpent - a.totalSpent).slice(0, 12);
+  const referralCustomers = [...list].filter((c) => c.totalDue <= 0.01 && c.totalSpent > 0).sort((a, b) => b.lastDate.localeCompare(a.lastDate)).slice(0, 12);
+
+  return {
+    totalCustomers: list.length,
+    repeatCount,
+    avgOrderVal,
+    topCities,
+    dueCustomers,
+    vipCustomers,
+    referralCustomers,
+  };
+}
+
+function buildProductAnalytics(orders, catalogProducts) {
+  const prodMap = new Map();
+  for (const o of orders) {
+    if (String(o.status || '').toLowerCase() === 'cancelled') continue;
+    for (const it of Array.isArray(o.items) ? o.items : []) {
+      const pname = String(it?.name || '').trim();
+      if (!pname) continue;
+      const key = pname.toLowerCase();
+      if (!prodMap.has(key)) prodMap.set(key, { name: pname, qty: 0, orderCount: 0, revenue: 0 });
+      const p = prodMap.get(key);
+      const q = Math.max(1, Number(it.qty) || 1);
+      const rev = num(it.amount) || (q * num(it.rate));
+      p.qty += q;
+      p.orderCount += 1;
+      p.revenue += rev;
+    }
+  }
+  const soldList = [...prodMap.values()];
+  const byQty = [...soldList].sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 6);
+  const byRevenue = [...soldList].sort((a, b) => b.revenue - a.revenue).slice(0, 6);
+
+  // Catalog items not yet sold recently — prime push targets!
+  const soldKeys = new Set(soldList.map((p) => p.name.toLowerCase()));
+  const untapped = (catalogProducts || []).filter((cp) => !soldKeys.has(cp.name.toLowerCase())).slice(0, 6);
+
+  return { byQty, byRevenue, untapped };
+}
+
+export function renderMarketingView(ctx) {
+  const { state, esc, money } = ctx;
+  cleanOrderStateDefaults(state);
+  const ym = state.analyticsMonth || state.today.slice(0, 7);
+  const mNum = Number(ym.split('-')[1]) || 1;
+  const play = SEASONAL_PLAYBOOK[mNum] || SEASONAL_PLAYBOOK[1];
+
+  const orders = (state.orders || []).filter((o) => String(o.status || '').toLowerCase() !== 'cancelled');
+  const custData = buildCustomerAnalytics(orders);
+  const prodData = buildProductAnalytics(orders, state.products || []);
+
+  const checksStore = loadJsonStore(MKT_CHECK_KEY, {});
+  const monthChecks = checksStore[ym] || {};
+
+  const templates = [
+    {
+      id: 'wedding',
+      title: '💍 शादी / गृह प्रवेश पैकेज (ऑर्डर बढ़ाने हेतु)',
+      text: `🙏 नमस्ते! *रुद्र फ़र्नीचर मार्ट, जौनपुर* (1999 से आपका विश्वास) की ओर से विशेष सूचना।\n\n${play.hook}\n✅ पक्का सागौन व शीशम लकड़ी\n✅ कारखाना दाम पर सीधा फ़र्नीचर\n\nकैटलॉग देखें: ${SHOP_INFO.siteUrl}\nऑनलाइन बुकिंग/भुगतान: ${PAY_LINK_URL}\nसंपर्क: 9451713626`,
+    },
+    {
+      id: 'referral',
+      title: '🤝 ₹500 रेफ़रल स्कीम (पुराने ग्राहकों से नए ग्राहक)',
+      text: `🙏 नमस्ते जी! *रुद्र फ़र्नीचर मार्ट* से जुड़ने के लिए धन्यवाद।\n\nअगर आपके परिवार या पहचान में किसी को बेड, सोफ़ा, अलमारी या डाइनिंग चाहिए, तो उन्हें हमारा नाम बताएँ — उनके ऑर्डर पर *आपको ₹500 नक़द रेफ़रल इनाम* मिलेगा!\n\nडिज़ाइन देखें: ${SHOP_INFO.siteUrl}\nसंपर्क: 9451713626`,
+    },
+    {
+      id: 'upsell',
+      title: '🛋️ कॉम्बो व रिपीट ग्राहक ऑफ़र',
+      text: `नमस्ते जी! आपके घर के पुराने फ़र्नीचर से मेल खाती नई डाइनिंग टेबल, ड्रेसिंग या स्टडी यूनिट कारखाने में तैयार हैं।\n\nपुराने ग्राहकों के लिए विशेष सुविधा और प्राथमिकता डिलीवरी!\nऑनलाइन देखें: ${SHOP_INFO.siteUrl}`,
+    },
+  ];
+
+  const segList =
+    state.mktCustSeg === 'vip' ? custData.vipCustomers :
+    state.mktCustSeg === 'referral' ? custData.referralCustomers :
+    custData.dueCustomers;
+
+  return `
+    <div class="rw-view-head">
+      <h1 class="rw-view-title">📣 मार्केटिंग व ग्रोथ</h1>
+    </div>
+
+    <div class="rw-seg">
+      <button type="button" class="${state.mktFocusTab === 'customers' ? 'active' : ''}" data-mkt-tab="customers">👥 ग्राहक विश्लेषण</button>
+      <button type="button" class="${state.mktFocusTab === 'products' ? 'active' : ''}" data-mkt-tab="products">🛋️ टारगेट प्रोडक्ट</button>
+      <button type="button" class="${state.mktFocusTab === 'plan' ? 'active' : ''}" data-mkt-tab="plan">🚀 मासिक प्लान</button>
+    </div>
+
+    ${state.mktFocusTab === 'customers' ? `
+      <section class="rw-analytics-grid">
+        <div class="rw-kpi-card">
+          <div class="rw-kpi-lbl">कुल ग्राहक</div>
+          <div class="rw-kpi-val num">${custData.totalCustomers}</div>
+          <div class="rw-kpi-sub">दोबारा खरीदने वाले: <strong class="num">${custData.repeatCount}</strong></div>
+        </div>
+        <div class="rw-kpi-card">
+          <div class="rw-kpi-lbl">औसत ऑर्डर रक़म</div>
+          <div class="rw-kpi-val num">${money(custData.avgOrderVal)}</div>
+          <div class="rw-kpi-sub">${custData.topCities[0] ? `शीर्ष क्षेत्र: ${esc(custData.topCities[0][0])}` : 'जौनपुर क्षेत्र'}</div>
+        </div>
+      </section>
+
+      ${custData.topCities.length ? `
+        <section class="rw-card" style="padding:12px">
+          <div style="font-size:12.5px;font-weight:800;color:var(--ink-soft);margin-bottom:6px">📍 मुख्य ग्राहक क्षेत्र (यहाँ प्रचार बढ़ाएँ)</div>
+          <div class="rw-city-row">
+            ${custData.topCities.map(([city, cnt]) => `<span class="rw-city-item"><b>${esc(city)}</b> · ${cnt} ऑर्डर</span>`).join('')}
+          </div>
+        </section>
+      ` : ''}
+
+      <section class="rw-card">
+        <div class="rw-card-head">
+          <h2>🎯 ग्राहक कार्रवाई सूची (1-टैप WhatsApp)</h2>
+        </div>
+        <div class="rw-mode-row" style="margin-bottom:10px">
+          <button type="button" class="rw-choice-btn out ${state.mktCustSeg === 'due' ? 'active' : ''}" data-mkt-seg="due">⏳ बाक़ी (${custData.dueCustomers.length})</button>
+          <button type="button" class="rw-choice-btn in ${state.mktCustSeg === 'vip' ? 'active' : ''}" data-mkt-seg="vip">⭐ बड़े ग्राहक (${custData.vipCustomers.length})</button>
+          <button type="button" class="rw-choice-btn in ${state.mktCustSeg === 'referral' ? 'active' : ''}" data-mkt-seg="referral">🤝 रेफ़रल (${custData.referralCustomers.length})</button>
+        </div>
+
+        ${segList.length ? segList.map((c) => {
+          const { tag } = formatOrderTag(c.latestOrder);
+          const cleanPh = c.phone ? `91${c.phone}` : '';
+          let msg = '';
+          if (state.mktCustSeg === 'due') {
+            msg = `नमस्ते ${c.name} जी, *Rudra Furniture Mart* में आपके ऑर्डर (${tag}) का बाक़ी ${money(c.totalDue)} शेष है।\nऑनलाइन UPI से भरने हेतु: ${PAY_LINK_URL}`;
+          } else if (state.mktCustSeg === 'vip') {
+            msg = `नमस्ते ${c.name} जी! *Rudra Furniture Mart* से आपके पुराने विश्वास हेतु धन्यवाद। हमारे नए सोफ़ा, डाइनिंग व अलमारी कलेक्शन देखें: ${SHOP_INFO.siteUrl}`;
+          } else {
+            msg = `नमस्ते ${c.name} जी! उम्मीद है हमारा फ़र्नीचर आपको पसंद आ रहा होगा। पहचान में किसी को नया फ़र्नीचर दिलाने पर आपको *₹500 रेफ़रल इनाम* मिलेगा! ${SHOP_INFO.siteUrl}`;
+          }
+          const waHref = `https://wa.me/${cleanPh}?text=${encodeURIComponent(msg)}`;
+          return `
+            <div class="rw-mkt-row">
+              <div style="min-width:0;flex:1">
+                <div style="font-weight:800;font-size:14.5px;color:var(--walnut)">${esc(c.name)} ${c.city ? `· <span style="font-weight:600;color:var(--ink-soft)">${esc(c.city)}</span>` : ''}</div>
+                <div style="font-size:12.5px;color:var(--ink-soft)">
+                  ${c.orderCount} ऑर्डर · कुल ${money(c.totalSpent)}${c.totalDue > 0.01 ? ` · <strong style="color:var(--out-dark)">बाक़ी ${money(c.totalDue)}</strong>` : ''}
+                </div>
+              </div>
+              <a class="rw-btn soft sm" href="${waHref}" target="_blank" rel="noopener noreferrer" style="background:#ECFDF3;border-color:#A7DFBE;color:#14532D;text-decoration:none">
+                💬 भेजें
+              </a>
+            </div>
+          `;
+        }).join('') : `<div class="rw-empty">इस श्रेणी में अभी कोई ग्राहक नहीं है।</div>`}
+      </section>
+    ` : state.mktFocusTab === 'products' ? `
+      <section class="rw-card">
+        <div class="rw-card-head">
+          <h2>🏆 सबसे ज़्यादा बिकने वाले टारगेट प्रोडक्ट</h2>
+        </div>
+        ${prodData.byQty.length ? `
+          <div class="rw-bars-list">
+            ${prodData.byQty.map((p, i) => `
+              <div class="rw-mkt-row">
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:800;font-size:14.5px">${i + 1}. ${esc(p.name)}</div>
+                  <div style="font-size:12.5px;color:var(--ink-soft)">${p.qty} पीस बिके · ${p.orderCount} ऑर्डर</div>
+                </div>
+                <strong class="num" style="color:var(--in-dark)">${money(p.revenue)}</strong>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<div class="rw-empty">ऑर्डर जुड़ने पर शीर्ष प्रोडक्ट यहाँ दिखेंगे।</div>`}
+      </section>
+
+      <section class="rw-card">
+        <div class="rw-card-head">
+          <h2>💎 हाई-वैल्यू फ़ोकस व कॉम्बो सुझाव</h2>
+        </div>
+        ${prodData.byRevenue.length ? prodData.byRevenue.slice(0, 4).map((p) => `
+          <div class="rw-mkt-row">
+            <div>
+              <strong>${esc(p.name)}</strong>
+              <div style="font-size:12px;color:var(--ink-soft)">औसत बिल: ${money(p.orderCount ? p.revenue / p.orderCount : p.revenue)} · इन उत्पादों के साथ साइड-टेबल / ड्रेसिंग कॉम्बो पिच करें</div>
+            </div>
+            <strong class="num">${money(p.revenue)}</strong>
+          </div>
+        `).join('') : ''}
+        ${prodData.untapped.length ? `
+          <div class="rw-highlight-banner" style="margin-top:10px">
+            <strong>कैटलॉग में मौजूद — इन पर प्रचार बढ़ाएँ:</strong>
+            <span>${prodData.untapped.map((u) => esc(u.name)).join(' · ')}</span>
+          </div>
+        ` : ''}
+      </section>
+    ` : `
+      <section class="rw-card">
+        <div class="rw-card-head">
+          <h2>🎯 ${esc(fmtYm(ym))} की मार्केटिंग रणनीति</h2>
+        </div>
+        <div class="rw-season-note">
+          <strong>${esc(play.season)}</strong>
+          <div><b>टारगेट प्रोडक्ट:</b> ${esc(play.focus)}</div>
+          <div style="margin-top:4px"><b>ग्राहक आकर्षण संदेश:</b> ${esc(play.hook)}</div>
+        </div>
+
+        <div style="font-size:13.5px;font-weight:800;color:var(--walnut);margin:14px 0 8px">✅ मासिक एक्शन चेकलिस्ट (टिक करें)</div>
+        <div class="rw-checklist">
+          ${MKT_CHECKLIST_ITEMS.map((item) => {
+            const checked = Boolean(monthChecks[item.id]);
+            return `
+              <button type="button" class="rw-check-row ${checked ? 'done' : ''}" data-mkt-chk="${esc(item.id)}">
+                <span class="rw-check-box">${checked ? '✓' : ''}</span>
+                <span>${esc(item.title)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="rw-card">
+        <div class="rw-card-head">
+          <h2>📲 बने-बनाए WhatsApp प्रचार संदेश</h2>
+        </div>
+        ${templates.map((tpl) => `
+          <div class="rw-tpl-card">
+            <div class="rw-tpl-title">${esc(tpl.title)}</div>
+            <pre class="rw-tpl-text">${esc(tpl.text)}</pre>
+            <div class="rw-btn-row">
+              <button type="button" class="rw-btn soft sm" data-mkt-copy="${esc(tpl.id)}">📋 कॉपी करें</button>
+              <a class="rw-btn in sm" href="https://wa.me/?text=${encodeURIComponent(tpl.text)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;flex:1">💬 WhatsApp शेयर</a>
+            </div>
+          </div>
+        `).join('')}
+      </section>
+    `}
+  `;
+}
+
+export function bindMarketingView(root, ctx) {
+  const { state, toast, render } = ctx;
+  cleanOrderStateDefaults(state);
+  const ym = state.analyticsMonth || state.today.slice(0, 7);
+  const mNum = Number(ym.split('-')[1]) || 1;
+  const play = SEASONAL_PLAYBOOK[mNum] || SEASONAL_PLAYBOOK[1];
+
+  root.querySelectorAll('[data-mkt-tab]').forEach((b) => {
+    b.addEventListener('click', () => { state.mktFocusTab = b.dataset.mktTab; render(); });
+  });
+  root.querySelectorAll('[data-mkt-seg]').forEach((b) => {
+    b.addEventListener('click', () => { state.mktCustSeg = b.dataset.mktSeg; render(); });
+  });
+  root.querySelectorAll('[data-mkt-chk]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const id = b.dataset.mktChk;
+      const store = loadJsonStore(MKT_CHECK_KEY, {});
+      if (!store[ym]) store[ym] = {};
+      store[ym][id] = !store[ym][id];
+      saveJsonStore(MKT_CHECK_KEY, store);
+      render();
+    });
+  });
+
+  const tplTexts = {
+    wedding: `🙏 नमस्ते! *रुद्र फ़र्नीचर मार्ट, जौनपुर* (1999 से आपका विश्वास) की ओर से विशेष सूचना।\n\n${play.hook}\n✅ पक्का सागौन व शीशम लकड़ी\n✅ कारखाना दाम पर सीधा फ़र्नीचर\n\nकैटलॉग देखें: ${SHOP_INFO.siteUrl}\nऑनलाइन बुकिंग/भुगतान: ${PAY_LINK_URL}\nसंपर्क: 9451713626`,
+    referral: `🙏 नमस्ते जी! *रुद्र फ़र्नीचर मार्ट* से जुड़ने के लिए धन्यवाद।\n\nअगर आपके परिवार या पहचान में किसी को बेड, सोफ़ा, अलमारी या डाइनिंग चाहिए, तो उन्हें हमारा नाम बताएँ — उनके ऑर्डर पर *आपको ₹500 नक़द रेफ़रल इनाम* मिलेगा!\n\nडिज़ाइन देखें: ${SHOP_INFO.siteUrl}\nसंपर्क: 9451713626`,
+    upsell: `नमस्ते जी! आपके घर के पुराने फ़र्नीचर से मेल खाती नई डाइनिंग टेबल, ड्रेसिंग या स्टडी यूनिट कारखाने में तैयार हैं।\n\nपुराने ग्राहकों के लिए विशेष सुविधा और प्राथमिकता डिलीवरी!\nऑनलाइन देखें: ${SHOP_INFO.siteUrl}`,
+  };
+  root.querySelectorAll('[data-mkt-copy]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const txt = tplTexts[b.dataset.mktCopy] || '';
+      try {
+        await navigator.clipboard.writeText(txt);
+        toast('प्रचार संदेश कॉपी हो गया ✓');
+      } catch {
+        toast('टेक्स्ट कॉपी करें');
+      }
+    });
+  });
+}
