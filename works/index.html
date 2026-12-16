@@ -37,11 +37,29 @@
 </head>
 <body>
   <header class="rw-topbar" id="rw-topbar"></header>
-  <main id="rw-root"></main>
+  <main id="rw-root">
+    <div style="padding:36px 20px;text-align:center;font-family:inherit;color:#2C1B10">
+      <div style="font-size:20px;font-weight:800">RUDRA WORKS</div>
+      <div id="rw-boot-msg" style="margin-top:6px;font-size:14px;color:#6E5A49">खुल रहा है…</div>
+      <div id="rw-boot-fix" hidden style="margin-top:16px">
+        <button type="button" onclick="(async function(){try{if('serviceWorker' in navigator){var rs=await navigator.serviceWorker.getRegistrations();for(var r of rs)await r.unregister();}if('caches' in window){var ks=await caches.keys();for(var k of ks)if(k.indexOf('rudra-works')===0)await caches.delete(k);}}catch(e){}location.reload();})()" style="min-height:46px;padding:10px 18px;border-radius:12px;border:0;background:#2C1B10;color:#FFF7EB;font:800 15px inherit;cursor:pointer">🔄 फिर से खोलें (Reload)</button>
+      </div>
+    </div>
+  </main>
   <nav class="rw-bottom-nav" id="rw-bottom-nav" hidden></nav>
   <div id="rw-modal-root"></div>
   <div id="rw-toast" class="rw-toast" hidden role="status" aria-live="polite"></div>
 
-  <script type="module" src="works.js?v=15"></script>
+  <script>
+    setTimeout(function () {
+      if (!window.__rwBooted) {
+        var msg = document.getElementById('rw-boot-msg');
+        var fix = document.getElementById('rw-boot-fix');
+        if (msg) msg.textContent = 'ऐप लोड होने में समस्या आई — नीचे बटन दबाएँ';
+        if (fix) fix.hidden = false;
+      }
+    }, 8000);
+  </script>
+  <script type="module" src="works.js?v=16"></script>
 </body>
 </html>

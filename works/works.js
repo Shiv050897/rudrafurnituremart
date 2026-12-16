@@ -14,7 +14,7 @@ import {
   bindProfitLossView,
   renderMarketingView,
   bindMarketingView,
-} from './orders-analytics.js?v=1';
+} from './orders-analytics.js?v=2';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -3226,6 +3226,7 @@ function bindEvents(root) {
 }
 
 function render() {
+  window.__rwBooted = true;
   renderTopbar();
   renderBottomNav();
   const root = document.getElementById('rw-root');

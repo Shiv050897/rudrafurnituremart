@@ -2,7 +2,7 @@
 // Parent Brand: Rudra Furniture Mart
 
 import { buildReceipt } from '../app/receipt.js';
-import { PAY_LINK_URL, openWhatsAppPayShare } from '../shared/pay-share.js?v=2';
+import { RAZORPAY_QUICK_PAY_URL as PAY_LINK_URL, openWhatsAppPayShare } from '../shared/pay-share.js?v=2';
 
 const SHOP_INFO = {
   shopPhone: '+91 94517 13626',
