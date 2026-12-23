@@ -26,176 +26,181 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=hindi25">
+  <link rel="stylesheet" href="styles.css?v=wf26">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर मार्ट"></head>
-<body>
+<body class="home-wf">
 
-  <!-- Top utility strip -->
-  <div class="strip">
-    <div class="container strip__inner">
-      <span class="strip__heritage">25+ वर्षों का अटूट विश्वास <span class="strip__dot" aria-hidden="true">·</span> 1999 से जौनपुर के हर घर की शान</span>
-      <span class="strip__links">
-        <a class="strip-bill" href="#pay" data-quick-pay>जल्दी भुगतान</a>
-        <span class="strip__dot" aria-hidden="true">·</span>
-        <a class="strip-bill" href="/order-bill.html#phone-search">ऑर्डर व बिल</a>
-        <span class="strip__dot" aria-hidden="true">·</span>
-        <a class="strip-bill" href="/refer.html">🤝 रेफ़र करें, ₹500 पाएँ</a>
-        <span class="strip__dot nav-app" aria-hidden="true">·</span>
-        <a class="strip-bill nav-app" href="/get-app">ऐप डाउनलोड</a>
-        <span class="strip__dot" aria-hidden="true">·</span>
-        <a class="strip-phone" href="tel:+919451713626">94517 13626</a>
-      </span>
+  <!-- Top announcement bar (Admin-customizable via website_announcement) -->
+  <div class="strip wf-announce" id="top-announcement">
+    <div class="container wf-announce__inner">
+      <a class="wf-announce__link" id="announce-link" href="/refer.html">
+        <span id="announce-prefix">25+ वर्षों का भरोसा · दोस्त को रेफ़र करें, कोड</span>
+        <strong class="wf-announce__code" id="announce-code">RUDRA500</strong>
+        <span id="announce-suffix">पर ₹500 छूट पाएँ · सीधे कारख़ाने का दाम!</span>
+      </a>
     </div>
   </div>
 
-  <!-- Header -->
-  <header class="header">
-    <div class="container header__inner">
-      <a href="#top" class="brand" aria-label="Rudra Furniture Mart — होम">
-        <span class="brand__mark" aria-hidden="true">R</span>
-        <span class="brand__name">रुद्र फ़र्नीचर मार्ट</span>
-      </a>
-      <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-expanded="false" aria-controls="primary-navigation">
-        <span class="mobile-menu-icon" aria-hidden="true">☰</span>
-        <span class="mobile-menu-label">मेनू</span>
-      </button>
-      <nav id="primary-navigation" aria-label="मुख्य मेनू" class="nav">
-        <a href="#collections">कमरे के अनुसार</a>
-        <a href="#products">फ़र्नीचर</a>
-        <a href="#custom">ऑर्डर पर बनवाएँ</a>
-        <a href="#visit">संपर्क व पता</a>
-        <a href="/order-bill.html#phone-search">मेरा ऑर्डर / बिल</a>
-        <a href="/refer.html">🤝 रेफ़र करें</a>
-        <a href="#pay" class="nav-pay nav__mobile-only" data-quick-pay>जल्दी भुगतान</a>
-        <a href="/get-app" class="nav-app nav__mobile-only">ऐप डाउनलोड</a>
-      </nav>
-      <div class="header-actions">
-        <button type="button" class="btn btn--header-cart cart-open" id="open-cart" hidden>कार्ट <span id="cart-count">0</span></button>
-        <a class="btn btn--header-pay" href="https://razorpay.me/@mysmath">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          <span>भुगतान करें</span>
+  <!-- Main Header -->
+  <header class="header wf-header">
+    <div class="container wf-header__inner">
+      <div class="wf-header__left">
+        <button type="button" class="mobile-menu-toggle wf-menu-btn" id="mobile-menu-toggle" aria-expanded="false" aria-controls="primary-navigation" aria-label="मेनू खोलें">
+          <span class="mobile-menu-icon" aria-hidden="true">☰</span>
+          <span class="mobile-menu-label sr-only">मेनू</span>
+        </button>
+        <a href="#top" class="brand wf-brand" aria-label="Rudra Furniture Mart — होम">
+          <span class="brand__mark" aria-hidden="true">R</span>
+          <span class="brand__name">रुद्र फ़र्नीचर मार्ट</span>
         </a>
-        <a class="btn btn--header-cta" href="tel:+919451713626">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          <span>कॉल करें</span>
-        </a>
+      </div>
+
+      <form class="wf-search" id="header-search-form" role="search">
+        <svg class="wf-search__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="header-search" type="search" placeholder="सोफ़ा सेट, पलंग, अलमारी, डाइनिंग खोजें…" autocomplete="off" aria-label="फ़र्नीचर खोजें">
+      </form>
+
+      <div class="wf-header__right">
+        <div class="wf-top-links" aria-label="त्वरित लिंक">
+          <a href="#custom">ऑर्डर पर बनवाएँ</a>
+          <a href="#visit">शोरूम</a>
+          <a href="/order-bill.html#phone-search">ऑर्डर / बिल</a>
+        </div>
+        <div class="wf-header__icons">
+          <a class="wf-pay-pill" href="https://razorpay.me/@mysmath" title="ऑनलाइन भुगतान करें">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span>भुगतान करें</span>
+          </a>
+          <a class="wf-icon-btn wf-icon-btn--call" href="tel:+919451713626" title="कॉल करें: 94517 13626" aria-label="कॉल करें: 94517 13626">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </a>
+          <button type="button" class="wf-icon-btn" id="open-wishlist" title="पसंदीदा सामान" aria-label="पसंदीदा सामान देखें">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span class="wf-icon-badge" id="wishlist-count" hidden>0</span>
+          </button>
+          <button type="button" class="wf-icon-btn wf-icon-btn--account" id="open-account" title="खाता बनाएँ / लॉग इन" aria-label="खाता बनाएँ या लॉग इन करें">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span class="wf-account-dot" id="account-dot" hidden></span>
+          </button>
+          <button type="button" class="wf-icon-btn wf-icon-btn--cart cart-open" id="open-cart" title="शॉपिंग कार्ट" aria-label="कार्ट खोलें">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+            <span class="wf-cart-pill" id="cart-count">0</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Secondary Horizontal Category & Nav Strip -->
+    <div class="wf-catbar">
+      <div class="container wf-catbar__inner">
+        <nav id="primary-navigation" aria-label="मुख्य मेनू" class="nav wf-nav">
+          <a href="#collections">कमरे के अनुसार</a>
+          <a href="#products">फ़र्नीचर</a>
+          <a href="#custom">ऑर्डर पर बनवाएँ</a>
+          <a href="#visit">संपर्क व पता</a>
+          <a href="/order-bill.html#phone-search">मेरा ऑर्डर / बिल</a>
+          <a href="/refer.html">🤝 रेफ़र करें</a>
+          <a href="#account" class="wf-nav-account" data-open-account>👤 खाता बनाएँ / लॉग इन</a>
+          <a href="#pay" class="nav-pay nav__mobile-only" data-quick-pay>💳 भुगतान करें</a>
+          <a href="/get-app" class="nav-app nav__mobile-only">ऐप डाउनलोड</a>
+        </nav>
+        <div class="wf-cat-links" id="wf-cat-links" aria-label="श्रेणियाँ"></div>
       </div>
     </div>
   </header>
 
   <main id="site-main">
-    <!-- Hero -->
-    <div class="hero-band" data-section-id="hero">
-      <section id="top" class="container hero">
-        <div class="hero__copy">
-          <span class="eyebrow hero-eyebrow"><span class="hero-eyebrow__star" aria-hidden="true">✦</span> <span class="hero-eyebrow__year">1999 से आपका भरोसा</span></span>
-          <h1 class="hero-title">
-            <span class="hero-title__top">जो पीढ़ियों तक साथ निभाए,</span>
-            <span class="hero-title__accent">ऐसा मज़बूत फ़र्नीचर</span>
-          </h1>
-          <span class="hero-title__rule" aria-hidden="true"></span>
-          <p class="lead hero-lead"><strong class="hl-wood">असली लकड़ी</strong>, <strong class="hl-craft">बेमिसाल कारीगरी</strong> और <strong class="hl-trust">पक्का भरोसा</strong> — आपके घर की शान, <strong class="hl-direct">सीधे हमारे कारख़ाने से आपके द्वार तक।</strong></p>
-          <div class="hero__cta">
-            <a href="#products" class="btn btn--royal btn--lg">फ़र्नीचर देखें <span aria-hidden="true">→</span></a>
-            <a href="https://wa.me/919451713626" target="_blank" rel="noopener" class="btn btn--wa-vivid btn--lg" data-wa>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.6 5.95L0 24l6.33-1.66a11.86 11.86 0 0 0 5.73 1.46h.01c6.55 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.07 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.76.98 1-3.66-.24-.38a9.84 9.84 0 0 1-1.52-5.25c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.84 9.84 0 0 1 2.9 7c0 5.45-4.44 9.89-9.88 9.89Zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.48-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z"/></svg>
-              <span>WhatsApp पर पूछें</span>
-            </a>
-            <a href="https://razorpay.me/@mysmath" class="btn btn--pay-hero btn--lg">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-              <span>भुगतान करें</span>
-              <span aria-hidden="true">→</span>
-            </a>
+    <!-- Full-Width Hero Banner Carousel -->
+    <div class="hero-band wf-hero-wrap" data-section-id="hero" id="top">
+      <div class="wf-hero">
+        <div class="launch-banner wf-launch-banner" aria-label="नए डिज़ाइन">
+          <div class="launch-banner__slides wf-launch-slides" id="launch-slides">
+            <article class="launch-slide is-active" data-slide="0"><img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1600&auto=format&fit=crop&q=85" alt="सोफ़ा सेट के साथ सजी बैठक" fetchpriority="high"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ सोफ़ा कलेक्शन · 1999 से आपका भरोसा</span><h1 class="wf-slide-h1">जो पीढ़ियों तक साथ निभाए, ऐसा मज़बूत फ़र्नीचर</h1><p class="wf-slide-sub">असली शीशम व सागौन की लकड़ी · सीधे हमारे कारख़ाने से आपके घर तक</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="Living">फ़र्नीचर देखें →</a></div></article>
+            <article class="launch-slide" data-slide="1"><img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1600&auto=format&fit=crop&q=85" alt="लकड़ी के पलंग वाला बेडरूम" loading="lazy"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ बेडरूम कलेक्शन</span><h2>पलंग व अलमारी आपके नाप में</h2><p class="wf-slide-sub">मनचाहा साइज़, डिज़ाइन और प्रीमियम पॉलिश — घर तक सुरक्षित डिलीवरी</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="Bedroom">पलंग देखें →</a></div></article>
+            <article class="launch-slide" data-slide="2"><img src="https://images.unsplash.com/photo-1617806118233-18e1de247200?w=1600&auto=format&fit=crop&q=85" alt="लकड़ी की डाइनिंग टेबल और कुर्सियाँ" loading="lazy"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ डाइनिंग सेट</span><h2>पूरा परिवार एक साथ</h2><p class="wf-slide-sub">4, 6 और 8 कुर्सी वाले मज़बूत लकड़ी के डाइनिंग सेट</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="Dining">डाइनिंग देखें →</a></div></article>
           </div>
-          <p class="hero__meta">
-            <span class="hero-meta__gold">25+ वर्षों की विरासत</span>
-            <span class="hero-meta__dot" aria-hidden="true">·</span>
-            <span class="hero-meta__wood">असली शीशम व सागौन</span>
-            <span class="hero-meta__dot" aria-hidden="true">·</span>
-            <span class="hero-meta__teal">मनचाहा साइज़ व पॉलिश</span>
-          </p>
-          <p class="hero__call-note">सीधे दाम व सलाह के लिए कॉल करें: <a href="tel:+919451713626">94517 13626</a> <span class="hero-meta__dot" aria-hidden="true">·</span> <a href="#pay" data-quick-pay>तुरंत ऑनलाइन भुगतान करें</a></p>
+          <button type="button" class="wf-hero-arrow wf-hero-arrow--prev" id="launch-prev" aria-label="पिछली तस्वीर">‹</button>
+          <button type="button" class="wf-hero-arrow wf-hero-arrow--next" id="launch-next" aria-label="अगली तस्वीर">›</button>
+          <div class="launch-banner__controls wf-launch-controls">
+            <span class="launch-banner__counter sr-only" id="launch-counter">01 / 03</span>
+            <div class="launch-banner__dots wf-launch-dots" id="launch-dots"><button class="is-active" type="button" aria-label="पहली तस्वीर"></button><button type="button" aria-label="दूसरी तस्वीर"></button><button type="button" aria-label="तीसरी तस्वीर"></button></div>
+          </div>
         </div>
+      </div>
 
-        <div class="launch-banner" aria-label="नए डिज़ाइन">
-          <div class="launch-banner__slides" id="launch-slides">
-            <article class="launch-slide is-active" data-slide="0"><img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1400&auto=format&fit=crop&q=85" alt="सोफ़ा सेट के साथ सजी बैठक" fetchpriority="high"><div class="launch-slide__shade"></div><div class="launch-slide__copy"><span class="tag">✦ सोफ़ा कलेक्शन</span><h2>बैठक को दें नया रूप</h2><a class="launch-slide__link" href="#products" data-room-link="Living">सोफ़ा देखें →</a></div></article>
-            <article class="launch-slide" data-slide="1"><img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1400&auto=format&fit=crop&q=85" alt="लकड़ी के पलंग वाला बेडरूम" loading="lazy"><div class="launch-slide__shade"></div><div class="launch-slide__copy"><span class="tag">✦ बेडरूम कलेक्शन</span><h2>पलंग व अलमारी आपके नाप में</h2><a class="launch-slide__link" href="#products" data-room-link="Bedroom">पलंग देखें →</a></div></article>
-            <article class="launch-slide" data-slide="2"><img src="https://images.unsplash.com/photo-1617806118233-18e1de247200?w=1400&auto=format&fit=crop&q=85" alt="लकड़ी की डाइनिंग टेबल और कुर्सियाँ" loading="lazy"><div class="launch-slide__shade"></div><div class="launch-slide__copy"><span class="tag">✦ डाइनिंग सेट</span><h2>पूरा परिवार एक साथ</h2><a class="launch-slide__link" href="#products" data-room-link="Dining">डाइनिंग देखें →</a></div></article>
-          </div>
-          <div class="launch-banner__controls">
-            <span class="launch-banner__counter" id="launch-counter">01 / 03</span>
-            <div class="launch-banner__dots" id="launch-dots"><button class="is-active" type="button" aria-label="पहली तस्वीर"></button><button type="button" aria-label="दूसरी तस्वीर"></button><button type="button" aria-label="तीसरी तस्वीर"></button></div>
-            <div class="launch-banner__arrows"><button type="button" id="launch-prev" aria-label="पिछली तस्वीर">←</button><button type="button" id="launch-next" aria-label="अगली तस्वीर">→</button></div>
-          </div>
+      <!-- Mobile Quick Action CTA Bar (Furniture, WhatsApp, and Big Highlighted Pay Button) -->
+      <div class="container wf-mobile-hero-cta">
+        <div class="wf-mobile-cta-pair">
+          <a href="#products" class="btn btn--royal">फ़र्नीचर देखें →</a>
+          <a href="https://wa.me/919451713626" target="_blank" rel="noopener" class="btn btn--wa-vivid" data-wa>WhatsApp पर पूछें</a>
         </div>
-      </section>
+        <a href="https://razorpay.me/@mysmath" class="btn btn--pay-hero btn--lg wf-mobile-pay-big">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <span>भुगतान करें</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
     </div>
 
-    <!-- Craft & Purchase Trust Strip -->
-    <section class="trust-strip" data-section-id="trust" aria-label="हमारी ख़ासियत">
-      <div class="container trust-strip__grid">
-        <article class="trust-item">
-          <div class="trust-item__top">
-            <span class="trust-item__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-            </span>
-            <span class="trust-item__num">01</span>
+    <!-- Dual Promo Countdown & Why Rudra Trust Strip (Admin-customizable via website_promo_strip) -->
+    <section class="trust-strip wf-info-strip" data-section-id="trust" aria-label="ऑफ़र और हमारी ख़ासियत">
+      <div class="container wf-info-strip__grid" id="wf-info-strip-grid">
+        <a class="wf-promo-card" id="wf-countdown-card" href="#products">
+          <div class="wf-promo-card__badge-col">
+            <span class="wf-promo-badge" id="wf-cd-badge">रुद्र ख़ास सेल</span>
           </div>
-          <div class="trust-item__body">
-            <strong>सीधे कारख़ाने का दाम</strong>
-            <span>कोई बिचौलिया नहीं, पक्का बिल व सही क़ीमत</span>
+          <div class="wf-promo-card__timer-col">
+            <span class="wf-promo-timer-head" id="wf-cd-heading">ऑफ़र समाप्त होने में:</span>
+            <div class="wf-countdown" id="wf-countdown" aria-live="off">
+              <div class="wf-cd-box"><b id="wf-cd-d">05</b><small>दिन</small></div>
+              <span class="wf-cd-sep">:</span>
+              <div class="wf-cd-box"><b id="wf-cd-h">12</b><small>घंटे</small></div>
+              <span class="wf-cd-sep">:</span>
+              <div class="wf-cd-box"><b id="wf-cd-m">30</b><small>मिनट</small></div>
+              <span class="wf-cd-sep">:</span>
+              <div class="wf-cd-box"><b id="wf-cd-s">00</b><small>सेकंड</small></div>
+            </div>
           </div>
-        </article>
-        <article class="trust-item">
-          <div class="trust-item__top">
-            <span class="trust-item__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-            </span>
-            <span class="trust-item__num">02</span>
+          <div class="wf-promo-card__offer-col">
+            <span class="wf-promo-offer-label" id="wf-cd-offer-label">UPI / रेफ़रल ऑफ़र</span>
+            <strong class="wf-promo-offer-text" id="wf-cd-offer-text">₹500 तक सीधी छूट ›</strong>
           </div>
-          <div class="trust-item__body">
-            <strong>100% असली सीज़न्ड लकड़ी</strong>
-            <span>सागौन, शीशम और मज़बूत हार्डवुड की गारंटी</span>
+        </a>
+
+        <div class="wf-why-card" id="wf-why-card">
+          <div class="wf-why-card__title" id="wf-why-title">क्यों रुद्र?</div>
+          <div class="wf-why-card__items" id="wf-why-items">
+            <div class="wf-why-item">
+              <span class="wf-why-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg></span>
+              <strong>25+ वर्ष भरोसा</strong>
+            </div>
+            <div class="wf-why-item">
+              <span class="wf-why-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span>
+              <strong>सीधे कारख़ाने का दाम</strong>
+            </div>
+            <div class="wf-why-item">
+              <span class="wf-why-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg></span>
+              <strong>डिलीवरी व फ़िटिंग</strong>
+            </div>
+            <div class="wf-why-item">
+              <span class="wf-why-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <strong>100% असली लकड़ी</strong>
+            </div>
           </div>
-        </article>
-        <article class="trust-item">
-          <div class="trust-item__top">
-            <span class="trust-item__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>
-            </span>
-            <span class="trust-item__num">03</span>
-          </div>
-          <div class="trust-item__body">
-            <strong>आपके नाप में कस्टम</strong>
-            <span>मनचाहा साइज़, डिज़ाइन, कपड़ा और पॉलिश</span>
-          </div>
-        </article>
-        <article class="trust-item">
-          <div class="trust-item__top">
-            <span class="trust-item__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
-            </span>
-            <span class="trust-item__num">04</span>
-          </div>
-          <div class="trust-item__body">
-            <strong>घर तक डिलीवरी व फ़िटिंग</strong>
-            <span>जौनपुर व आसपास सुरक्षित पहुँचाना व सेटअप</span>
-          </div>
-        </article>
+        </div>
       </div>
     </section>
 
-    <!-- Shop by room -->
-    <section id="collections" data-section-id="collections" class="container section">
-      <div class="section__head">
+    <!-- Shop by Categories (6-column square image grid, clean label underneath) -->
+    <section id="collections" data-section-id="collections" class="container section wf-rooms-sec">
+      <div class="section__head wf-sec-head">
         <div>
-          <span class="section__kicker">✦ हर कमरे के लिए ख़ास डिज़ाइन</span>
-          <h2 class="section__title-styled">कमरे के अनुसार चुनें</h2>
+          <h2 class="wf-sec-title">कमरे के अनुसार चुनें</h2>
+          <span class="wf-sec-underline" aria-hidden="true"></span>
         </div>
         <a href="#products" class="section__link">सभी डिज़ाइन देखें →</a>
       </div>
-      <div class="rooms" id="rooms"></div>
+      <div class="rooms wf-rooms" id="rooms"></div>
     </section>
 
     <!-- Products -->
@@ -487,6 +492,83 @@
     </div>
   </div>
 
+  <!-- Wishlist Modal -->
+  <div class="commerce-overlay" id="wishlist-modal" hidden>
+    <div class="commerce-panel wf-modal-panel" role="dialog" aria-modal="true" aria-labelledby="wishlist-title">
+      <button class="commerce-close" type="button" data-close="wishlist-modal" aria-label="बंद करें">×</button>
+      <div class="eyebrow">पसंदीदा सूची · WISHLIST</div>
+      <h2 id="wishlist-title">आपका पसंदीदा फ़र्नीचर</h2>
+      <div id="wishlist-items" class="wf-wish-list"></div>
+    </div>
+  </div>
+
+  <!-- Customer Account / Create Account Modal (Isolated rfm-auth-customer session) -->
+  <div class="commerce-overlay" id="account-modal" hidden>
+    <div class="commerce-panel wf-modal-panel" role="dialog" aria-modal="true" aria-labelledby="account-title">
+      <button class="commerce-close" type="button" data-close="account-modal" aria-label="बंद करें">×</button>
+      <div class="eyebrow">ग्राहक खाता · CUSTOMER ACCOUNT</div>
+      <h2 id="account-title">खाता बनाएँ या लॉग इन करें</h2>
+
+      <div id="acct-auth-wrap">
+        <div class="wf-acct-tabs" role="tablist" aria-label="खाता विकल्प">
+          <button type="button" role="tab" class="wf-acct-tab is-on" data-acct-tab="signup" aria-selected="true">नया खाता बनाएँ</button>
+          <button type="button" role="tab" class="wf-acct-tab" data-acct-tab="login" aria-selected="false">लॉग इन</button>
+          <button type="button" role="tab" class="wf-acct-tab" data-acct-tab="reset" aria-selected="false">पासवर्ड रीसेट</button>
+        </div>
+
+        <form id="acct-signup-form" class="form wf-acct-form">
+          <label>पूरा नाम <small lang="en">Full name</small><input name="full_name" required maxlength="100" autocomplete="name" placeholder="जैसे: रमेश यादव"></label>
+          <label>मोबाइल नंबर <small lang="en">Mobile number</small><input name="phone" type="tel" inputmode="numeric" maxlength="10" required autocomplete="tel" placeholder="10 अंकों का नंबर"></label>
+          <label>ईमेल <small lang="en">Email address</small><input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="naam@gmail.com"></label>
+          <label>पासवर्ड <small lang="en">Password (min 6 characters)</small><input name="password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="कम से कम 6 अक्षर"></label>
+          <button type="submit" class="btn btn--royal btn--lg">खाता बनाएँ · Create Account</button>
+        </form>
+
+        <form id="acct-login-form" class="form wf-acct-form" hidden>
+          <label>ईमेल <small lang="en">Email address</small><input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="naam@gmail.com"></label>
+          <label>पासवर्ड <small lang="en">Password</small><input name="password" type="password" required maxlength="128" autocomplete="current-password" placeholder="आपका पासवर्ड"></label>
+          <button type="submit" class="btn btn--royal btn--lg">लॉग इन करें · Sign In</button>
+        </form>
+
+        <form id="acct-reset-form" class="form wf-acct-form" hidden>
+          <p class="muted">अपना रजिस्टर्ड ईमेल डालें — पासवर्ड बदलने का लिंक ईमेल पर भेजा जाएगा।</p>
+          <label>ईमेल <small lang="en">Email address</small><input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="naam@gmail.com"></label>
+          <button type="submit" class="btn btn--royal btn--lg">रीसेट लिंक भेजें</button>
+        </form>
+
+        <p id="acct-msg" class="message wf-acct-msg" role="status" hidden></p>
+        <p class="wf-acct-note">नोट: बिना लॉग इन किए भी आप सामान देख सकते हैं, कॉल/WhatsApp कर सकते हैं और ऑर्डर दे सकते हैं।</p>
+      </div>
+
+      <div id="acct-profile-wrap" hidden>
+        <div class="wf-profile-card">
+          <div class="wf-profile-avatar" id="acct-avatar" aria-hidden="true">R</div>
+          <div class="wf-profile-info">
+            <strong id="acct-display-name">ग्राहक</strong>
+            <span id="acct-display-email"></span>
+            <small id="acct-display-phone"></small>
+          </div>
+        </div>
+        <div class="wf-profile-links">
+          <a class="wf-profile-link" href="/order-bill.html#phone-search">🧾 मेरे ऑर्डर व बिल</a>
+          <button type="button" class="wf-profile-link" id="acct-open-wish">♡ पसंदीदा सामान</button>
+          <a class="wf-profile-link" href="/refer.html">🤝 रेफ़र करें, ₹500 पाएँ</a>
+          <a class="wf-profile-link" href="/pay">💳 जल्दी भुगतान करें</a>
+        </div>
+        <details class="wf-profile-edit">
+          <summary>✏️ नाम या मोबाइल नंबर बदलें</summary>
+          <form id="acct-update-form" class="form">
+            <label>पूरा नाम<input name="full_name" required maxlength="100"></label>
+            <label>मोबाइल नंबर<input name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंकों का नंबर"></label>
+            <button type="submit" class="btn btn--outline">प्रोफ़ाइल सेव करें</button>
+          </form>
+        </details>
+        <p id="acct-profile-msg" class="message wf-acct-msg" role="status" hidden></p>
+        <button type="button" class="btn btn--outline wf-acct-logout" id="acct-logout">लॉग आउट करें · Sign Out</button>
+      </div>
+    </div>
+  </div>
+
   <button type="button" class="floating-cart" id="floating-cart" hidden aria-label="Open shopping cart">🛒 <span>Cart</span> <b id="floating-cart-count">0</b></button>
 
   <div class="commerce-overlay commerce-overlay--pdp" id="product-modal" hidden><div class="commerce-panel product-detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div id="product-detail-content"></div></div></div>
@@ -509,6 +591,7 @@
         <a href="/order-bill.html#phone-search">ऑर्डर व बिल</a>
         <a href="/refer.html">रेफ़र करें, इनाम पाएँ</a>
         <a href="/feedback.html">अपनी राय दें</a>
+        <a href="#account" data-open-account>खाता बनाएँ / लॉग इन</a>
       </nav>
       <div class="footer__contact">
         <a href="tel:+919451713626">94517 13626</a>
@@ -521,7 +604,7 @@
     </div>
   </footer>
 
-  <script type="module" src="script.js?v=pdp9"></script>
+  <script type="module" src="script.js?v=wf10"></script>
 <div class="app-banner" id="app-banner" hidden role="region" aria-label="रुद्र फ़र्नीचर मार्ट ऐप डाउनलोड">
   <img class="app-banner__icon" src="/icons/rudra-192.png" alt="रुद्र फ़र्नीचर मार्ट" width="44" height="44">
   <div class="app-banner__copy">

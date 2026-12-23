@@ -1,6 +1,13 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 import { renderProductDetailPage } from './pdp.js?v=6';
-const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co','sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
+const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co','sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI',{auth:{storageKey:'rfm-auth-customer',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+function safeUrl(raw,fallback='#'){
+ const s=String(raw??'').trim();
+ if(!s)return fallback;
+ if(s.startsWith('#')||s.startsWith('/')&&!s.startsWith('//'))return s;
+ if(/^(https?:\/\/|tel:|mailto:)/i.test(s))return s;
+ return fallback;
+}
 let SHOP_REVIEWS=[];let shopReviewsLoaded=false;let PRODUCT_REVIEWS={};let PRODUCT_MERCH={};
 // Rudra Furniture Mart — Phase 1 product catalogue
 // Replace temporary photo URLs with your own uploaded files when ready.
@@ -202,11 +209,12 @@ function renderLaunchBanner(list){
   const copyChildren=[];
   if(s.tag)copyChildren.push(el('span',{class:'tag',text:s.tag}));
   if(s.title)copyChildren.push(el('h2',{text:s.title}));
+  if(s.subtitle)copyChildren.push(el('p',{class:'wf-slide-sub',text:s.subtitle}));
   if(s.link_text!==''&&s.room!==false){
    const roomKey=s.room||'All';
-   copyChildren.push(el('a',{class:'launch-slide__link',href:'#products','data-room-link':roomKey,text:s.link_text||'फ़र्नीचर देखें →'}));
+   copyChildren.push(el('a',{class:'launch-slide__link wf-slide-btn',href:'#products','data-room-link':roomKey,text:s.link_text||'फ़र्नीचर देखें →'}));
   }
-  children.push(el('div',{class:'launch-slide__shade'}),el('div',{class:'launch-slide__copy'},copyChildren));
+  children.push(el('div',{class:'launch-slide__shade wf-slide-shade'}),el('div',{class:'launch-slide__copy wf-slide-copy'},copyChildren));
   const cls='launch-slide'+(i===0?' is-active':'')+(mType==='gif'?' is-gif':'')+(mType==='video'?' is-video':'');
   return el('article',{class:cls,'data-slide':String(i)},children);
  }));
@@ -268,9 +276,9 @@ function applyNavMenu(list){
  if(!visible.length)return;
  const nav=document.getElementById('primary-navigation');
  if(nav){
-  const mobileExtras=[...nav.querySelectorAll('.nav__mobile-only')];
+  const mobileExtras=[...nav.querySelectorAll('.nav__mobile-only, .wf-nav-account')];
   const links=visible.map(item=>{
-   const a=el('a',{href:item.href,text:item.label});
+   const a=el('a',{href:safeUrl(item.href,'#products'),text:item.label});
    if(item.new_tab){a.target='_blank';a.rel='noopener';}
    a.addEventListener('click',()=>{
     nav.classList.remove('is-open');
@@ -287,10 +295,10 @@ function applyNavMenu(list){
   const keep=[...footerNav.querySelectorAll('a')].filter(a=>{
    const h=String(a.getAttribute('href')||'').trim();
    if(visibleHrefs.has(h.toLowerCase()))return false;
-   return a.hasAttribute('data-quick-pay')||/^\/(order-bill|refer|feedback)/.test(h);
+   return a.hasAttribute('data-quick-pay')||a.hasAttribute('data-open-account')||/^\/(order-bill|refer|feedback)/.test(h);
   });
   const links=visible.map(item=>{
-   const a=el('a',{href:item.href,text:item.label});
+   const a=el('a',{href:safeUrl(item.href,'#products'),text:item.label});
    if(item.new_tab){a.target='_blank';a.rel='noopener';}
    return a;
   });
@@ -311,9 +319,10 @@ function buildCustomSectionElement(sec){
   });
  }
  if(sec.cta_text&&sec.cta_href){
-  const isExt=/^https?:\/\//i.test(sec.cta_href);
+  const safeHref=safeUrl(sec.cta_href,'#products');
+  const isExt=/^https?:\/\//i.test(safeHref);
   const btnCls=theme==='dark'?'btn btn--gold btn--lg':'btn btn--royal btn--lg';
-  const attrs={class:btnCls,href:sec.cta_href,text:sec.cta_text};
+  const attrs={class:btnCls,href:safeHref,text:sec.cta_text};
   if(isExt){attrs.target='_blank';attrs.rel='noopener';}
   copyChildren.push(el('div',{class:'cms-sec__cta'},[el('a',attrs)]));
  }
@@ -426,9 +435,15 @@ function getProductMerchData(product){
 }
 async function loadWebsiteMedia(){
  try{
-  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['website_banners','website_rooms','website_nav_menu','website_product_order','website_sections','website_product_reviews','website_product_thumbnails','website_product_merch']);
+  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['website_banners','website_rooms','website_nav_menu','website_product_order','website_sections','website_product_reviews','website_product_thumbnails','website_product_merch','website_announcement','website_promo_strip']);
   if(error||!data?.length)return;
   const map=Object.fromEntries(data.map(x=>[x.key,parseSiteSetting(x.value)]));
+  if(map.website_announcement&&typeof map.website_announcement==='object'){
+   applyAnnouncementBar(map.website_announcement);
+  }
+  if(map.website_promo_strip&&typeof map.website_promo_strip==='object'){
+   applyPromoStrip(map.website_promo_strip);
+  }
   if(Array.isArray(map.website_banners)&&map.website_banners.length){
    renderLaunchBanner(map.website_banners);
   }
@@ -467,6 +482,19 @@ function arrow(){
  svg.innerHTML='<path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="#2F5D46" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
  return svg;
 }
+function renderCategoryBar(){
+ const bar=document.getElementById('wf-cat-links');
+ if(!bar)return;
+ bar.replaceChildren(...ROOMS.map(room=>el('button',{
+  type:'button',
+  class:'wf-cat-link'+(activeRoom===room.key?' is-active':''),
+  text:room.tab_hi||room.hi||room.name,
+  onclick:()=>{
+   setRoom(room.key);
+   document.getElementById('products')?.scrollIntoView({behavior:'smooth'});
+  }
+ })));
+}
 function renderRooms(){
  const root=document.getElementById('rooms');
  root.replaceChildren(...ROOMS.map(room=>el('button',{type:'button',class:'room','aria-label':room.hi+' ('+room.name+') का फ़र्नीचर देखें',onclick:()=>{
@@ -474,10 +502,12 @@ function renderRooms(){
  }},[photo(room.image,room.hi,'room__photo'),el('span',{class:'room__shade','aria-hidden':'true'}),el('span',{class:'room__body'},[
   el('span',{class:'room__meta'},[el('span',{class:'room__name',text:room.hi}),el('span',{class:'room__items',text:room.hiItems})]),el('span',{class:'room__go','aria-hidden':'true',text:'→'})
  ])])));
+ renderCategoryBar();
 }
 function renderTabs(){
  const root=document.getElementById('tabs');
  root.replaceChildren(...TABS.map(key=>el('button',{type:'button',class:'tab','aria-pressed':String(key===activeRoom),onclick:()=>setRoom(key)},[ROOM_HI[key]||key])));
+ renderCategoryBar();
 }
 function formatPrice(price){
  if(price==null)return 'Request a quote';
@@ -1588,3 +1618,356 @@ async function loadHomepageReviews(){
  SHOP_REVIEWS=data||[];
  renderHomepageReviewsDisplay();
 }
+
+// ---- Admin-Customizable Announcement Bar, Promo Countdown & Why Rudra Strip ----
+const WHY_ICON_PATHS={
+ award:'<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+ tag:'<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
+ truck:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+ shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+ tools:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+ star:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+ home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+ check:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+ sparkles:'<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
+ phone:'<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'
+};
+function makeWhyIconSvg(name){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('width','22');svg.setAttribute('height','22');svg.setAttribute('viewBox','0 0 24 24');
+ svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.85');
+ svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+ svg.innerHTML=WHY_ICON_PATHS[name]||WHY_ICON_PATHS.shield;
+ return svg;
+}
+
+function applyAnnouncementBar(cfg){
+ const bar=document.getElementById('top-announcement');
+ if(!bar||!cfg)return;
+ if(cfg.enabled===false){bar.hidden=true;return;}
+ bar.hidden=false;
+ const link=document.getElementById('announce-link');
+ const prefix=document.getElementById('announce-prefix');
+ const code=document.getElementById('announce-code');
+ const suffix=document.getElementById('announce-suffix');
+ if(link)link.href=safeUrl(cfg.href,'/refer.html');
+ if(prefix)prefix.textContent=String(cfg.text_prefix??'').trim();
+ if(code){
+  const c=String(cfg.code??'').trim();
+  code.textContent=c;
+  code.hidden=!c;
+ }
+ if(suffix)suffix.textContent=String(cfg.text_suffix??'').trim();
+}
+
+let promoCdTimer=null;
+function startPromoCountdown(endAtIso){
+ if(promoCdTimer){clearInterval(promoCdTimer);promoCdTimer=null;}
+ const dEl=document.getElementById('wf-cd-d'),hEl=document.getElementById('wf-cd-h'),mEl=document.getElementById('wf-cd-m'),sEl=document.getElementById('wf-cd-s');
+ if(!dEl||!hEl||!mEl||!sEl)return;
+ let targetMs=endAtIso?Date.parse(endAtIso):NaN;
+ if(!Number.isFinite(targetMs)||targetMs<=Date.now()){
+  // Default rolling 5-day offer end when admin leaves date empty or past
+  targetMs=Date.now()+5*86400000+12*3600000;
+ }
+ const tick=()=>{
+  const diff=Math.max(0,targetMs-Date.now());
+  const d=Math.floor(diff/86400000);
+  const h=Math.floor((diff%86400000)/3600000);
+  const m=Math.floor((diff%3600000)/60000);
+  const s=Math.floor((diff%60000)/1000);
+  dEl.textContent=String(d).padStart(2,'0');
+  hEl.textContent=String(h).padStart(2,'0');
+  mEl.textContent=String(m).padStart(2,'0');
+  sEl.textContent=String(s).padStart(2,'0');
+ };
+ tick();
+ promoCdTimer=setInterval(tick,1000);
+}
+
+function applyPromoStrip(cfg){
+ if(!cfg||typeof cfg!=='object')return;
+ const grid=document.getElementById('wf-info-strip-grid');
+ const cdCard=document.getElementById('wf-countdown-card');
+ const whyCard=document.getElementById('wf-why-card');
+ const cd=cfg.countdown||{};
+ const cdOn=cd.enabled!==false;
+ if(cdCard){
+  cdCard.hidden=!cdOn;
+  if(cdOn){
+   cdCard.href=safeUrl(cd.href,'#products');
+   const b=document.getElementById('wf-cd-badge');if(b&&cd.badge!=null)b.textContent=String(cd.badge).trim()||'रुद्र ऑफ़र';
+   const hd=document.getElementById('wf-cd-heading');if(hd&&cd.heading!=null)hd.textContent=String(cd.heading).trim()||'ऑफ़र समाप्त होने में:';
+   const ol=document.getElementById('wf-cd-offer-label');if(ol&&cd.offer_label!=null)ol.textContent=String(cd.offer_label).trim();
+   const ot=document.getElementById('wf-cd-offer-text');if(ot&&cd.offer_text!=null)ot.textContent=String(cd.offer_text).trim();
+   startPromoCountdown(cd.end_at);
+  }
+ }
+ const whyOn=cfg.why_enabled!==false;
+ const items=Array.isArray(cfg.why_items)?cfg.why_items.filter(x=>x&&x.visible!==false&&(x.title||x.subtitle)):null;
+ if(whyCard){
+  whyCard.hidden=!whyOn||(items&&items.length===0);
+  if(cfg.why_title!=null){
+   const wt=document.getElementById('wf-why-title');
+   if(wt)wt.textContent=String(cfg.why_title).trim()||'क्यों रुद्र?';
+  }
+  const listRoot=document.getElementById('wf-why-items');
+  if(listRoot&&items&&items.length){
+   listRoot.replaceChildren(...items.slice(0,6).map(item=>{
+    const wrap=el('div',{class:'wf-why-item'},[
+     el('span',{class:'wf-why-icon','aria-hidden':'true'},[makeWhyIconSvg(item.icon)]),
+     el('strong',{text:String(item.title||'')}),
+     item.subtitle?el('small',{text:String(item.subtitle)}):null
+    ].filter(Boolean));
+    return wrap;
+   }));
+  }
+ }
+ if(grid){
+  const visibleCount=(cdCard&&!cdCard.hidden?1:0)+(whyCard&&!whyCard.hidden?1:0);
+  grid.classList.toggle('is-single',visibleCount===1);
+  const stripSec=grid.closest('.wf-info-strip');
+  if(stripSec&&visibleCount===0)stripSec.hidden=true;
+ }
+}
+startPromoCountdown('');
+
+// ---- Header Search Bar Sync ----
+(function initHeaderSearch(){
+ const hSearch=document.getElementById('header-search');
+ const hForm=document.getElementById('header-search-form');
+ const pSearch=document.getElementById('product-search');
+ if(!hSearch)return;
+ hSearch.addEventListener('input',()=>{
+  searchTerm=hSearch.value.trim().toLowerCase();
+  if(pSearch&&pSearch.value!==hSearch.value)pSearch.value=hSearch.value;
+  renderProducts();
+ });
+ pSearch?.addEventListener('input',()=>{
+  if(hSearch.value!==pSearch.value)hSearch.value=pSearch.value;
+ });
+ hForm?.addEventListener('submit',e=>{
+  e.preventDefault();
+  searchTerm=hSearch.value.trim().toLowerCase();
+  if(pSearch)pSearch.value=hSearch.value;
+  renderProducts();
+  document.getElementById('products')?.scrollIntoView({behavior:'smooth'});
+ });
+})();
+
+// ---- Wishlist Modal (uses existing pdp.js localStorage key rfm_fav_products_v1) ----
+const WISH_KEY='rfm_fav_products_v1';
+function readWishlist(){
+ try{const raw=JSON.parse(localStorage.getItem(WISH_KEY)||'[]');return Array.isArray(raw)?raw.filter(Boolean):[];}catch{return [];}
+}
+function saveWishlist(list){
+ try{localStorage.setItem(WISH_KEY,JSON.stringify(list));}catch{}
+ updateWishlistBadge();
+}
+function updateWishlistBadge(){
+ const b=document.getElementById('wishlist-count');
+ if(!b)return;
+ const n=readWishlist().length;
+ b.textContent=String(n);
+ b.hidden=n===0;
+}
+function renderWishlistModal(){
+ const box=document.getElementById('wishlist-items');
+ if(!box)return;
+ const ids=readWishlist();
+ if(!ids.length){
+  box.replaceChildren(el('p',{class:'muted',text:'अभी कोई पसंदीदा फ़र्नीचर नहीं जोड़ा गया है। किसी भी सामान को खोलकर दिल (♡) दबाएँ।'}));
+  return;
+ }
+ const matched=ids.map(id=>PRODUCTS.find(p=>p.id===id||p.slug===id||p.name===id)).filter(Boolean);
+ if(!matched.length){
+  box.replaceChildren(el('p',{class:'muted',text:'आपकी पसंदीदा सूची खाली है।'}));
+  return;
+ }
+ box.replaceChildren(...matched.map(product=>el('div',{class:'wf-wish-row'},[
+  el('img',{src:product.image||'',alt:product.name,loading:'lazy'}),
+  el('div',{class:'wf-wish-info'},[
+   el('button',{type:'button',text:product.name,onclick:()=>{closeLayer('wishlist-modal');openProductDetail(product);}}),
+   el('small',{text:hindiType(product)+(product.price!=null?' · '+inr(product.price):'')})
+  ]),
+  el('button',{type:'button',class:'wf-wish-rm',text:'हटाएँ',onclick:()=>{
+   const next=readWishlist().filter(x=>x!==product.id&&x!==product.slug&&x!==product.name);
+   saveWishlist(next);
+   renderWishlistModal();
+  }})
+ ])));
+}
+document.getElementById('open-wishlist')?.addEventListener('click',()=>{
+ renderWishlistModal();
+ openLayer('wishlist-modal');
+});
+window.addEventListener('storage',e=>{if(e.key===WISH_KEY)updateWishlistBadge();});
+updateWishlistBadge();
+
+// ---- Customer Account / Create Account Menu (isolated rfm-auth-customer) ----
+(function initCustomerAccount(){
+ const openTriggers=document.querySelectorAll('#open-account, [data-open-account]');
+ const authWrap=document.getElementById('acct-auth-wrap');
+ const profWrap=document.getElementById('acct-profile-wrap');
+ const dot=document.getElementById('account-dot');
+ const msgEl=document.getElementById('acct-msg');
+ const profMsg=document.getElementById('acct-profile-msg');
+ const tabs=document.querySelectorAll('[data-acct-tab]');
+ const forms={
+  signup:document.getElementById('acct-signup-form'),
+  login:document.getElementById('acct-login-form'),
+  reset:document.getElementById('acct-reset-form')
+ };
+ const updForm=document.getElementById('acct-update-form');
+ if(!authWrap||!profWrap)return;
+
+ const setAcctMsg=(node,txt,isErr=false)=>{
+  if(!node)return;
+  node.textContent=txt||'';
+  node.classList.toggle('is-err',isErr);
+  node.hidden=!txt;
+ };
+ const switchAcctTab=name=>{
+  tabs.forEach(t=>{
+   const on=t.dataset.acctTab===name;
+   t.classList.toggle('is-on',on);
+   t.setAttribute('aria-selected',String(on));
+  });
+  Object.entries(forms).forEach(([k,f])=>{if(f)f.hidden=k!==name;});
+  setAcctMsg(msgEl,'');
+ };
+ tabs.forEach(t=>t.addEventListener('click',()=>switchAcctTab(t.dataset.acctTab)));
+
+ const renderUser=user=>{
+  if(dot)dot.hidden=!user;
+  if(!user){
+   authWrap.hidden=false;
+   profWrap.hidden=true;
+   return;
+  }
+  const meta=user.user_metadata||{};
+  const name=String(meta.full_name||meta.name||user.email||'ग्राहक').trim();
+  const phone=String(meta.phone||'').trim();
+  authWrap.hidden=true;
+  profWrap.hidden=false;
+  const av=document.getElementById('acct-avatar');if(av)av.textContent=(name[0]||'R').toUpperCase();
+  const dn=document.getElementById('acct-display-name');if(dn)dn.textContent=name;
+  const de=document.getElementById('acct-display-email');if(de)de.textContent=user.email||'';
+  const dp=document.getElementById('acct-display-phone');if(dp)dp.textContent=phone?('मोबाइल: '+phone):'';
+  if(updForm){
+   updForm.elements.full_name.value=meta.full_name||'';
+   updForm.elements.phone.value=phone;
+  }
+  // Auto-prefill checkout details when signed in
+  const coForm=document.getElementById('checkout-form');
+  if(coForm){
+   if(!coForm.elements.full_name.value&&meta.full_name)coForm.elements.full_name.value=meta.full_name;
+   if(!coForm.elements.phone.value&&phone)coForm.elements.phone.value=phone;
+   if(!coForm.elements.email.value&&user.email)coForm.elements.email.value=user.email;
+  }
+ };
+
+ openTriggers.forEach(btn=>btn.addEventListener('click',e=>{
+  e.preventDefault();
+  const nav=document.getElementById('primary-navigation');
+  if(nav)nav.classList.remove('is-open');
+  openLayer('account-modal');
+  supabase.auth.getUser().then(({data})=>renderUser(data?.user||null));
+ }));
+
+ document.getElementById('acct-open-wish')?.addEventListener('click',()=>{
+  closeLayer('account-modal');
+  renderWishlistModal();
+  openLayer('wishlist-modal');
+ });
+
+ forms.signup?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const fd=new FormData(e.currentTarget);
+  const fullName=String(fd.get('full_name')||'').trim();
+  const phone=String(fd.get('phone')||'').replace(/\D/g,'').slice(-10);
+  const email=String(fd.get('email')||'').trim();
+  const password=String(fd.get('password')||'');
+  if(phone.length!==10){setAcctMsg(msgEl,'कृपया सही 10 अंकों का मोबाइल नंबर डालें।',true);return;}
+  if(password.length<6){setAcctMsg(msgEl,'पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।',true);return;}
+  const btn=e.currentTarget.querySelector('button[type="submit"]');
+  if(btn)btn.disabled=true;
+  setAcctMsg(msgEl,'खाता बन रहा है…');
+  try{
+   const {data,error}=await supabase.auth.signUp({
+    email,
+    password,
+    options:{data:{full_name:fullName,phone,role:'customer'}}
+   });
+   if(error){setAcctMsg(msgEl,'खाता नहीं बन सका: '+error.message,true);return;}
+   if(data?.session?.user){
+    setAcctMsg(msgEl,'✔ आपका खाता बन गया और आप लॉग इन हो गए!');
+    renderUser(data.session.user);
+   }else{
+    setAcctMsg(msgEl,'✔ खाता बन गया! कृपया अपना ईमेल ('+email+') खोलकर लिंक की पुष्टि करें, फिर लॉग इन करें।');
+    switchAcctTab('login');
+   }
+  }catch(err){
+   setAcctMsg(msgEl,'त्रुटि: '+(err?.message||err),true);
+  }finally{
+   if(btn)btn.disabled=false;
+  }
+ });
+
+ forms.login?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const fd=new FormData(e.currentTarget);
+  const email=String(fd.get('email')||'').trim();
+  const password=String(fd.get('password')||'');
+  const btn=e.currentTarget.querySelector('button[type="submit"]');
+  if(btn)btn.disabled=true;
+  setAcctMsg(msgEl,'लॉग इन हो रहा है…');
+  try{
+   const {data,error}=await supabase.auth.signInWithPassword({email,password});
+   if(error){setAcctMsg(msgEl,'लॉग इन नहीं हो सका: '+error.message,true);return;}
+   setAcctMsg(msgEl,'');
+   renderUser(data?.user||null);
+  }catch(err){
+   setAcctMsg(msgEl,'त्रुटि: '+(err?.message||err),true);
+  }finally{
+   if(btn)btn.disabled=false;
+  }
+ });
+
+ forms.reset?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const fd=new FormData(e.currentTarget);
+  const email=String(fd.get('email')||'').trim();
+  const btn=e.currentTarget.querySelector('button[type="submit"]');
+  if(btn)btn.disabled=true;
+  try{
+   const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
+   if(error){setAcctMsg(msgEl,'लिंक नहीं भेजा जा सका: '+error.message,true);return;}
+   setAcctMsg(msgEl,'✔ पासवर्ड रीसेट लिंक आपके ईमेल पर भेज दिया गया है।');
+  }finally{
+   if(btn)btn.disabled=false;
+  }
+ });
+
+ updForm?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const fd=new FormData(e.currentTarget);
+  const fullName=String(fd.get('full_name')||'').trim();
+  const phone=String(fd.get('phone')||'').replace(/\D/g,'').slice(-10);
+  if(phone&&phone.length!==10){setAcctMsg(profMsg,'कृपया 10 अंकों का सही मोबाइल नंबर डालें।',true);return;}
+  const {data,error}=await supabase.auth.updateUser({data:{full_name:fullName,phone}});
+  if(error){setAcctMsg(profMsg,'सेव नहीं हुआ: '+error.message,true);return;}
+  renderUser(data?.user||null);
+  setAcctMsg(profMsg,'✔ प्रोफ़ाइल अपडेट हो गई।');
+ });
+
+ document.getElementById('acct-logout')?.addEventListener('click',async()=>{
+  await supabase.auth.signOut();
+  renderUser(null);
+  switchAcctTab('login');
+  setAcctMsg(msgEl,'✔ आप सफलतापूर्वक लॉग आउट हो गए।');
+ });
+
+ supabase.auth.getUser().then(({data})=>renderUser(data?.user||null)).catch(()=>{});
+ supabase.auth.onAuthStateChange((_ev,session)=>renderUser(session?.user||null));
+})();

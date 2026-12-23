@@ -2,7 +2,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 
 const SUPABASE_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const ADMIN_AUTH_KEY = 'rfm-auth-admin';
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+ auth: { persistSession: true, autoRefreshToken: true, storageKey: ADMIN_AUTH_KEY }
+});
 const $ = (selector) => document.querySelector(selector);
 const HI_STATUS={new:'नई',contacted:'बात हुई',quoted:'दाम बताया',in_progress:'काम चल रहा',completed:'पूरा',closed:'बंद',received:'ऑर्डर मिला',confirmed:'पक्का',design_approved:'डिज़ाइन तय',manufacturing:'बन रहा है',finishing:'फ़िनिशिंग',ready_for_delivery:'डिलीवरी को तैयार',out_for_delivery:'रास्ते में',delivered:'पहुँच गया',cancelled:'रद्द',pending:'बाक़ी',paid:'पैसे मिले',partial:'आधे पैसे',refunded:'पैसे लौटाए',approved:'पास',rejected:'नामंज़ूर',verified:'जाँच हो गई',fulfilled:'पूरा'};const hiStatus=v=>(HI_STATUS[v]?HI_STATUS[v]+' / ':'')+String(v).replaceAll('_',' ');
 
@@ -21,8 +24,9 @@ async function checkAdmin(){
  const {data:userData,error:userError}=await supabase.auth.getUser();
  if(userError||!userData.user){showLogin();return;}
  const {data:role,error}=await supabase.from('admin_users').select('role').eq('user_id',userData.user.id).maybeSingle();
- if(!error&&role&&['staff','senior_carpenter'].includes(role.role)){showLogin();message('#login-message','यह पोर्टल सिर्फ़ एडमिन के लिए है। MD और कारीगर रुद्र मैनेजमेंट ऐप इस्तेमाल करें: rudrafurnituremart.com/app / This portal is only for the admin. MD and carpenters use the Rudra Management app: rudrafurnituremart.com/app');return;}
-  if(error||!role||role.role!=='admin'){await supabase.auth.signOut();showLogin();message('#login-message','इस खाते को एडमिन पोर्टल की अनुमति नहीं है। / This account does not have access to the admin portal.');return;}
+ if(!error&&role&&role.role==='staff'){await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();message('#login-message','यह पोर्टल सिर्फ़ एडमिन के लिए है। MD अपने Rudra Management ऐप से लॉग इन करें: rudrafurnituremart.com/app / This portal is only for Admin. MD should use Rudra Management: rudrafurnituremart.com/app');return;}
+ if(!error&&role&&role.role==='senior_carpenter'){await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();message('#login-message','यह पोर्टल सिर्फ़ एडमिन के लिए है। सीनियर कारीगर अपने RUDRA WORKS ऐप से लॉग इन करें: rudrafurnituremart.com/works / This portal is only for Admin. Senior Carpenter should use RUDRA WORKS: rudrafurnituremart.com/works');return;}
+  if(error||!role||role.role!=='admin'){await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();message('#login-message','इस खाते को एडमिन पोर्टल की अनुमति नहीं है। / This account does not have access to the admin portal.');return;}
  $('#login-panel').hidden=true;$('#dashboard').hidden=false;$('#signed-in-as').textContent=userData.user.email;
  await loadDashboard();
 }
@@ -60,7 +64,7 @@ $('#forgot-password').addEventListener('click',async()=>{
  const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/admin/'});
  message('#login-message',error?error.message:'If this email is registered, a password reset link has been sent.',!error);
 });
-$('#logout').addEventListener('click',async()=>{try{await supabase.auth.signOut({scope:'local'});}catch(e){}try{Object.keys(localStorage).filter(k=>k.startsWith('sb-')).forEach(k=>localStorage.removeItem(k));}catch(e){}showLogin();location.replace(location.pathname);});
+$('#logout').addEventListener('click',async()=>{try{await supabase.auth.signOut({scope:'local'});}catch(e){}try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();location.replace(location.pathname);});
 $('#refresh').addEventListener('click',loadDashboard);
 $('#filter-products').addEventListener('input',renderProducts);
 $('#reset-form').addEventListener('click',resetForm);

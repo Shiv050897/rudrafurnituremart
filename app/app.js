@@ -14,7 +14,14 @@ import { createRwApprovalsModule } from './rw-approvals.js?v=1';
 import { isTaggedRwPlan } from '../shared/rw-live.js?v=1';
 import { getQuickPayUrl, openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 
-const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI');
+const MGMT_AUTH_KEY = 'rfm-auth-management';
+const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co', 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI', {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    storageKey: MGMT_AUTH_KEY,
+  },
+});
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rupee = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
@@ -72,11 +79,14 @@ async function start() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
   const { data: role } = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
-  if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) { await supabase.auth.signOut(); return lock('इस खाते को अनुमति नहीं है। एडमिन से बात करें। / This account is not allowed.'); }
+  if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) { await supabase.auth.signOut({ scope: 'local' }); try { localStorage.removeItem(MGMT_AUTH_KEY); } catch { /* ignore */ } return lock('इस खाते को अनुमति नहीं है। एडमिन से बात करें। / This account is not allowed.'); }
   if (role.role === 'senior_carpenter') {
-    lock('कारीगर खाता केवल RUDRA WORKS ऐप के लिए है — RUDRA WORKS खुल रहा है… / Redirecting to RUDRA WORKS…');
-    location.replace('/works/');
-    return;
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+    try { localStorage.removeItem(MGMT_AUTH_KEY); } catch { /* ignore */ }
+    return lock(
+      'यह केवल MD और एडमिन का Rudra Management ऐप है। सीनियर कारीगर अपने अलग RUDRA WORKS ऐप से लॉग इन करें। / This app is only for MD & Admin. Senior Carpenter must use the separate RUDRA WORKS app.',
+      { wrongAppUrl: '/works/', wrongAppLabel: '🛠️ RUDRA WORKS ऐप खोलें (/works/)' }
+    );
   }
   $('#locked').hidden = true; $('#app').hidden = false; document.body.classList.add('signed-in');
   myRole = role.role; myEmail = session.user.email;
@@ -92,7 +102,23 @@ async function start() {
   initBackTrap(initialTab);
   showTab(initialTab);
 }
-function lock(text) { document.body.classList.remove('signed-in'); closeMenu(); $('#locked-msg').textContent = text; $('#locked').hidden = false; $('#app').hidden = true; }
+function lock(text, opts = {}) {
+  document.body.classList.remove('signed-in');
+  closeMenu();
+  $('#locked-msg').textContent = text;
+  const link = $('#locked-app-link');
+  if (link) {
+    if (opts.wrongAppUrl) {
+      link.href = opts.wrongAppUrl;
+      link.textContent = opts.wrongAppLabel || 'सही ऐप खोलें';
+      link.hidden = false;
+    } else {
+      link.hidden = true;
+    }
+  }
+  $('#locked').hidden = false;
+  $('#app').hidden = true;
+}
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target; const email = f.email.value.trim(); const password = f.password.value;
@@ -115,7 +141,7 @@ async function logOut() {
     if (sub) { await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
   } catch { /* ignore */ }
   try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
-  try { Object.keys(localStorage).filter((k) => k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k)); sessionStorage.clear(); } catch { /* ignore */ }
+  try { localStorage.removeItem(MGMT_AUTH_KEY); sessionStorage.clear(); } catch { /* ignore */ }
   location.replace(location.pathname);
 }
 document.querySelectorAll('#logout, [data-logout]').forEach((b) => b.addEventListener('click', logOut));

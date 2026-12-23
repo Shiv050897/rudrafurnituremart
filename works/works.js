@@ -2,7 +2,7 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=14';
+import { directSupabaseApi } from './sb-adapter.js?v=15';
 import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
 import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 import {
@@ -18,8 +18,14 @@ import {
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
+const RW_AUTH_KEY = 'rfm-auth-works';
 const sb = createClient(SB_URL, SB_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+    storageKey: RW_AUTH_KEY,
+  },
 });
 
 const IS_STATIC_HOST = /(^|\.)rudrafurnituremart\.com$|\.pages\.dev$|\.github\.io$/i.test(window.location.hostname || '');
@@ -105,6 +111,8 @@ const state = {
   session: null,
   token: null,
   user: null,
+  wrongAppUrl: '',
+  wrongAppLabel: '',
   view: 'home', // 'home' | 'orders' | 'money_in' | 'money_out' | 'history'
   reportTab: 'ledger', // 'ledger' | 'pnl' | 'marketing'
   moneyInTab: 'received', // 'received' | 'recovery'
@@ -377,7 +385,7 @@ async function api(url, opts = {}) {
   if (useDirectSb) {
     return directSupabaseApi(sb, url, opts);
   }
-  const headers = { ...(opts.headers || {}) };
+  const headers = { 'X-Rudra-App': 'works', ...(opts.headers || {}) };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
   const reqOpts = { ...opts, headers };
   if (opts.body && !(opts.body instanceof Blob) && !(opts.body instanceof ArrayBuffer) && typeof opts.body !== 'string') {
@@ -492,16 +500,22 @@ async function bootstrap({ skipRender = false } = {}) {
   const res = await api('/api/rw/bootstrap');
   if (!res.ok) {
     if (res._status === 401 || res._status === 403) {
+      try { await sb.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+      try { localStorage.removeItem(RW_AUTH_KEY); } catch { /* ignore */ }
       state.session = null;
       state.token = null;
       state.user = null;
     }
+    state.wrongAppUrl = res.wrong_app === 'management' ? '/app/' : '';
+    state.wrongAppLabel = res.wrong_app === 'management' ? '👔 Rudra Management ऐप खोलें (/app/)' : '';
     state.loginError = res.error || 'RUDRA WORKS लोड नहीं हुआ';
     toast(state.loginError);
     render();
     return false;
   }
   state.loginError = '';
+  state.wrongAppUrl = '';
+  state.wrongAppLabel = '';
   state.user = res.user;
   const newToday = res.today || state.today;
   if (!state._initDone) {
@@ -1336,10 +1350,14 @@ function renderTopbar() {
   bar.querySelector('#rw-logout-btn')?.addEventListener('click', async () => {
     rwLiveChannel?.destroy?.();
     rwLiveChannel = null;
-    await sb.auth.signOut();
+    try { await sb.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+    try { localStorage.removeItem(RW_AUTH_KEY); } catch { /* ignore */ }
     state.session = null;
     state.token = null;
     state.user = null;
+    state.wrongAppUrl = '';
+    state.wrongAppLabel = '';
+    state.loginError = '';
     state._initDone = false;
     render();
   });
@@ -1387,17 +1405,21 @@ function renderLogin(root) {
       <div style="width:100%;max-width:420px;display:grid;gap:14px">
         <form class="rw-auth-card" id="rw-login-form">
           <h1>RUDRA WORKS</h1>
-          <p>रुद्र फ़र्नीचर मार्ट · रोज़ का काम और हिसाब ऐप</p>
+          <p>🔨 सीनियर कारीगर लॉगिन · Senior Carpenter App Only</p>
           <div class="rw-field">
             <label>ईमेल (Email)</label>
-            <input type="email" id="rw-email" autocomplete="username" required placeholder="name@rudrafurniture.com">
+            <input type="email" id="rw-email" autocomplete="username" required placeholder="carpenter@rudrafurniture.com">
           </div>
           <div class="rw-field">
             <label>पासवर्ड (Password)</label>
             <input type="password" id="rw-pass" autocomplete="current-password" required placeholder="••••••••">
           </div>
-          <button type="submit" class="rw-btn primary full" id="rw-login-go">🔓 लॉग इन करें</button>
+          <button type="submit" class="rw-btn primary full" id="rw-login-go">🔓 कारीगर लॉग इन करें</button>
           <p class="rw-hint" id="rw-login-err" style="color:var(--danger);font-weight:700;margin-top:10px">${esc(state.loginError || '')}</p>
+          ${state.wrongAppUrl ? `<a class="rw-btn soft full" href="${esc(state.wrongAppUrl)}" style="margin-top:8px;text-decoration:none;text-align:center">${esc(state.wrongAppLabel || 'सही ऐप खोलें')}</a>` : ''}
+          <p class="rw-hint" style="margin:12px 0 0;text-align:center;border-top:1px dashed var(--line-strong);padding-top:10px">
+            MD या एडमिन हैं? <a href="/app/" style="color:var(--walnut);font-weight:800">Rudra Management ऐप खोलें →</a>
+          </p>
         </form>
         ${!installed ? `
           <div class="rw-auth-card" style="padding:18px 20px">
@@ -1416,6 +1438,8 @@ function renderLogin(root) {
     const errEl = root.querySelector('#rw-login-err');
     errEl.textContent = '';
     state.loginError = '';
+    state.wrongAppUrl = '';
+    state.wrongAppLabel = '';
     const btn = root.querySelector('#rw-login-go');
     btn.disabled = true;
     const { data, error } = await sb.auth.signInWithPassword({ email, password });

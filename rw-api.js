@@ -508,7 +508,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     return store;
   }
 
-  async function verifyTeamUser(authHeader) {
+  async function verifyTeamUser(authHeader, appHeader = '') {
     const m = String(authHeader || '').match(/^Bearer\s+(.+)$/i);
     if (!m) return { ok: false, status: 401, error: 'लॉग इन आवश्यक है · Login required' };
     const token = m[1].trim();
@@ -536,6 +536,14 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         return { ok: false, status: 403, error: 'आपका खाता टीम में शामिल नहीं है · Not an authorized team member' };
       }
       const role = rows[0].role;
+      if (String(appHeader || '').toLowerCase() === 'works' && role === 'staff') {
+        return {
+          ok: false,
+          status: 403,
+          wrong_app: 'management',
+          error: 'यह ऐप केवल सीनियर कारीगर के लिए है। MD अपने अलग Rudra Management ऐप (/app/) से लॉग इन करें। · This app is only for the Senior Carpenter. Please use the Rudra Management app (/app/).',
+        };
+      }
       const nameFromEmail = String(user.user_metadata?.full_name || user.user_metadata?.name || (user.email || '').split('@')[0] || 'Worker').trim();
       return {
         ok: true,
@@ -1410,8 +1418,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 1. Receipt Photo Upload (Authenticated team members, strictly confined to /uploads/receipts/)
   app.post('/api/rw/receipt', express.raw({ type: '*/*', limit: '11mb' }), async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     try {
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
@@ -1445,8 +1453,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 2. Role-Scoped Bootstrap Endpoint
   app.get('/api/rw/bootstrap', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     let store = await loadStore();
     store = await hydrateFromSupabaseIfEmpty(store, auth.user.token);
@@ -1530,8 +1538,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 3. Create Submission (ALWAYS Pending Approval — Never Direct Ledger Write)
   app.post('/api/rw/submissions', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const store = await loadStore();
     const lookups = await fetchSupabaseLookups(auth.user.token, store, auth.user.isManager);
@@ -1683,8 +1691,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 4. Resubmit After Correction Request (Owner of submission ONLY; preserves original_payload!)
   app.patch('/api/rw/submissions/:id/resubmit', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const store = await loadStore();
     const sub = store.submissions.find((s) => s.id === req.params.id);
@@ -1749,8 +1757,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 5. Manager Approval / Rejection / Correction Request (STRICTLY Manager or Admin — 403 for Carpenters!)
   app.post('/api/rw/submissions/:id/review', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
     if (!auth.user.isManager) {
       return res.status(403).json({
         ok: false,
@@ -1867,8 +1875,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 6. Admin-Only Exceptional Correction on Approved Record (Full Audit Trail Preserved)
   app.post('/api/rw/admin-correction/:id', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
     if (!auth.user.isAdmin) {
       return res.status(403).json({ ok: false, error: 'केवल एडमिन (Owner) मंज़ूर रिकॉर्ड में सुधार कर सकते हैं · Admin only' });
     }
@@ -1920,8 +1928,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 7. Worker & Daily Wage Management (Manager / Admin ONLY — 403 for Carpenters!)
   app.post('/api/rw/workers', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
     if (!auth.user.isManager) {
       return res.status(403).json({ ok: false, error: 'केवल मैनेजर कारीगर जोड़ सकते हैं · Manager only' });
     }
@@ -1975,8 +1983,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
   });
 
   app.patch('/api/rw/workers/:id', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
     if (!auth.user.isManager) {
       return res.status(403).json({ ok: false, error: 'कारीगर की मज़दूरी केवल मैनेजर बदल सकते हैं · Manager only' });
     }
@@ -2032,8 +2040,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 7b. Manager App -> RUDRA WORKS Master Sync (Manager / Admin ONLY — 403 for Carpenters)
   app.post('/api/rw/sync-master', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
     if (!auth.user.isManager) {
       return res.status(403).json({ ok: false, error: 'केवल मैनेजर या एडमिन सिंक कर सकते हैं · Manager or Admin only' });
     }
@@ -2135,8 +2143,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 8. Inline Add Customer (during Money In / Recovery)
   app.post('/api/rw/customers', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const name = cleanStr(req.body?.name, 120);
     const phone = cleanPhone(req.body?.phone);
@@ -2162,8 +2170,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 9. Inline Add Supplier / Creditor (during Dues Paid)
   app.post('/api/rw/creditors', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const name = cleanStr(req.body?.name, 120);
     const phone = cleanPhone(req.body?.phone);
@@ -2193,8 +2201,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 10. Delete Submission (Owner can delete own pending/correction entry; Manager/Admin can delete any)
   app.delete('/api/rw/submissions/:id', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const store = await loadStore();
     const idx = store.submissions.findIndex((s) => s.id === req.params.id);
@@ -2232,8 +2240,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 11. Today's Plan & Notes (Home Screen)
   app.post('/api/rw/daily-plans', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const entryDate = cleanDate(req.body?.entry_date);
     const planText = cleanStr(req.body?.plan_text, 600);
@@ -2277,8 +2285,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
   });
 
   app.delete('/api/rw/daily-plans/:id', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const store = await loadStore();
     if (!Array.isArray(store.daily_plans)) store.daily_plans = [];
@@ -2294,8 +2302,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 12. Work Done Today (with Employee Names)
   app.post('/api/rw/work-logs', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const entryDate = cleanDate(req.body?.entry_date);
     const workDone = cleanStr(req.body?.work_done, 500);
@@ -2377,8 +2385,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
   });
 
   app.delete('/api/rw/work-logs/:id', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const store = await loadStore();
     if (!Array.isArray(store.work_logs)) store.work_logs = [];
@@ -2394,8 +2402,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 13. Create Order from RUDRA WORKS
   app.post('/api/rw/orders', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const body = req.body || {};
     const c = body.customer && typeof body.customer === 'object' ? body.customer : body;
@@ -2596,8 +2604,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 14. Record Order Installment / Full Due Payment
   app.post('/api/rw/orders/:id/pay', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const orderId = String(req.params.id || '');
     const amount = Math.round(num(req.body?.amount) * 100) / 100;
@@ -2649,8 +2657,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
   // 15. Generate Official Bill / Invoice Number when eligible
   app.post('/api/rw/orders/:id/bill', async (req, res) => {
-    const auth = await verifyTeamUser(req.headers.authorization);
-    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
 
     const orderId = String(req.params.id || '');
     if (auth.user.isManager && isUuid(orderId)) {

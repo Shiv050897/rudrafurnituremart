@@ -11,9 +11,9 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const slugify = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('item-' + Date.now().toString(36));
 
 const DEFAULT_SECTIONS = [
-  { id: 'hero', type: 'builtin', name_hi: 'हीरो बैनर व स्लाइडर', name_en: 'Hero Banner & Slides', desc: 'मुख्य टैगलाइन, बटन और फ़ोटो/वीडियो स्लाइडर', visible: true, editable_head: false },
-  { id: 'trust', type: 'builtin', name_hi: '4 ख़ास बातें (भरोसा पट्टी)', name_en: '4 Trust Pillars Strip', desc: 'सीधे कारख़ाने का दाम, असली लकड़ी, कस्टम नाप, डिलीवरी', visible: true, editable_head: false },
-  { id: 'collections', type: 'builtin', name_hi: 'कमरे के अनुसार चुनें', name_en: 'Shop by Room Cards', desc: 'बैठक, बेडरूम, डाइनिंग आदि कमरे के कार्ड', visible: true, editable_head: true, default_kicker: '✦ हर कमरे के लिए ख़ास डिज़ाइन', default_title: 'कमरे के अनुसार चुनें' },
+  { id: 'hero', type: 'builtin', name_hi: 'फ़ुल-विड्थ हीरो बैनर स्लाइडर', name_en: 'Full-Width Hero Banner', desc: 'मुख्य स्लाइडर (फ़ोटो/वीडियो), तीर और डॉट्स', visible: true, editable_head: false },
+  { id: 'trust', type: 'builtin', name_hi: 'ऑफ़र काउंटडाउन व "क्यों रुद्र?" पट्टी', name_en: 'Countdown & Why Rudra Strip', desc: 'सेल काउंटडाउन कार्ड और 4 भरोसा कार्ड (ऊपर "ऑफ़र पट्टी व कार्ड" टैब से बदलें)', visible: true, editable_head: false },
+  { id: 'collections', type: 'builtin', name_hi: 'कमरे के अनुसार चुनें (6-कार्ड ग्रिड)', name_en: 'Shop By Categories Grid', desc: 'साफ़ चौकोर फ़ोटो व नीचे नाम वाले कार्ड ("श्रेणी कार्ड व मेनू" टैब से बदलें)', visible: true, editable_head: true, default_kicker: '', default_title: 'कमरे के अनुसार चुनें' },
   { id: 'products', type: 'builtin', name_hi: 'हमारा कलेक्शन (सामान सूची)', name_en: 'Product Catalogue & Filters', desc: 'फ़िल्टर मेनू, सर्च और सभी फ़र्नीचर कार्ड', visible: true, editable_head: true, default_kicker: '✦ पसंद करें और पूरा विवरण देखें', default_title: 'हमारा कलेक्शन' },
   { id: 'custom', type: 'builtin', name_hi: 'ऑर्डर पर बनवाएँ', name_en: 'Custom Order & Process', desc: 'मनचाहे नाप में निर्माण और 3 आसान क़दम', visible: true, editable_head: true, default_kicker: 'ऑर्डर पर निर्माण', default_title: 'आपके नाप और पसंद का फ़र्नीचर' },
   { id: 'reviews', type: 'builtin', name_hi: 'ग्राहकों का विश्वास (राय)', name_en: 'Customer Reviews', desc: 'ग्राहकों की रेटिंग और अनुभव', visible: true, editable_head: true, default_kicker: '✦ 1999 से हज़ारों खुश परिवार', default_title: 'ग्राहकों का विश्वास' },
@@ -41,6 +41,47 @@ const DEFAULT_NAV_MENU = [
   { id: 'nav-refer', label: '🤝 रेफ़र करें', href: '/refer.html', visible: true, new_tab: false },
 ];
 
+const DEFAULT_ANNOUNCEMENT = {
+  enabled: true,
+  text_prefix: '25+ वर्षों का भरोसा · दोस्त को रेफ़र करें, कोड',
+  code: 'RUDRA500',
+  text_suffix: 'पर ₹500 छूट पाएँ · सीधे कारख़ाने का दाम!',
+  href: '/refer.html',
+};
+
+const DEFAULT_PROMO_STRIP = {
+  countdown: {
+    enabled: true,
+    badge: 'रुद्र ख़ास सेल',
+    heading: 'ऑफ़र समाप्त होने में:',
+    end_at: '',
+    offer_label: 'UPI / रेफ़रल ऑफ़र',
+    offer_text: '₹500 तक सीधी छूट ›',
+    href: '#products',
+  },
+  why_enabled: true,
+  why_title: 'क्यों रुद्र?',
+  why_items: [
+    { icon: 'award', title: '25+ वर्ष भरोसा', subtitle: '', visible: true },
+    { icon: 'tag', title: 'सीधे कारख़ाने का दाम', subtitle: '', visible: true },
+    { icon: 'truck', title: 'डिलीवरी व फ़िटिंग', subtitle: '', visible: true },
+    { icon: 'shield', title: '100% असली लकड़ी', subtitle: '', visible: true },
+  ],
+};
+
+const WHY_ICONS = [
+  ['award', '🏅 Award / Trust'],
+  ['tag', '🏷️ Tag / Price'],
+  ['truck', '🚚 Delivery Truck'],
+  ['shield', '🛡️ Shield / Warranty'],
+  ['tools', '🛠️ Fitting / Craft'],
+  ['star', '⭐ Star / Rating'],
+  ['home', '🏠 Home / Showroom'],
+  ['check', '✅ Check / Genuine'],
+  ['sparkles', '✨ Sparkles / Offer'],
+  ['phone', '📞 Phone / Support'],
+];
+
 const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
 const GIF_EXT_RE = /\.gif(\?|#|$)/i;
 
@@ -49,6 +90,13 @@ let activeTab = 'menus';
 let sections = DEFAULT_SECTIONS.map((s) => ({ id: s.id, type: 'builtin', visible: true, custom_kicker: '', custom_title: '' }));
 let rooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
 let navMenu = DEFAULT_NAV_MENU.map((n) => ({ ...n }));
+let announcement = { ...DEFAULT_ANNOUNCEMENT };
+let promoStrip = {
+  countdown: { ...DEFAULT_PROMO_STRIP.countdown },
+  why_enabled: true,
+  why_title: DEFAULT_PROMO_STRIP.why_title,
+  why_items: DEFAULT_PROMO_STRIP.why_items.map((x) => ({ ...x })),
+};
 let products = [];
 let productOrder = [];
 let productThumbnailsMap = {};
@@ -238,13 +286,15 @@ function buildShell() {
       </div>
     </div>
     <div class="pic-tabs" role="tablist">
-      <button type="button" role="tab" data-wtab="menus" class="is-on">🏷️ ${T('Collection & Room Menus', 'कलेक्शन व कमरे मेनू')}</button>
+      <button type="button" role="tab" data-wtab="menus" class="is-on">🏷️ ${T('Category Cards & Menus', 'श्रेणी कार्ड व मेनू')}</button>
+      <button type="button" role="tab" data-wtab="cards">🎁 ${T('Announcement & Promo Cards', 'ऑफ़र पट्टी व कार्ड')}</button>
       <button type="button" role="tab" data-wtab="sections">📑 ${T('Website Sections', 'वेबसाइट सेक्शन')}</button>
       <button type="button" role="tab" data-wtab="nav">🧭 ${T('Header & Footer Menu', 'हेडर व फ़ुटर मेनू')}</button>
       <button type="button" role="tab" data-wtab="products">🛋️ ${T('Products Sequence', 'सामान का क्रम')}</button>
     </div>
     <p id="wb-msg" class="message pic-msg" role="status"></p>
     <div id="wb-pane-menus" class="pic-pane"></div>
+    <div id="wb-pane-cards" class="pic-pane" hidden></div>
     <div id="wb-pane-sections" class="pic-pane" hidden></div>
     <div id="wb-pane-nav" class="pic-pane" hidden></div>
     <div id="wb-pane-products" class="pic-pane" hidden></div>
@@ -262,7 +312,7 @@ function switchTab(tab) {
     b.classList.toggle('is-on', on);
     b.setAttribute('aria-selected', String(on));
   });
-  ['menus', 'sections', 'nav', 'products'].forEach((k) => {
+  ['menus', 'cards', 'sections', 'nav', 'products'].forEach((k) => {
     const p = root.querySelector(`#wb-pane-${k}`);
     if (p) p.hidden = k !== tab;
   });
@@ -1114,6 +1164,254 @@ function renderProductsPane() {
 }
 
 // ============================================================================
+// TAB 5: ANNOUNCEMENT BAR, COUNTDOWN PROMO CARD & WHY RUDRA TRUST CARDS
+// ============================================================================
+function normalizeAnnouncement(raw) {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_ANNOUNCEMENT };
+  return {
+    enabled: raw.enabled !== false,
+    text_prefix: String(raw.text_prefix ?? DEFAULT_ANNOUNCEMENT.text_prefix).trim(),
+    code: String(raw.code ?? DEFAULT_ANNOUNCEMENT.code).trim(),
+    text_suffix: String(raw.text_suffix ?? DEFAULT_ANNOUNCEMENT.text_suffix).trim(),
+    href: String(raw.href ?? DEFAULT_ANNOUNCEMENT.href).trim() || '/refer.html',
+  };
+}
+
+function normalizePromoStrip(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      countdown: { ...DEFAULT_PROMO_STRIP.countdown },
+      why_enabled: true,
+      why_title: DEFAULT_PROMO_STRIP.why_title,
+      why_items: DEFAULT_PROMO_STRIP.why_items.map((x) => ({ ...x })),
+    };
+  }
+  const cd = raw.countdown && typeof raw.countdown === 'object' ? raw.countdown : {};
+  const rawItems = Array.isArray(raw.why_items) && raw.why_items.length ? raw.why_items : DEFAULT_PROMO_STRIP.why_items;
+  return {
+    countdown: {
+      enabled: cd.enabled !== false,
+      badge: String(cd.badge ?? DEFAULT_PROMO_STRIP.countdown.badge).trim(),
+      heading: String(cd.heading ?? DEFAULT_PROMO_STRIP.countdown.heading).trim(),
+      end_at: String(cd.end_at || '').trim(),
+      offer_label: String(cd.offer_label ?? DEFAULT_PROMO_STRIP.countdown.offer_label).trim(),
+      offer_text: String(cd.offer_text ?? DEFAULT_PROMO_STRIP.countdown.offer_text).trim(),
+      href: String(cd.href ?? DEFAULT_PROMO_STRIP.countdown.href).trim() || '#products',
+    },
+    why_enabled: raw.why_enabled !== false,
+    why_title: String(raw.why_title ?? DEFAULT_PROMO_STRIP.why_title).trim() || 'क्यों रुद्र?',
+    why_items: rawItems.filter((x) => x && typeof x === 'object').map((x) => ({
+      icon: WHY_ICONS.some(([k]) => k === x.icon) ? x.icon : 'shield',
+      title: String(x.title || '').trim(),
+      subtitle: String(x.subtitle || '').trim(),
+      visible: x.visible !== false,
+    })),
+  };
+}
+
+function toDatetimeLocalVal(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+async function saveCardsAndBars(quietText) {
+  const [aRes, pRes] = await Promise.all([
+    sb.from('site_settings').upsert({ key: 'website_announcement', value: announcement }, { onConflict: 'key' }),
+    sb.from('site_settings').upsert({ key: 'website_promo_strip', value: promoStrip }, { onConflict: 'key' }),
+  ]);
+  if (aRes.error || pRes.error) {
+    setMsg('Could not save cards/bars: ' + (aRes.error?.message || pRes.error?.message), false);
+    return;
+  }
+  setMsg(quietText || '✔ Announcement bar, promo countdown card & Why Rudra trust cards saved live!', true);
+}
+
+function renderCardsPane() {
+  const pane = root.querySelector('#wb-pane-cards');
+  if (!pane) return;
+  const cd = promoStrip.countdown;
+  pane.innerHTML = `
+    <div class="pic-toolbar">
+      <div>
+        <strong>${T('Announcement Bar, Promo Countdown & Trust Cards', 'घोषणा पट्टी, ऑफ़र काउंटडाउन व भरोसा कार्ड')}</strong>
+        <p class="subtle wb-hint">${T('Customize the top offer bar, the sale countdown card, and the "Why Rudra?" trust icon cards below the hero banner.', 'वेबसाइट की सबसे ऊपर की पट्टी, ऑफ़र काउंटडाउन बॉक्स और "क्यों रुद्र?" भरोसा कार्ड बदलें, जोड़ें या छिपाएँ।')}</p>
+      </div>
+      <div class="pic-toolbar-btns">
+        <button type="button" class="secondary-btn" id="wb-cards-reset">↩️ ${T('Restore Defaults', 'डिफ़ॉल्ट वापस लाएँ')}</button>
+        <button type="button" class="primary-btn" id="wb-cards-save">✔ ${T('Save All Cards & Bars', 'सभी कार्ड सेव करें')}</button>
+      </div>
+    </div>
+
+    <div class="wb-add-box">
+      <div class="wb-custom-head">
+        <h3>📢 ${T('Top Announcement Bar', 'सबसे ऊपर की घोषणा / ऑफ़र पट्टी')}</h3>
+        <label class="wb-vis-toggle">
+          <input type="checkbox" id="wb-ann-on" ${announcement.enabled ? 'checked' : ''}>
+          <span>${announcement.enabled ? T('Visible', 'वेबसाइट पर चालू') : T('Hidden', 'छिपा हुआ')}</span>
+        </label>
+      </div>
+      <div class="wb-grid-4">
+        <label>${T('Text Before Code', 'कोड से पहले का टेक्स्ट')}
+          <input type="text" id="wb-ann-prefix" value="${esc(announcement.text_prefix)}" maxlength="120">
+        </label>
+        <label>${T('Promo Code (Gold Highlight)', 'प्रोमो कोड (सुनहरा)')}
+          <input type="text" id="wb-ann-code" value="${esc(announcement.code)}" maxlength="30" placeholder="RUDRA500">
+        </label>
+        <label>${T('Text After Code', 'कोड के बाद का टेक्स्ट')}
+          <input type="text" id="wb-ann-suffix" value="${esc(announcement.text_suffix)}" maxlength="120">
+        </label>
+        <label>${T('Click Link URL', 'क्लिक लिंक')}
+          <input type="text" id="wb-ann-href" value="${esc(announcement.href)}" maxlength="200" placeholder="/refer.html">
+        </label>
+      </div>
+    </div>
+
+    <div class="wb-add-box">
+      <div class="wb-custom-head">
+        <h3>⏳ ${T('Sale Countdown Promo Card (Left)', 'ऑफ़र काउंटडाउन कार्ड (बायाँ बॉक्स)')}</h3>
+        <label class="wb-vis-toggle">
+          <input type="checkbox" id="wb-cd-on" ${cd.enabled ? 'checked' : ''}>
+          <span>${cd.enabled ? T('Visible', 'वेबसाइट पर चालू') : T('Hidden', 'छिपा हुआ')}</span>
+        </label>
+      </div>
+      <div class="wb-grid-3">
+        <label>${T('Badge Text', 'बैज टेक्स्ट')}
+          <input type="text" id="wb-cd-badge" value="${esc(cd.badge)}" maxlength="40" placeholder="रुद्र ख़ास सेल">
+        </label>
+        <label>${T('Timer Heading', 'टाइमर शीर्षक')}
+          <input type="text" id="wb-cd-heading" value="${esc(cd.heading)}" maxlength="50" placeholder="ऑफ़र समाप्त होने में:">
+        </label>
+        <label>${T('Offer End Date & Time', 'ऑफ़र समाप्ति तारीख़ व समय')}
+          <input type="datetime-local" id="wb-cd-end" value="${esc(toDatetimeLocalVal(cd.end_at))}">
+        </label>
+      </div>
+      <div class="wb-grid-3">
+        <label>${T('Offer Small Label', 'ऑफ़र छोटा नाम')}
+          <input type="text" id="wb-cd-olabel" value="${esc(cd.offer_label)}" maxlength="50" placeholder="UPI / रेफ़रल ऑफ़र">
+        </label>
+        <label>${T('Offer Highlight Text', 'ऑफ़र मुख्य टेक्स्ट')}
+          <input type="text" id="wb-cd-otext" value="${esc(cd.offer_text)}" maxlength="60" placeholder="₹500 तक सीधी छूट ›">
+        </label>
+        <label>${T('Card Link URL', 'कार्ड क्लिक लिंक')}
+          <input type="text" id="wb-cd-href" value="${esc(cd.href)}" maxlength="200" placeholder="#products">
+        </label>
+      </div>
+    </div>
+
+    <div class="wb-add-box">
+      <div class="wb-custom-head">
+        <h3>✨ ${T('"Why Rudra?" Trust Cards (Right)', '"क्यों रुद्र?" भरोसा कार्ड (दायाँ बॉक्स)')}</h3>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <label class="wb-vis-toggle">
+            <input type="checkbox" id="wb-why-on" ${promoStrip.why_enabled ? 'checked' : ''}>
+            <span>${promoStrip.why_enabled ? T('Visible', 'वेबसाइट पर चालू') : T('Hidden', 'छिपा हुआ')}</span>
+          </label>
+          <button type="button" class="secondary-btn pic-sm-btn" id="wb-why-add">➕ ${T('Add Trust Card', 'नया कार्ड जोड़ें')}</button>
+        </div>
+      </div>
+      <label style="max-width:260px">${T('Box Title', 'बॉक्स का नाम')}
+        <input type="text" id="wb-why-title" value="${esc(promoStrip.why_title)}" maxlength="40" placeholder="क्यों रुद्र?">
+      </label>
+      <div class="wb-list">
+        ${promoStrip.why_items.map((item, i) => `
+          <article class="wb-row-card ${item.visible === false ? 'is-muted' : ''}">
+            <div class="wb-order-col">
+              <span class="wb-pos-badge">#${i + 1}</span>
+              <button type="button" class="wb-arrow-btn" data-wmove="${i}:-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="wb-arrow-btn" data-wmove="${i}:1" ${i === promoStrip.why_items.length - 1 ? 'disabled' : ''}>↓</button>
+            </div>
+            <div class="wb-row-fields">
+              <div class="wb-grid-3">
+                <label>${T('Icon', 'आइकन')}
+                  <select data-wfield="${i}:icon">
+                    ${WHY_ICONS.map(([k, lbl]) => `<option value="${k}" ${item.icon === k ? 'selected' : ''}>${lbl}</option>`).join('')}
+                  </select>
+                </label>
+                <label>${T('Title', 'मुख्य नाम')}
+                  <input type="text" data-wfield="${i}:title" value="${esc(item.title)}" maxlength="40">
+                </label>
+                <label>${T('Subtitle (optional)', 'छोटी लाइन (वैकल्पिक)')}
+                  <input type="text" data-wfield="${i}:subtitle" value="${esc(item.subtitle)}" maxlength="50">
+                </label>
+              </div>
+              <label class="wb-vis-toggle" style="margin-left:0">
+                <input type="checkbox" data-wvis="${i}" ${item.visible !== false ? 'checked' : ''}>
+                <span>${item.visible !== false ? T('Visible', 'दिख रहा है') : T('Hidden', 'छिपा है')}</span>
+              </label>
+            </div>
+            <div class="wb-row-actions">
+              ${promoStrip.why_items.length > 1 ? `<button type="button" class="secondary-btn pic-sm-btn del-btn" data-wdel="${i}">🗑 ${T('Delete', 'हटाएँ')}</button>` : ''}
+            </div>
+          </article>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  pane.querySelector('#wb-ann-on').addEventListener('change', (e) => { announcement.enabled = e.target.checked; renderCardsPane(); });
+  pane.querySelector('#wb-ann-prefix').addEventListener('input', (e) => { announcement.text_prefix = e.target.value; });
+  pane.querySelector('#wb-ann-code').addEventListener('input', (e) => { announcement.code = e.target.value; });
+  pane.querySelector('#wb-ann-suffix').addEventListener('input', (e) => { announcement.text_suffix = e.target.value; });
+  pane.querySelector('#wb-ann-href').addEventListener('input', (e) => { announcement.href = e.target.value; });
+
+  pane.querySelector('#wb-cd-on').addEventListener('change', (e) => { cd.enabled = e.target.checked; renderCardsPane(); });
+  pane.querySelector('#wb-cd-badge').addEventListener('input', (e) => { cd.badge = e.target.value; });
+  pane.querySelector('#wb-cd-heading').addEventListener('input', (e) => { cd.heading = e.target.value; });
+  pane.querySelector('#wb-cd-end').addEventListener('change', (e) => { cd.end_at = e.target.value ? new Date(e.target.value).toISOString() : ''; });
+  pane.querySelector('#wb-cd-olabel').addEventListener('input', (e) => { cd.offer_label = e.target.value; });
+  pane.querySelector('#wb-cd-otext').addEventListener('input', (e) => { cd.offer_text = e.target.value; });
+  pane.querySelector('#wb-cd-href').addEventListener('input', (e) => { cd.href = e.target.value; });
+
+  pane.querySelector('#wb-why-on').addEventListener('change', (e) => { promoStrip.why_enabled = e.target.checked; renderCardsPane(); });
+  pane.querySelector('#wb-why-title').addEventListener('input', (e) => { promoStrip.why_title = e.target.value; });
+  pane.querySelector('#wb-why-add').addEventListener('click', () => {
+    if (promoStrip.why_items.length >= 6) { setMsg('Maximum 6 trust cards fit cleanly in this box.', false); return; }
+    promoStrip.why_items.push({ icon: 'check', title: 'नई ख़ासियत', subtitle: '', visible: true });
+    renderCardsPane();
+  });
+
+  pane.querySelectorAll('[data-wfield]').forEach((inp) => {
+    const [idx, key] = inp.dataset.wfield.split(':');
+    const evName = inp.tagName === 'SELECT' ? 'change' : 'input';
+    inp.addEventListener(evName, () => { promoStrip.why_items[Number(idx)][key] = inp.value; });
+  });
+  pane.querySelectorAll('[data-wvis]').forEach((cb) => {
+    cb.addEventListener('change', () => { promoStrip.why_items[Number(cb.dataset.wvis)].visible = cb.checked; renderCardsPane(); });
+  });
+  pane.querySelectorAll('[data-wmove]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [idxS, dirS] = btn.dataset.wmove.split(':');
+      const idx = Number(idxS), next = idx + Number(dirS);
+      if (next < 0 || next >= promoStrip.why_items.length) return;
+      [promoStrip.why_items[idx], promoStrip.why_items[next]] = [promoStrip.why_items[next], promoStrip.why_items[idx]];
+      renderCardsPane();
+    });
+  });
+  pane.querySelectorAll('[data-wdel]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      promoStrip.why_items.splice(Number(btn.dataset.wdel), 1);
+      renderCardsPane();
+    });
+  });
+
+  pane.querySelector('#wb-cards-save').addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    await saveCardsAndBars();
+    b.disabled = false;
+  });
+  pane.querySelector('#wb-cards-reset').addEventListener('click', async () => {
+    if (!confirm('Restore default announcement bar, countdown card, and Why Rudra trust cards?')) return;
+    announcement = { ...DEFAULT_ANNOUNCEMENT };
+    promoStrip = normalizePromoStrip(DEFAULT_PROMO_STRIP);
+    renderCardsPane();
+    await saveCardsAndBars('✔ Default announcement bar and cards restored.');
+  });
+}
+
+// ============================================================================
 // DATA LOADING & LIFECYCLE
 // ============================================================================
 async function loadAll() {
@@ -1122,7 +1420,7 @@ async function loadAll() {
   if (dash?.hidden) return;
   setMsg('');
   const [settingsRes, prodRes, catRes] = await Promise.allSettled([
-    sb.from('site_settings').select('key,value').in('key', ['website_rooms', 'website_sections', 'website_nav_menu', 'website_product_order', 'website_product_thumbnails']),
+    sb.from('site_settings').select('key,value').in('key', ['website_rooms', 'website_sections', 'website_nav_menu', 'website_product_order', 'website_product_thumbnails', 'website_announcement', 'website_promo_strip']),
     sb.from('products').select('id,name,slug,is_active,is_featured,is_bestseller,categories(name),product_images(id,url,sort_order)').order('is_featured', { ascending: false }).order('created_at', { ascending: false }),
     sb.from('categories').select('id,name,slug,sort_order,is_active').order('sort_order'),
   ]);
@@ -1132,6 +1430,8 @@ async function loadAll() {
     rooms = normalizeRooms(map.website_rooms);
     sections = normalizeSections(map.website_sections);
     navMenu = normalizeNav(map.website_nav_menu);
+    announcement = normalizeAnnouncement(map.website_announcement);
+    promoStrip = normalizePromoStrip(map.website_promo_strip);
     productOrder = Array.isArray(map.website_product_order) ? map.website_product_order : [];
     productThumbnailsMap = (map.website_product_thumbnails && typeof map.website_product_thumbnails === 'object' && !Array.isArray(map.website_product_thumbnails)) ? map.website_product_thumbnails : {};
   }
@@ -1143,6 +1443,7 @@ async function loadAll() {
   }
 
   renderMenusPane();
+  renderCardsPane();
   renderSectionsPane();
   renderNavPane();
   renderProductsPane();

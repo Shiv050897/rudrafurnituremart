@@ -30,14 +30,16 @@
 
 <main id="locked" class="locked" hidden>
   <div class="login-logo login-logo-wrap"><img src="icon-192.png?v=2" alt="Rudra Management"></div>
-  <h1>नमस्ते 🙏 <small class="en">Welcome</small></h1>
-  <p id="locked-msg">दुकान का ऐप खोलने के लिए लॉग इन करें। <span class="en">Log in to open the shop app.</span></p>
+  <h1>नमस्ते 🙏 <small class="en">MD &amp; Owner Login</small></h1>
+  <p id="locked-msg">MD या एडमिन खाते से लॉग इन करें। <span class="en">Log in with MD or Owner account.</span></p>
   <form id="login-form" class="card form" novalidate>
     <label>📧 ईमेल <small>Email</small><input name="email" type="email" autocomplete="username" inputmode="email" required></label>
     <label>🔑 पासवर्ड <small>Password</small><input name="password" type="password" autocomplete="current-password" required></label>
-    <button class="btn btn-main btn-big" type="submit">🔓 लॉग इन करें <small>Log in</small></button>
+    <button class="btn btn-main btn-big" type="submit">🔓 MD / एडमिन लॉग इन <small>Log in</small></button>
     <p class="msg" id="login-msg" role="status"></p>
+    <a id="locked-app-link" class="btn btn-soft btn-big" href="/works/" hidden style="text-decoration:none;text-align:center">🛠️ RUDRA WORKS ऐप खोलें</a>
   </form>
+  <p class="hint">सीनियर कारीगर हैं? <a href="/works/" style="color:#3B2618;font-weight:800">अपना अलग RUDRA WORKS ऐप खोलें →</a></p>
   <p class="hint">एक बार लॉग इन करने पर फ़ोन याद रखेगा। <span class="en">The phone stays logged in.</span></p>
   <div class="card get-app" id="get-app">
     <button type="button" class="btn btn-main btn-big" id="install-big" hidden>📲 ऐप डाउनलोड करें <small>Download the app</small></button>
@@ -133,7 +135,6 @@
         <h1>🛠️ RUDRA WORKS · मंज़ूरी व लाइव <small class="en">Live Approvals</small></h1>
         <p class="hint" style="margin:2px 0 0">RUDRA WORKS में जो भी भरा जाएगा, वह यहीं लाइव दिखेगा — यहीं से मंज़ूर करें।</p>
       </div>
-      <a href="/works/" target="_blank" rel="noopener" class="btn btn-soft small">↗ RUDRA WORKS</a>
     </div>
     <div id="rwa-root"></div>
   </section>
@@ -1543,6 +1544,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=84"></script>
+<script type="module" src="app.js?v=85"></script>
 </body>
 </html>
