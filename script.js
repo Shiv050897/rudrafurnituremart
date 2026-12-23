@@ -485,12 +485,13 @@ function arrow(){
 function renderCategoryBar(){
  const bar=document.getElementById('wf-cat-links');
  if(!bar)return;
- bar.replaceChildren(...ROOMS.map(room=>el('button',{
+ const items=[{key:'All',label:'सभी'},...ROOMS.map(room=>({key:room.key,label:room.tab_hi||room.hi||room.name}))];
+ bar.replaceChildren(...items.map(item=>el('button',{
   type:'button',
-  class:'wf-cat-link'+(activeRoom===room.key?' is-active':''),
-  text:room.tab_hi||room.hi||room.name,
+  class:'wf-cat-link'+(activeRoom===item.key?' is-active':''),
+  text:item.label,
   onclick:()=>{
-   setRoom(room.key);
+   setRoom(item.key);
    document.getElementById('products')?.scrollIntoView({behavior:'smooth'});
   }
  })));
@@ -505,8 +506,20 @@ function renderRooms(){
  renderCategoryBar();
 }
 function renderTabs(){
+ // Keep only ONE category filter bar (in the header); show active chip near products only when filtered.
+ const chipWrap=document.getElementById('active-room-chip-wrap');
+ const chip=document.getElementById('active-room-chip');
+ if(chipWrap&&chip){
+  if(activeRoom&&activeRoom!=='All'){
+   chipWrap.hidden=false;
+   chip.textContent='श्रेणी: '+(ROOM_HI[activeRoom]||activeRoom);
+  }else{
+   chipWrap.hidden=true;
+   chip.textContent='';
+  }
+ }
  const root=document.getElementById('tabs');
- root.replaceChildren(...TABS.map(key=>el('button',{type:'button',class:'tab','aria-pressed':String(key===activeRoom),onclick:()=>setRoom(key)},[ROOM_HI[key]||key])));
+ if(root)root.replaceChildren(...TABS.map(key=>el('button',{type:'button',class:'tab','aria-pressed':String(key===activeRoom),onclick:()=>setRoom(key)},[ROOM_HI[key]||key])));
  renderCategoryBar();
 }
 function formatPrice(price){
@@ -1138,6 +1151,7 @@ function renderProducts(){
 function setRoom(key){activeRoom=key;renderTabs();if(key&&key!=='All')trackRoomInterest(key,1);renderProducts();}
 function initCatalogueControls(){
  const search=document.getElementById('product-search'),sort=document.getElementById('product-sort');
+ document.getElementById('active-room-reset')?.addEventListener('click',()=>setRoom('All'));
  document.querySelectorAll('#space-tabs [data-space]').forEach(button=>button.addEventListener('click',()=>{activeSpace=button.dataset.space;document.querySelectorAll('#space-tabs [data-space]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));renderProducts();}));
  if(search)search.addEventListener('input',event=>{searchTerm=event.target.value.trim().toLowerCase();trackSearchQuery(searchTerm);renderProducts();});
  if(sort)sort.addEventListener('change',event=>{sortMode=event.target.value;renderProducts();});
@@ -2320,7 +2334,8 @@ function applyPromoStrip(cfg){
   whyCard.hidden=!whyOn||(items&&items.length===0);
   if(cfg.why_title!=null){
    const wt=document.getElementById('wf-why-title');
-   if(wt)wt.textContent=String(cfg.why_title).trim()||'क्यों रुद्र?';
+   const rawTitle=String(cfg.why_title).trim();
+   if(wt)wt.textContent=(!rawTitle||rawTitle==='क्यों रुद्र?'||rawTitle==='क्यों रुद्र')?'क्यों रुद्र फ़र्नीचर मार्ट?':rawTitle;
   }
   const listRoot=document.getElementById('wf-why-items');
   if(listRoot&&items&&items.length){

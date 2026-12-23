@@ -26,17 +26,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=wf30">
+  <link rel="stylesheet" href="styles.css?v=wf31">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर मार्ट"></head>
 <body class="home-wf">
 
-  <!-- Top announcement bar (Admin-customizable via website_announcement) -->
+  <!-- Top announcement bar with subtle Made in India tricolor accent -->
+  <div class="wf-tricolor-line" aria-hidden="true"></div>
   <div class="strip wf-announce" id="top-announcement">
     <div class="container wf-announce__inner">
       <a class="wf-announce__link" id="announce-link" href="/refer.html">
-        <span id="announce-prefix">25+ वर्षों का भरोसा · दोस्त को रेफ़र करें, कोड</span>
+        <span class="wf-mii-mini" aria-hidden="true">🇮🇳 Made in India</span>
+        <span id="announce-prefix">25+ वर्षों का भरोसा · कोड</span>
         <strong class="wf-announce__code" id="announce-code">RUDRA500</strong>
-        <span id="announce-suffix">पर ₹500 छूट पाएँ · सीधे कारख़ाने का दाम!</span>
+        <span id="announce-suffix">पर ₹500 छूट · स्वदेशी कारख़ाने से सीधे घर!</span>
       </a>
     </div>
   </div>
@@ -167,23 +169,30 @@
         </a>
 
         <div class="wf-why-card" id="wf-why-card">
-          <div class="wf-why-card__title" id="wf-why-title">क्यों रुद्र?</div>
+          <div class="wf-why-card__head">
+            <div class="wf-why-card__title" id="wf-why-title">क्यों रुद्र फ़र्नीचर मार्ट?</div>
+            <span class="wf-mii-pill">🇮🇳 Made in India · 1999 से</span>
+          </div>
           <div class="wf-why-card__items" id="wf-why-items">
-            <div class="wf-why-item">
+            <div class="wf-why-item wf-rel-card" style="--d:0">
               <span class="wf-why-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg></span>
               <strong>25+ वर्ष भरोसा</strong>
+              <small>जौनपुर का प्रिय नाम</small>
             </div>
-            <div class="wf-why-item">
+            <div class="wf-why-item wf-rel-card" style="--d:1">
               <span class="wf-why-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span>
               <strong>सीधे कारख़ाने का दाम</strong>
+              <small>बिना बिचौलिए</small>
             </div>
-            <div class="wf-why-item">
+            <div class="wf-why-item wf-rel-card" style="--d:2">
               <span class="wf-why-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg></span>
               <strong>डिलीवरी व फ़िटिंग</strong>
+              <small>घर तक सुरक्षित</small>
             </div>
-            <div class="wf-why-item">
+            <div class="wf-why-item wf-rel-card" style="--d:3">
               <span class="wf-why-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-              <strong>100% असली लकड़ी</strong>
+              <strong>100% स्वदेशी लकड़ी</strong>
+              <small>शीशम व सागौन</small>
             </div>
           </div>
         </div>
@@ -303,12 +312,15 @@
         <span class="catalogue-count" id="product-count" aria-live="polite"></span>
       </div>
       <div class="catalogue-bar catalogue-bar--clean">
-        <div role="group" aria-label="कमरे से छाँटें" class="tabs" id="tabs"></div>
-        <div class="catalogue-bar__right">
+        <div class="catalogue-active-wrap" id="active-room-chip-wrap" hidden>
+          <span class="catalogue-active-chip" id="active-room-chip"></span>
+          <button type="button" class="catalogue-reset-btn" id="active-room-reset" aria-label="फ़िल्टर हटाएँ">× सभी देखें</button>
+        </div>
+        <div class="catalogue-bar__right catalogue-bar__solo">
           <label class="catalogue-search">
             <span class="sr-only">फ़र्नीचर खोजें</span>
             <svg class="catalogue-search__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input id="product-search" type="search" placeholder="खोजें: पलंग, सोफ़ा…" autocomplete="off">
+            <input id="product-search" type="search" placeholder="खोजें: पलंग, सोफ़ा, दरवाज़ा…" autocomplete="off">
           </label>
           <select id="product-sort" class="catalogue-sort-select" aria-label="क्रम चुनें">
             <option value="featured">ख़ास पसंद</option>
@@ -707,11 +719,11 @@
       </div>
       <div id="checkout-items" class="checkout-items co-items-drawer" hidden></div>
 
-      <!-- 3-Step Visual Progress Bar -->
+      <!-- Clear, Bold, Distraction-Free 3-Step Checkout -->
       <div class="co-stepper" id="co-stepper" role="tablist" aria-label="चेकआउट चरण">
         <button type="button" class="co-step is-active" data-co-goto="1" role="tab" aria-selected="true">
           <span class="co-step__num">1</span>
-          <span class="co-step__lbl">संपर्क</span>
+          <span class="co-step__lbl">नाम / नंबर</span>
         </button>
         <span class="co-step__line" aria-hidden="true"></span>
         <button type="button" class="co-step" data-co-goto="2" role="tab" aria-selected="false">
@@ -725,80 +737,58 @@
         </button>
       </div>
 
-      <!-- Returning customer fast-jump pill (shown when saved details are valid) -->
-      <div class="co-saved-hint" id="co-saved-hint" hidden>
-        <span>⚡ आपकी पिछली जानकारी तैयार है!</span>
-        <button type="button" id="co-jump-pay">सीधे भुगतान पर जाएँ →</button>
-      </div>
-
-      <form id="checkout-form" class="form checkout-form co-wizard-form" novalidate>
+      <form id="checkout-form" class="form checkout-form co-wizard-form co-clean-form" novalidate>
         <!-- Step 1: Contact Details -->
         <div class="co-pane" data-co-pane="1">
-          <div class="co-pane__head">
-            <h3>1. आपका नाम और नंबर</h3>
-            <p>ऑर्डर पुष्टि और बिल इसी पर मिलेगा</p>
-          </div>
-          <label>पूरा नाम · Full name
-            <input name="full_name" required maxlength="120" autocomplete="name" placeholder="जैसे: रमेश यादव">
+          <label class="co-field-lbl">पूरा नाम
+            <input name="full_name" required maxlength="120" autocomplete="name" placeholder="अपना नाम लिखें">
           </label>
-          <div class="form__row">
-            <label>मोबाइल नंबर · Mobile (10 अंक)
-              <input name="phone" type="tel" required maxlength="16" inputmode="numeric" placeholder="9876543210" autocomplete="tel">
-            </label>
-            <label>ईमेल · Email
-              <input name="email" type="email" required inputmode="email" maxlength="254" autocomplete="email" placeholder="naam@gmail.com">
-            </label>
-          </div>
+          <label class="co-field-lbl">मोबाइल नंबर (10 अंक)
+            <input name="phone" type="tel" required maxlength="16" inputmode="numeric" placeholder="9876543210" autocomplete="tel">
+          </label>
+          <label class="co-field-lbl">ईमेल
+            <input name="email" type="email" required inputmode="email" maxlength="254" autocomplete="email" placeholder="naam@gmail.com">
+          </label>
           <div class="co-nav-row">
-            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="2">आगे बढ़ें — डिलीवरी पता →</button>
+            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="2">आगे बढ़ें →</button>
           </div>
         </div>
 
         <!-- Step 2: Delivery Address -->
         <div class="co-pane" data-co-pane="2" hidden>
-          <div class="co-pane__head">
-            <h3>2. कहाँ डिलीवरी करनी है?</h3>
-            <p>सही पता लिखें ताकि फ़र्नीचर सुरक्षित घर पहुँचे</p>
-          </div>
-          <label>डिलीवरी का पूरा पता · Full address
-            <textarea name="address_line" rows="2" required minlength="5" maxlength="300" autocomplete="street-address" placeholder="मकान नं., गली, गाँव / मोहल्ला, नज़दीकी पहचान"></textarea>
+          <label class="co-field-lbl">पूरा डिलीवरी पता
+            <textarea name="address_line" rows="2" required minlength="5" maxlength="300" autocomplete="street-address" placeholder="मकान नं., गली, गाँव / मोहल्ला"></textarea>
           </label>
           <div class="form__row">
-            <label>शहर · City
+            <label class="co-field-lbl">शहर
               <input name="city" required maxlength="80" value="Jaunpur" autocomplete="address-level2">
             </label>
-            <label>पिन कोड · PIN (6 अंक)
+            <label class="co-field-lbl">पिन कोड (6 अंक)
               <input name="pincode" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" required autocomplete="postal-code" placeholder="222125">
             </label>
           </div>
           <input name="state" type="hidden" value="Uttar Pradesh">
-          <details class="co-opt-note">
-            <summary>➕ डिलीवरी निर्देश लिखें (वैकल्पिक)</summary>
-            <textarea name="notes" rows="2" maxlength="1000" placeholder="जैसे: शाम 5 बजे के बाद कॉल करें"></textarea>
-          </details>
+          <input name="notes" type="hidden" value="">
           <div class="co-nav-row co-nav-row--split">
             <button type="button" class="btn btn--outline co-back-btn" data-co-back="1">← पीछे</button>
-            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="3">आगे बढ़ें — भुगतान →</button>
+            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="3">भुगतान पर जाएँ →</button>
           </div>
         </div>
 
         <!-- Step 3: Payment & Confirm -->
         <div class="co-pane" data-co-pane="3" hidden>
-          <div class="co-pane__head">
-            <h3>3. भुगतान का तरीका चुनें</h3>
-            <p>एक क्लिक में सुरक्षित भुगतान और पक्का ऑर्डर</p>
-          </div>
           <div class="co-review-chip" id="co-review-chip"></div>
-          <div class="payment-choice pay-cards co-pay-cards">
-            <label class="pay-card" id="pay-online-opt"><input type="radio" name="payment_method" value="online" checked><span><b>💳 अभी भुगतान करें · Pay Now (Online)</b><small id="pay-online-note">UPI, PhonePe, Google Pay, Card या NetBanking · Razorpay</small></span></label>
-            <label class="pay-card"><input type="radio" name="payment_method" value="upi_full"><span><b>📱 UPI से पूरा भुगतान · Pay full by UPI</b><small id="pay-full-note">पूरी रक़म अभी UPI QR / ID से</small></span></label>
-            <label class="pay-card"><input type="radio" name="payment_method" value="upi_advance"><span><b>📱 UPI से <span data-adv-pct>10</span>% एडवांस · Pay advance</b><small id="pay-adv-note">अभी थोड़ा, बाक़ी डिलीवरी पर</small></span></label>
-            <label class="pay-card"><input type="radio" name="payment_method" value="cod"><span><b>💵 कैश ऑन डिलीवरी · Cash on Delivery</b><small id="pay-cod-note">डिलीवरी पर पूरा भुगतान</small></span></label>
+          <div class="payment-choice pay-cards co-pay-cards co-pay-bold">
+            <label class="pay-card" id="pay-online-opt"><input type="radio" name="payment_method" value="online" checked><span><b>💳 ऑनलाइन भुगतान (Pay Now)</b><small id="pay-online-note">UPI / Card / NetBanking</small></span></label>
+            <label class="pay-card"><input type="radio" name="payment_method" value="upi_full"><span><b>📱 पूरा UPI भुगतान</b><small id="pay-full-note">सीधे UPI QR से</small></span></label>
+            <label class="pay-card"><input type="radio" name="payment_method" value="upi_advance"><span><b>⚡ <span data-adv-pct>10</span>% एडवांस देकर बुक करें</b><small id="pay-adv-note">बाक़ी डिलीवरी पर</small></span></label>
+            <label class="pay-card"><input type="radio" name="payment_method" value="cod"><span><b>💵 कैश ऑन डिलीवरी (COD)</b><small id="pay-cod-note">सामान मिलने पर भुगतान</small></span></label>
           </div>
           <div id="checkout-total" class="checkout-total co-total-box"></div>
+          <div class="co-trust-mii">🇮🇳 Made in India · 100% सुरक्षित भारतीय भुगतान</div>
           <div class="co-nav-row co-nav-row--split">
-            <button type="button" class="btn btn--outline co-back-btn" data-co-back="2">← पता बदलें</button>
-            <button class="btn btn--green btn--lg co-submit-btn" type="submit" id="checkout-submit">💳 अभी भुगतान करें · Pay Now</button>
+            <button type="button" class="btn btn--outline co-back-btn" data-co-back="2">← पीछे</button>
+            <button class="btn btn--green btn--lg co-submit-btn" type="submit" id="checkout-submit">भुगतान करें व ऑर्डर पक्का करें</button>
           </div>
         </div>
 
@@ -846,11 +836,11 @@
       </div>
     </div>
     <div class="footer__bottom">
-      <div class="container">© <span id="year">2026</span> रुद्र फ़र्नीचर मार्ट · Rudra Furniture Mart</div>
+      <div class="container">© <span id="year">2026</span> रुद्र फ़र्नीचर मार्ट · Rudra Furniture Mart · <span class="wf-footer-mii">🇮🇳 Made in India · जौनपुर, उ.प्र.</span></div>
     </div>
   </footer>
 
-  <script type="module" src="script.js?v=wf14"></script>
+  <script type="module" src="script.js?v=wf15"></script>
 <div class="app-banner" id="app-banner" hidden role="region" aria-label="रुद्र फ़र्नीचर मार्ट ऐप डाउनलोड">
   <img class="app-banner__icon" src="/icons/rudra-192.png" alt="रुद्र फ़र्नीचर मार्ट" width="44" height="44">
   <div class="app-banner__copy">

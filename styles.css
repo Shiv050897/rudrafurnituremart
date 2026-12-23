@@ -6145,4 +6145,375 @@ body.home-wf .wf-bnav-pay-circle {
   }
 }
 
+/* ============================================================================
+   15. Critical Fixes (Desktop Mode 821–980px, Mobile Name/Search Overlap),
+       Made in India Pride, World-Class Hero Animations & Bold Clean Checkout
+   ============================================================================ */
+
+/* FIX 1: Prevent legacy @media (max-width: 980px) from stacking .wf-nav vertically in Chrome Desktop Mode! */
+@media (min-width: 821px) {
+  body.home-wf .wf-menu-btn {
+    display: none !important;
+  }
+  body.home-wf .wf-nav {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 3px !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    grid-column: auto !important;
+  }
+  body.home-wf .wf-nav a {
+    border-bottom: 0 !important;
+    padding: 7px 11px !important;
+    font-size: 14.5px !important;
+    border-radius: 8px !important;
+  }
+  body.home-wf .wf-nav a.nav__mobile-only {
+    display: none !important;
+  }
+  body.home-wf .wf-slide-copy {
+    left: max(58px, calc((100% - 1220px) / 2 + 58px)) !important;
+  }
+}
+
+/* Compact medium desktop mode (~821px–1080px) so everything sits on one sleek row */
+@media (min-width: 821px) and (max-width: 1080px) {
+  body.home-wf .wf-catbar__inner {
+    gap: 8px !important;
+  }
+  body.home-wf .wf-nav a {
+    font-size: 13.5px !important;
+    padding: 6px 8px !important;
+  }
+  body.home-wf .wf-cat-link {
+    font-size: 13.5px !important;
+    padding: 6px 9px !important;
+  }
+  body.home-wf .wf-mid-account {
+    padding: 0 12px !important;
+    font-size: 13px !important;
+  }
+}
+
+/* FIX 2: Search bar icon & text NEVER overlap on ANY screen size */
+body.home-wf .wf-search {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  background: #FFFFFF !important;
+  border: 1px solid rgba(231, 221, 208, 0.95) !important;
+  border-radius: 10px !important;
+  padding: 0 12px !important;
+  box-shadow: inset 0 1px 2px rgba(28, 17, 11, 0.05) !important;
+}
+body.home-wf .wf-search:focus-within {
+  outline: 2px solid #C49548;
+  outline-offset: 0;
+  border-color: #C49548 !important;
+}
+body.home-wf .wf-search__icon {
+  position: static !important;
+  flex-shrink: 0 !important;
+  width: 17px !important;
+  height: 17px !important;
+  color: #7A6857 !important;
+}
+body.home-wf .wf-search input {
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 8px 0 !important;
+  min-height: 40px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+body.home-wf .wf-search input:focus {
+  outline: 0 !important;
+}
+
+/* FIX 3: Full "रुद्र फ़र्नीचर मार्ट" brand name NEVER truncated on mobile */
+@media (max-width: 820px) {
+  body.home-wf .wf-header__left {
+    display: flex;
+    align-items: center;
+    gap: 6px !important;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  body.home-wf .wf-brand {
+    min-width: 0;
+    gap: 6px !important;
+  }
+  body.home-wf .wf-brand .brand__name {
+    max-width: none !important;
+    font-size: 14.5px !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    letter-spacing: -0.01em;
+  }
+  body.home-wf .wf-header__right {
+    flex-shrink: 0;
+    gap: 0 !important;
+  }
+  body.home-wf .wf-header__icons {
+    gap: 3px !important;
+  }
+  body.home-wf .wf-icon-btn {
+    width: 31px !important;
+    height: 31px !important;
+  }
+  body.home-wf .wf-icon-btn--cart {
+    width: auto !important;
+    padding: 0 7px !important;
+    gap: 3px !important;
+  }
+  body.home-wf .wf-search {
+    padding: 0 10px !important;
+    min-height: 38px !important;
+    height: 38px !important;
+  }
+  body.home-wf .wf-search input {
+    min-height: 36px !important;
+    height: 36px !important;
+    padding: 0 !important;
+    font-size: 13.5px !important;
+  }
+  body.home-wf .wf-slide-copy {
+    left: 42px !important;
+    right: 42px !important;
+  }
+  body.home-wf .wf-why-card__head {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+  }
+  body.home-wf .wf-mii-mini {
+    display: none;
+  }
+}
+
+/* Made in India Dignified Tricolor Pride Accents */
+.wf-tricolor-line {
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, #FF9933 0%, #FF9933 33.3%, #FFFFFF 33.3%, #FFFFFF 66.6%, #138808 66.6%, #138808 100%);
+}
+.wf-mii-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #FFF8EC;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.wf-why-card {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 12px !important;
+  position: relative;
+  overflow: hidden;
+}
+.wf-why-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #FF9933 0%, #FF9933 33.3%, #FFFFFF 33.3%, #FFFFFF 66.6%, #138808 66.6%, #138808 100%);
+}
+.wf-why-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wf-why-card__title {
+  max-width: none !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  color: #231811 !important;
+}
+.wf-mii-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 153, 51, 0.14) 0%, #FFFFFF 50%, rgba(19, 136, 8, 0.14) 100%);
+  border: 1px solid rgba(196, 149, 72, 0.45);
+  color: #231811;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.wf-footer-mii {
+  color: #F2D18A;
+  font-weight: 700;
+}
+.co-trust-mii {
+  text-align: center;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(255, 153, 51, 0.12) 0%, #FFFFFF 50%, rgba(19, 136, 8, 0.12) 100%);
+  border: 1px solid #DFCCA8;
+  color: #2A1B12;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+/* World-Class Smooth Animations (Ken Burns Hero + Reliability Cards Reveal + Gold Shimmer) */
+@keyframes wfKenBurns {
+  0% { transform: scale(1) translate3d(0, 0, 0); }
+  100% { transform: scale(1.065) translate3d(-0.6%, -0.4%, 0); }
+}
+@keyframes wfHeroTextIn {
+  0% { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes wfRelCardRise {
+  0% { opacity: 0; transform: translateY(12px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+body.home-wf .launch-slide.is-active > img {
+  animation: wfKenBurns 9s ease-out forwards;
+}
+body.home-wf .launch-slide.is-active .wf-slide-copy > * {
+  animation: wfHeroTextIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+body.home-wf .launch-slide.is-active .wf-slide-copy > *:nth-child(2) { animation-delay: 0.08s; }
+body.home-wf .launch-slide.is-active .wf-slide-copy > *:nth-child(3) { animation-delay: 0.16s; }
+body.home-wf .launch-slide.is-active .wf-slide-copy > *:nth-child(4) { animation-delay: 0.24s; }
+
+body.home-wf .wf-rel-card {
+  animation: wfRelCardRise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--d, 0) * 90ms + 120ms);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+body.home-wf .wf-rel-card:hover {
+  transform: translateY(-3px);
+}
+body.home-wf .wf-rel-card:hover .wf-why-icon {
+  box-shadow: 0 6px 14px rgba(196, 149, 72, 0.25);
+  border-color: #C49548 !important;
+}
+
+/* Single Clean Filter Bar + Active Category Reset Chip */
+body.home-wf .catalogue-bar--clean {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+body.home-wf .catalogue-bar__solo {
+  margin-left: auto;
+  flex: 1 1 320px;
+  justify-content: flex-end;
+}
+body.home-wf .catalogue-active-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+body.home-wf .catalogue-active-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #2A1B12;
+  color: #F2D18A;
+  font-size: 13px;
+  font-weight: 700;
+}
+body.home-wf .catalogue-reset-btn {
+  appearance: none;
+  border: 1px solid #C49548;
+  background: #FFFFFF;
+  color: #2A1B12;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+body.home-wf .catalogue-reset-btn:hover {
+  background: #FAF3E6;
+}
+
+/* Bold, High-Contrast, Zero-Confusion Checkout Boxes */
+.co-clean-form .co-field-lbl {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #231811;
+}
+.co-clean-form input,
+.co-clean-form textarea {
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  border: 2px solid #D8C7AE !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  background: #FFFFFF !important;
+  color: #1F140D !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.co-clean-form input:focus,
+.co-clean-form textarea:focus {
+  outline: none !important;
+  border-color: #2A1B12 !important;
+  box-shadow: 0 0 0 3px rgba(196, 149, 72, 0.25) !important;
+}
+.co-pay-bold .pay-card {
+  border: 2px solid #E2D5C1 !important;
+  border-radius: 12px !important;
+  padding: 13px 14px !important;
+  background: #FFFFFF !important;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.co-pay-bold .pay-card:has(input:checked) {
+  border-color: #15803D !important;
+  background: #F0FDF4 !important;
+  box-shadow: 0 4px 12px rgba(21, 128, 61, 0.12);
+}
+.co-pay-bold .pay-card b {
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  color: #1F140D !important;
+}
+.co-pay-bold .pay-card small {
+  font-size: 12.5px !important;
+  color: #5C4533 !important;
+}
+.co-clean-form .co-next-btn,
+.co-clean-form .co-submit-btn {
+  min-height: 50px !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  border-radius: 12px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.home-wf .launch-slide.is-active > img,
+  body.home-wf .launch-slide.is-active .wf-slide-copy > *,
+  body.home-wf .wf-rel-card {
+    animation: none !important;
+  }
+}
+
+
 
