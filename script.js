@@ -578,8 +578,9 @@ function renderProducts(){
   }else if(product.badge){
    image.append(el('span',{class:'product__badge',text:BADGE_HI[product.badge]||product.badge}));
   }
-  const photoLink=el('a',{class:'product__photo-link',href,target:'_blank',rel:'noopener','aria-label':product.name+' की फ़ोटो और जानकारी नए टैब में देखें'},[image]);
-  const title=el('h3',{class:'product__title',lang:'en'},[el('a',{class:'product__title-link',href,target:'_blank',rel:'noopener',text:product.name})]);
+  const openDetailClick=(e)=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();openProductDetail(product);};
+  const photoLink=el('a',{class:'product__photo-link',href,'aria-label':product.name+' की फ़ोटो और जानकारी देखें',onclick:openDetailClick},[image]);
+  const title=el('h3',{class:'product__title',lang:'en'},[el('a',{class:'product__title-link',href,text:product.name,onclick:openDetailClick})]);
   const offerNode=merch.offer_text
    ? el('div',{class:'product__offer'},[
       el('span',{class:'product__offer-ic','aria-hidden':'true',text:'🏷️'}),
@@ -590,7 +591,7 @@ function renderProducts(){
   const revCount=Math.max(0,Number(revData?.count)||0,Array.isArray(revData?.items)?revData.items.length:0);
   const revRating=Math.min(5,Math.max(1,Number(revData?.rating)||4.9));
   const ratingNode=revCount>0
-   ? el('a',{class:'product__rating',href,target:'_blank',rel:'noopener','aria-label':revRating.toFixed(1)+' स्टार · '+revCount+' ग्राहकों की समीक्षाएँ'},[
+   ? el('a',{class:'product__rating',href,'aria-label':revRating.toFixed(1)+' स्टार · '+revCount+' ग्राहकों की समीक्षाएँ',onclick:openDetailClick},[
       el('span',{class:'product__rating-star','aria-hidden':'true',text:'★'}),
       el('strong',{class:'product__rating-score',text:revRating.toFixed(1)}),
       el('span',{class:'product__rating-sep','aria-hidden':'true',text:'·'}),
@@ -601,7 +602,7 @@ function renderProducts(){
   if(isOos){
    actionsChildren=[
     el('button',{type:'button',class:'product__oos-btn',onclick:()=>openCallbackModal({product,mode:'notify'}),text:'🔔 आने पर बताएँ'}),
-    el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'})
+    el('a',{class:'product__detail-btn',href,text:'विवरण देखें',onclick:openDetailClick})
    ];
   }else if(isLastOne&&product.stock_qty==null){
    actionsChildren=[
@@ -621,17 +622,17 @@ function renderProducts(){
       el('button',{type:'button','aria-label':'एक और जोड़ें',text:'+',onclick:()=>changeCartQty(product,size,1)})])
     :el('button',{type:'button',class:'product__cart-btn',text:'🛒 कार्ट में डालें',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');return;}addToCart(product,sel?sel.value:'','',true);}});
    actionsChildren=[sel,cartCtl,
-    el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण'})
+    el('a',{class:'product__detail-btn',href,text:'विवरण',onclick:openDetailClick})
    ].filter(Boolean);
   }else if(cartOn()){
    actionsChildren=[
-    el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'}),
+    el('a',{class:'product__detail-btn',href,text:'विवरण देखें',onclick:openDetailClick}),
     callButton('product__ask-btn'),
     el('a',{class:'product__wa-btn',href:waLink(productWaText(product)),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' के बारे में WhatsApp पर पूछें'})
    ];
   }else{
    actionsChildren=[
-    el('a',{class:'product__detail-btn',href,target:'_blank',rel:'noopener',text:'विवरण देखें'}),
+    el('a',{class:'product__detail-btn',href,text:'विवरण देखें',onclick:openDetailClick}),
     el('a',{class:'product__wa-btn',href:waLink(productWaText(product)),target:'_blank',rel:'noopener',text:'WhatsApp','aria-label':product.name+' के बारे में WhatsApp पर पूछें'})
    ];
   }
@@ -1457,13 +1458,18 @@ function openPhotoZoom(photos,startIndex,productName,onIndexChange){
 let activePdpProduct=null;
 function openProductDetail(product){
  activePdpProduct=product;
+ const thumbData=getProductThumbData(product);
+ const thumbUrl=(thumbData&&typeof thumbData.url==='string'&&thumbData.url.trim())?thumbData.url.trim():'';
+ const baseImages=Array.isArray(product.images)?product.images.filter(x=>x&&x.url):[];
+ const detailImages=thumbUrl&&!baseImages.some(x=>x.url===thumbUrl)?[{url:thumbUrl,alt:product.name},...baseImages]:baseImages;
+ const detailProduct={...product,image:thumbUrl||product.image,images:detailImages};
  const root=document.getElementById('product-detail-content');
  const modal=document.getElementById('product-modal');
  const panel=modal?.querySelector('.product-detail-panel');
  renderProductDetailPage({
   root,
   panel,
-  product,
+  product:detailProduct,
   allProducts:PRODUCTS,
   reviews:SHOP_REVIEWS,
   productReviewData:getProductReviewData(product),
@@ -1479,6 +1485,7 @@ function openProductDetail(product){
    productWaText,
    sharePublicProduct,
    openProductDetail,
+   productPageHref,
    openPhotoZoom,
    addToCart,
    openQuickPay,
@@ -1498,7 +1505,7 @@ function openProductDetail(product){
     renderProductDetailPage({
      root,
      panel,
-     product,
+     product:detailProduct,
      allProducts:PRODUCTS,
      reviews:SHOP_REVIEWS,
      productReviewData:getProductReviewData(product),
@@ -1506,7 +1513,7 @@ function openProductDetail(product){
      catalogue:isCatalogue(),
      deps:{
       el,hindiType,ROOM_HI,BADGE_HI,SHOP_PHONE,waLink,productWaText,
-      sharePublicProduct,openProductDetail,openPhotoZoom,addToCart,
+      sharePublicProduct,openProductDetail,productPageHref,openPhotoZoom,addToCart,
       openQuickPay,productEnquiry,closeLayer,inr,displayProductPrice
      }
     });
