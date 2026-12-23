@@ -12,6 +12,7 @@ function readFavs() {
 }
 function saveFavs(set) {
   try { localStorage.setItem(FAV_KEY, JSON.stringify([...set])); } catch {}
+  try { window.dispatchEvent(new CustomEvent('rfm-fav-changed')); } catch {}
 }
 function productKey(p) {
   return String(p.id || p.slug || p.name || '');

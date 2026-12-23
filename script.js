@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=6';
+import { renderProductDetailPage } from './pdp.js?v=7';
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co','sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI',{auth:{storageKey:'rfm-auth-customer',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 function safeUrl(raw,fallback='#'){
  const s=String(raw??'').trim();
@@ -569,6 +569,415 @@ function openCallbackModal({product=null,chosenSize='',customDim='',mode='callba
 function productEnquiry(product,chosenSize='',customDim='',opts={}){
  openCallbackModal({product,chosenSize,customDim,mode:opts?.mode||'callback'});
 }
+// ---- Customer Personalization Engine (View History, Interests, Cross-Sell & Cloud Sync) ----
+const PERSONAL_PREFIX='rfm_personal_v1_';
+let currentCustomerUser=null;
+let personalCloudTimer=null;
+let personalSearchTimer=null;
+let isSyncingPrefs=false;
+let autoSortedForUserId=null;
+let personalState={viewed:[],rooms:{},interests:[],searches:[],updatedAt:0};
+
+function personalStorageKey(user){
+ return PERSONAL_PREFIX+(user?.id||'guest');
+}
+function normalizePersonalState(raw){
+ const s=(raw&&typeof raw==='object')?raw:{};
+ const viewed=Array.isArray(s.viewed)?s.viewed.filter(x=>typeof x==='string'&&x.trim()).slice(0,24):[];
+ const rooms={};
+ if(s.rooms&&typeof s.rooms==='object'){
+  Object.entries(s.rooms).forEach(([k,v])=>{
+   const num=Number(v);
+   if(k&&Number.isFinite(num)&&num>0)rooms[k]=Math.min(500,num);
+  });
+ }
+ const interests=Array.isArray(s.interests)?[...new Set(s.interests.filter(x=>typeof x==='string'&&x.trim()))].slice(0,10):[];
+ const searches=Array.isArray(s.searches)?[...new Set(s.searches.filter(x=>typeof x==='string'&&x.trim().length>=2))].slice(0,8):[];
+ return {viewed,rooms,interests,searches,updatedAt:Number(s.updatedAt)||0};
+}
+function readPersonalLocal(key){
+ try{return normalizePersonalState(JSON.parse(localStorage.getItem(key)||'{}'));}
+ catch{return normalizePersonalState({});}
+}
+function writePersonalLocal(key,state){
+ try{localStorage.setItem(key,JSON.stringify(state));}catch{}
+}
+function mergePersonalStates(primary,secondary){
+ const a=normalizePersonalState(primary);
+ const b=normalizePersonalState(secondary);
+ const viewed=[...new Set([...a.viewed,...b.viewed])].slice(0,24);
+ const interests=[...new Set([...a.interests,...b.interests])].slice(0,10);
+ const searches=[...new Set([...a.searches,...b.searches])].slice(0,8);
+ const rooms={...a.rooms};
+ Object.entries(b.rooms).forEach(([k,v])=>{rooms[k]=Math.max(rooms[k]||0,v);});
+ return {viewed,rooms,interests,searches,updatedAt:Date.now()};
+}
+function getProductKeyId(product){
+ return String(product?.id||product?.slug||product?.name||'').trim();
+}
+function findProductByAnyKey(k){
+ if(!k)return null;
+ return PRODUCTS.find(p=>p.id===k||p.slug===k||p.name===k)||null;
+}
+function scheduleCloudPrefsSync(){
+ if(!currentCustomerUser||isSyncingPrefs)return;
+ clearTimeout(personalCloudTimer);
+ personalCloudTimer=setTimeout(async()=>{
+  if(!currentCustomerUser||isSyncingPrefs)return;
+  const topRooms=Object.entries(personalState.rooms||{}).sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>x[0]);
+  const compact={
+   v:(personalState.viewed||[]).slice(0,12).map(x=>String(x).slice(0,64)),
+   i:(personalState.interests||[]).slice(0,8).map(x=>String(x).slice(0,32)),
+   r:topRooms.map(x=>String(x).slice(0,32)),
+   q:(personalState.searches||[]).slice(0,5).map(x=>String(x).slice(0,28))
+  };
+  isSyncingPrefs=true;
+  try{
+   const {error}=await supabase.auth.updateUser({data:{rfm_prefs:compact}});
+   if(!error&&currentCustomerUser){
+    currentCustomerUser={...currentCustomerUser,user_metadata:{...(currentCustomerUser.user_metadata||{}),rfm_prefs:compact}};
+   }
+  }catch{}
+  finally{isSyncingPrefs=false;}
+ },3000);
+}
+function persistPersonal(syncCloud=true){
+ personalState.updatedAt=Date.now();
+ writePersonalLocal(personalStorageKey(currentCustomerUser),personalState);
+ if(currentCustomerUser&&syncCloud)scheduleCloudPrefsSync();
+}
+function loadPersonalForUser(user){
+ const prevUserId=currentCustomerUser?.id||null;
+ const nextUserId=user?.id||null;
+ currentCustomerUser=user||null;
+ if(!nextUserId){
+  personalState=readPersonalLocal(PERSONAL_PREFIX+'guest');
+  autoSortedForUserId=null;
+  return;
+ }
+ const userLocal=readPersonalLocal(personalStorageKey(user));
+ const rawMeta=user.user_metadata?.rfm_prefs;
+ const metaState=rawMeta&&typeof rawMeta==='object'?normalizePersonalState({
+  viewed:Array.isArray(rawMeta.v)?rawMeta.v:[],
+  interests:Array.isArray(rawMeta.i)?rawMeta.i:[],
+  searches:Array.isArray(rawMeta.q)?rawMeta.q:[],
+  rooms:Array.isArray(rawMeta.r)?Object.fromEntries(rawMeta.r.map((rk,idx)=>[rk,Math.max(2,8-idx*2)])):{}
+ }):normalizePersonalState({});
+ let merged=mergePersonalStates(userLocal,metaState);
+ // Merge any anonymous browsing done right before logging in
+ if(!prevUserId){
+  const guest=readPersonalLocal(PERSONAL_PREFIX+'guest');
+  if(guest.viewed.length||guest.interests.length||guest.searches.length||Object.keys(guest.rooms).length){
+   merged=mergePersonalStates(guest,merged);
+  }
+ }
+ personalState=merged;
+ writePersonalLocal(personalStorageKey(user),personalState);
+ if(autoSortedForUserId!==nextUserId){
+  autoSortedForUserId=nextUserId;
+  const sortEl=document.getElementById('product-sort');
+  if(sortEl&&sortMode==='featured'){
+   sortMode='personalized';
+   sortEl.value='personalized';
+  }
+ }
+}
+function trackProductView(product){
+ const key=getProductKeyId(product);
+ if(!key)return;
+ personalState.viewed=[key,...personalState.viewed.filter(x=>x!==key)].slice(0,24);
+ if(product.room&&product.room!=='All'){
+  personalState.rooms[product.room]=Math.min(500,(personalState.rooms[product.room]||0)+3);
+ }
+ persistPersonal(true);
+ renderPersonalHub();
+ renderAccountPersonalCard();
+}
+function trackRoomInterest(roomKey,weight=1){
+ if(!roomKey||roomKey==='All')return;
+ personalState.rooms[roomKey]=Math.min(500,(personalState.rooms[roomKey]||0)+weight);
+ persistPersonal(true);
+ renderPersonalHub();
+}
+function trackSearchQuery(raw){
+ const q=String(raw||'').trim().toLowerCase();
+ if(q.length<2)return;
+ clearTimeout(personalSearchTimer);
+ personalSearchTimer=setTimeout(()=>{
+  personalState.searches=[q,...personalState.searches.filter(x=>x!==q)].slice(0,8);
+  const matchingRooms=new Set();
+  PRODUCTS.forEach(p=>{
+   const hay=(p.name+' '+(ROOM_HI[p.room]||'')+' '+hindiType(p)+' '+(p.category||'')).toLowerCase();
+   if(hay.includes(q)&&p.room)matchingRooms.add(p.room);
+  });
+  matchingRooms.forEach(r=>{
+   personalState.rooms[r]=Math.min(500,(personalState.rooms[r]||0)+2);
+  });
+  persistPersonal(true);
+  renderPersonalHub();
+ },900);
+}
+function trackCartAdd(product){
+ if(!product)return;
+ if(product.room&&product.room!=='All'){
+  personalState.rooms[product.room]=Math.min(500,(personalState.rooms[product.room]||0)+5);
+ }
+ const key=getProductKeyId(product);
+ if(key)personalState.viewed=[key,...personalState.viewed.filter(x=>x!==key)].slice(0,24);
+ persistPersonal(true);
+ renderPersonalHub();
+}
+function toggleInterestRoom(roomKey){
+ if(!roomKey||roomKey==='All')return;
+ const has=personalState.interests.includes(roomKey);
+ personalState.interests=has
+  ? personalState.interests.filter(x=>x!==roomKey)
+  : [roomKey,...personalState.interests].slice(0,10);
+ if(!has){
+  personalState.rooms[roomKey]=Math.min(500,(personalState.rooms[roomKey]||0)+6);
+ }
+ persistPersonal(true);
+ renderProducts();
+ renderAccountPersonalCard();
+}
+function clearViewHistory(){
+ personalState.viewed=[];
+ personalState.searches=[];
+ persistPersonal(true);
+ renderProducts();
+ renderAccountPersonalCard();
+}
+function getRoomAffinityMap(){
+ const scores={};
+ Object.entries(personalState.rooms||{}).forEach(([k,v])=>{scores[k]=(scores[k]||0)+Number(v||0);});
+ (personalState.interests||[]).forEach(k=>{scores[k]=(scores[k]||0)+12;});
+ const wishIds=typeof readWishlist==='function'?readWishlist():[];
+ wishIds.forEach(id=>{
+  const p=findProductByAnyKey(id);
+  if(p?.room)scores[p.room]=(scores[p.room]||0)+5;
+ });
+ if(typeof cart!=='undefined'&&Array.isArray(cart)){
+  cart.forEach(it=>{
+   const p=findProductByAnyKey(it.id);
+   if(p?.room)scores[p.room]=(scores[p.room]||0)+6;
+  });
+ }
+ return scores;
+}
+function getTopAffinityRooms(limit=3){
+ const map=getRoomAffinityMap();
+ return Object.entries(map).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,limit).map(x=>x[0]);
+}
+function scoreProductForUser(product,opts={}){
+ const affinity=getRoomAffinityMap();
+ const wishSet=new Set(typeof readWishlist==='function'?readWishlist():[]);
+ const viewedSet=new Set(personalState.viewed||[]);
+ const pKey=getProductKeyId(product);
+ const isViewed=viewedSet.has(product.id)||viewedSet.has(product.slug)||viewedSet.has(product.name);
+ const isWish=wishSet.has(product.id)||wishSet.has(product.slug)||wishSet.has(product.name);
+ const merch=getProductMerchData(product);
+ const isOos=merch.stock_status==='out_of_stock';
+ let score=0;
+ const roomScore=affinity[product.room]||0;
+ if(opts.crossSell){
+  // Boost rooms the customer hasn't browsed heavily yet so they buy full-home combos
+  if(!isViewed)score+=18;
+  score+=(roomScore===0?14:Math.max(0,8-roomScore*0.4));
+ }else{
+  score+=Math.min(40,roomScore*2.2);
+  if((personalState.interests||[]).includes(product.room))score+=16;
+  if(isWish)score+=10;
+  if(opts.preferUnseen&&!isViewed)score+=9;
+ }
+ const hay=(product.name+' '+product.room+' '+(ROOM_HI[product.room]||'')+' '+hindiType(product)+' '+(product.category||'')+' '+(product.detail||'')).toLowerCase();
+ (personalState.searches||[]).forEach((q,idx)=>{
+  if(q&&hay.includes(q))score+=Math.max(3,10-idx*1.5);
+ });
+ if(product.badge==='Bestseller')score+=7;
+ else if(product.badge==='Featured')score+=4;
+ if(merch.offer_text)score+=8;
+ if(merch.stock_status==='last_one')score+=6;
+ if(isOos)score-=35;
+ // Deterministic subtle tie-break by key length/char so order stays stable
+ let reason='';
+ let reasonKind='';
+ if(merch.offer_text){reason='🏷️ ऑफ़र';reasonKind='is-offer';}
+ else if(merch.stock_status==='last_one'){reason='⚡ 1 पीस बचा';reasonKind='is-recent';}
+ else if(opts.isRecent){reason='आपने देखा';reasonKind='is-recent';}
+ else if(opts.crossSell){reason='पूरा सेट बनाएँ';reasonKind='';}
+ else if(isWish){reason='♥ पसंदीदा';reasonKind='is-recent';}
+ else if((personalState.interests||[]).includes(product.room)){reason='आपकी पसंद · '+(ROOM_HI[product.room]||product.room);reasonKind='';}
+ else if(roomScore>=3){reason=(ROOM_HI[product.room]||product.room)+' सुझाव';reasonKind='';}
+ else if(product.badge==='Bestseller'){reason='🔥 सबसे लोकप्रिय';reasonKind='';}
+ else if(product.badge==='Featured'){reason='✦ ख़ास डिज़ाइन';reasonKind='';}
+ else{reason='आपके लिए';reasonKind='';}
+ return {product,score,reason,reasonKind,isViewed,pKey};
+}
+function getCustomerFirstName(user){
+ if(!user)return '';
+ const meta=user.user_metadata||{};
+ const name=String(meta.full_name||meta.name||user.email||'ग्राहक').trim();
+ return name.split(/\s+/)[0]||name;
+}
+function buildPersonalizedCard(item){
+ const {product,reason,reasonKind}=item;
+ const thumbData=getProductThumbData(product);
+ const thumbUrl=(thumbData&&typeof thumbData.url==='string'&&thumbData.url.trim())?thumbData.url.trim():product.image;
+ const merch=getProductMerchData(product);
+ const isOos=merch.stock_status==='out_of_stock';
+ const hasFixedPrice=showPrices()&&product.price_type==='fixed'&&product.price!=null;
+ const canCart=!isOos&&cartOn()&&hasFixedPrice;
+ const priceNode=hasFixedPrice
+  ? el('div',{class:'wf-pcard__price'},[
+     document.createTextNode(inr(product.price)),
+     product.mrp&&product.mrp>product.price?el('s',{text:inr(product.mrp)}):null
+    ].filter(Boolean))
+  : el('div',{class:'wf-pcard__price',text:'दाम व फ़ोटो देखें'});
+ const ctaBtn=canCart
+  ? el('button',{type:'button',class:'wf-pcard__cta is-cart',text:'🛒 कार्ट में जोड़ें',onclick:()=>addToCart(product,(product.size_options&&product.size_options[0])||'','',true)})
+  : el('button',{type:'button',class:'wf-pcard__cta',text:isOos?'आने पर बताएँ':'विवरण देखें',onclick:()=>isOos?openCallbackModal({product,mode:'notify'}):openProductDetail(product)});
+ return el('article',{class:'wf-pcard'},[
+  el('button',{type:'button',class:'wf-pcard__media','aria-label':product.name+' देखें',onclick:()=>openProductDetail(product)},[
+   thumbUrl?el('img',{src:thumbUrl,alt:product.name,loading:'lazy'}):null,
+   reason?el('span',{class:'wf-pcard__reason'+(reasonKind?' '+reasonKind:''),text:reason}):null
+  ].filter(Boolean)),
+  el('div',{class:'wf-pcard__body'},[
+   el('span',{class:'wf-pcard__type',text:hindiType(product)}),
+   el('button',{type:'button',class:'wf-pcard__title',text:product.name,onclick:()=>openProductDetail(product)}),
+   priceNode,
+   el('div',{class:'wf-pcard__actions'},[
+    ctaBtn,
+    el('a',{class:'wf-pcard__wa',href:waLink(productWaText(product)),target:'_blank',rel:'noopener','aria-label':product.name+' WhatsApp पर पूछें',text:'💬'})
+   ])
+  ])
+ ]);
+}
+function renderInterestChipsInto(container){
+ if(!container)return;
+ const rooms=ROOMS.filter(r=>r&&r.key&&r.key!=='All');
+ container.replaceChildren(...rooms.map(r=>{
+  const on=(personalState.interests||[]).includes(r.key);
+  return el('button',{
+   type:'button',
+   class:'wf-interest-chip'+(on?' is-selected':''),
+   'aria-pressed':String(on),
+   text:(on?'✓ ':'')+String(r.tab_hi||r.hi||r.name),
+   onclick:()=>toggleInterestRoom(r.key)
+  });
+ }));
+}
+function renderAccountPersonalCard(){
+ const chipsBox=document.getElementById('acct-interest-chips');
+ const recentWrap=document.getElementById('acct-recent-wrap');
+ const recentRow=document.getElementById('acct-recent-row');
+ renderInterestChipsInto(chipsBox);
+ if(!recentWrap||!recentRow)return;
+ const recentProducts=(personalState.viewed||[]).map(findProductByAnyKey).filter(Boolean).slice(0,6);
+ if(!recentProducts.length){
+  recentWrap.hidden=true;
+  recentRow.replaceChildren();
+  return;
+ }
+ recentWrap.hidden=false;
+ recentRow.replaceChildren(...recentProducts.map(p=>{
+  const thumbData=getProductThumbData(p);
+  const thumbUrl=(thumbData&&typeof thumbData.url==='string'&&thumbData.url.trim())?thumbData.url.trim():(p.image||'');
+  return el('button',{
+   type:'button',
+   class:'wf-acct-recent-item',
+   onclick:()=>{closeLayer('account-modal');openProductDetail(p);}
+  },[
+   thumbUrl?el('img',{src:thumbUrl,alt:p.name,loading:'lazy'}):null,
+   el('span',{text:p.name})
+  ].filter(Boolean));
+ }));
+}
+function renderPersonalHub(){
+ const hub=document.getElementById('wf-personal-hub');
+ if(!hub)return;
+ if(!currentCustomerUser||!PRODUCTS.length){
+  hub.hidden=true;
+  return;
+ }
+ hub.hidden=false;
+ const firstName=getCustomerFirstName(currentCustomerUser);
+ const topRooms=getTopAffinityRooms(2);
+ const topRoomsHi=topRooms.map(k=>ROOM_HI[k]||k).join(' व ');
+ const titleEl=document.getElementById('wf-personal-title');
+ const subEl=document.getElementById('wf-personal-sub');
+ const statsEl=document.getElementById('wf-personal-stats');
+ const recentProducts=(personalState.viewed||[]).map(findProductByAnyKey).filter(Boolean);
+ const wishCount=typeof readWishlist==='function'?readWishlist().length:0;
+ const cartCount=typeof cart!=='undefined'&&Array.isArray(cart)?cart.reduce((s,x)=>s+(Number(x.quantity)||0),0):0;
+
+ if(titleEl)titleEl.textContent=`नमस्ते, ${firstName}! आपके लिए ख़ास सुझाव`;
+ if(subEl){
+  subEl.textContent=topRoomsHi
+   ? `आपकी रुचि (${topRoomsHi}) व देखे गए फ़र्नीचर के आधार पर — और भी पसंदीदा डिज़ाइन नीचे देखें`
+   : 'अपनी पसंदीदा श्रेणियाँ चुनें और तुरंत बेहतरीन फ़र्नीचर देखें';
+ }
+ if(statsEl){
+  statsEl.replaceChildren(
+   el('span',{class:'wf-pstat'},[document.createTextNode('👁️ '),el('strong',{text:String(recentProducts.length)}),document.createTextNode(' देखे गए')]),
+   el('button',{type:'button',class:'wf-pstat',onclick:()=>{renderWishlistModal();openLayer('wishlist-modal');}},[document.createTextNode('♡ '),el('strong',{text:String(wishCount)}),document.createTextNode(' पसंदीदा')]),
+   el('button',{type:'button',class:'wf-pstat',onclick:()=>{renderCart();openLayer('cart-modal');}},[document.createTextNode('🛒 '),el('strong',{text:String(cartCount)}),document.createTextNode(' कार्ट')]),
+   el('a',{class:'wf-pstat',href:'/order-bill.html#phone-search',text:'📦 मेरे ऑर्डर'})
+  );
+ }
+
+ renderInterestChipsInto(document.getElementById('wf-interest-chips'));
+
+ // 1. Recommended For You
+ const recRow=document.getElementById('wf-rec-row');
+ const recSub=document.getElementById('wf-rec-sub');
+ const recScored=PRODUCTS.map(p=>scoreProductForUser(p,{preferUnseen:true})).sort((a,b)=>b.score-a.score).slice(0,10);
+ if(recSub){
+  recSub.textContent=topRoomsHi
+   ? `${topRoomsHi} के अलावा आपके लिए चुने गए ख़ास व नए डिज़ाइन`
+   : 'आपकी पसंद व सबसे ज़्यादा बिकने वाले डिज़ाइनों से चुना गया';
+ }
+ if(recRow)recRow.replaceChildren(...recScored.map(buildPersonalizedCard));
+
+ // 2. Recently Viewed
+ const recentBlock=document.getElementById('wf-recent-block');
+ const recentRow=document.getElementById('wf-recent-row');
+ if(recentBlock&&recentRow){
+  if(recentProducts.length){
+   recentBlock.hidden=false;
+   recentRow.replaceChildren(...recentProducts.slice(0,10).map(p=>buildPersonalizedCard({
+    product:p,score:100,reason:'आपने देखा',reasonKind:'is-recent'
+   })));
+  }else{
+   recentBlock.hidden=true;
+   recentRow.replaceChildren();
+  }
+ }
+
+ // 3. Complete Your Home (Cross-Sell from other rooms they haven't viewed)
+ const crossBlock=document.getElementById('wf-cross-block');
+ const crossRow=document.getElementById('wf-cross-row');
+ const crossSub=document.getElementById('wf-cross-sub');
+ if(crossBlock&&crossRow){
+  const primaryRoom=topRooms[0]||'';
+  const crossCandidates=PRODUCTS.filter(p=>!primaryRoom||p.room!==primaryRoom);
+  const crossPool=(crossCandidates.length>=3?crossCandidates:PRODUCTS)
+   .map(p=>scoreProductForUser(p,{crossSell:true}))
+   .sort((a,b)=>b.score-a.score)
+   .slice(0,10);
+  if(crossPool.length){
+   crossBlock.hidden=false;
+   if(crossSub){
+    crossSub.textContent=primaryRoom
+     ? `${ROOM_HI[primaryRoom]||primaryRoom} के साथ घर के बाक़ी कमरों के लिए ख़ास सुझाव`
+     : 'इन लोकप्रिय डिज़ाइनों पर ख़ास नज़र डालें जो आपने अभी तक नहीं देखे';
+   }
+   crossRow.replaceChildren(...crossPool.map(buildPersonalizedCard));
+  }else{
+   crossBlock.hidden=true;
+   crossRow.replaceChildren();
+  }
+ }
+}
 function visibleProducts(){
  let list=PRODUCTS.filter(product=>{
   const roomMatch=activeRoom==='All'||product.room===activeRoom;
@@ -577,6 +986,7 @@ function visibleProducts(){
   return roomMatch&&spaceMatch&&text.includes(searchTerm);
  });
  if(sortMode==='name')list.sort((a,b)=>a.name.localeCompare(b.name));
+ else if(sortMode==='personalized')list.sort((a,b)=>scoreProductForUser(b,{preferUnseen:true}).score-scoreProductForUser(a,{preferUnseen:true}).score);
  return list;
 }
 async function sharePublicProduct(product){
@@ -588,7 +998,56 @@ async function sharePublicProduct(product){
   window.prompt('यह लिंक कॉपी करें:',url);
  }catch(error){if(error.name!=='AbortError')window.prompt('यह लिंक कॉपी करें:',url);}
 }
+function renderQuickPicks(){
+ const row=document.getElementById('wf-quick-row');
+ const allBtn=document.getElementById('wf-quick-all-btn');
+ const qTitle=document.querySelector('#wf-quick-picks .wf-quick-title');
+ if(!row)return;
+ let list=PRODUCTS.slice();
+ if(currentCustomerUser&&(personalState.viewed.length||personalState.interests.length||Object.keys(personalState.rooms||{}).length)){
+  const fn=getCustomerFirstName(currentCustomerUser);
+  if(qTitle)qTitle.textContent=`${fn} की पसंद के अनुसार लोकप्रिय फ़र्नीचर`;
+  list=list.sort((a,b)=>scoreProductForUser(b,{preferUnseen:true}).score-scoreProductForUser(a,{preferUnseen:true}).score);
+ }else if(qTitle){
+  qTitle.textContent='तुरंत देखें · लोकप्रिय फ़र्नीचर';
+ }
+ list=list.slice(0,12);
+ if(allBtn)allBtn.textContent='सभी '+PRODUCTS.length+' डिज़ाइन देखें →';
+ if(!list.length){
+  row.replaceChildren();
+  const sec=document.getElementById('wf-quick-picks');
+  if(sec)sec.hidden=true;
+  return;
+ }
+ const sec=document.getElementById('wf-quick-picks');
+ if(sec)sec.hidden=false;
+ row.replaceChildren(...list.map(product=>{
+  const thumbData=getProductThumbData(product);
+  const thumbUrl=(thumbData&&typeof thumbData.url==='string'&&thumbData.url.trim())?thumbData.url.trim():product.image;
+  const merch=getProductMerchData(product);
+  const badge=merch.stock_status==='out_of_stock'?'स्टॉक समाप्त':merch.stock_status==='last_one'?'1 पीस बचा':product.badge?(BADGE_HI[product.badge]||product.badge):'';
+  const meta=showPrices()&&product.price!=null&&product.price_type==='fixed'?inr(product.price):'दाम व फ़ोटो देखें →';
+  return el('button',{
+   type:'button',
+   class:'wf-quick-card',
+   'aria-label':product.name+' तुरंत देखें',
+   onclick:()=>openProductDetail(product)
+  },[
+   el('div',{class:'wf-quick-card__img'},[
+    thumbUrl?el('img',{src:thumbUrl,alt:product.name,loading:'lazy'}):null,
+    badge?el('span',{class:'wf-quick-card__badge',text:badge}):null
+   ].filter(Boolean)),
+   el('div',{class:'wf-quick-card__body'},[
+    el('span',{class:'wf-quick-card__type',text:hindiType(product)}),
+    el('strong',{class:'wf-quick-card__name',text:product.name}),
+    el('span',{class:'wf-quick-card__meta',text:meta})
+   ])
+  ]);
+ }));
+}
 function renderProducts(){
+ renderPersonalHub();
+ renderQuickPicks();
  const root=document.getElementById('product-grid'),list=visibleProducts(),count=document.getElementById('product-count');
  if(count)count.textContent=list.length+' डिज़ाइन';
  if(!list.length){root.replaceChildren(el('div',{class:'product-empty'},['कोई डिज़ाइन नहीं मिला। दूसरा शब्द खोजें या ',el('a',{href:'tel:'+SHOP_PHONE,text:'94517 13626 पर कॉल करें'}),'।']));return;}
@@ -676,11 +1135,11 @@ function renderProducts(){
   ])]);
  }));
 }
-function setRoom(key){activeRoom=key;renderTabs();renderProducts();}
+function setRoom(key){activeRoom=key;renderTabs();if(key&&key!=='All')trackRoomInterest(key,1);renderProducts();}
 function initCatalogueControls(){
  const search=document.getElementById('product-search'),sort=document.getElementById('product-sort');
  document.querySelectorAll('#space-tabs [data-space]').forEach(button=>button.addEventListener('click',()=>{activeSpace=button.dataset.space;document.querySelectorAll('#space-tabs [data-space]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));renderProducts();}));
- if(search)search.addEventListener('input',event=>{searchTerm=event.target.value.trim().toLowerCase();renderProducts();});
+ if(search)search.addEventListener('input',event=>{searchTerm=event.target.value.trim().toLowerCase();trackSearchQuery(searchTerm);renderProducts();});
  if(sort)sort.addEventListener('change',event=>{sortMode=event.target.value;renderProducts();});
 }
 async function loadStoreProducts(){
@@ -1005,10 +1464,16 @@ function refreshUpiDisplay(){
   el('small',{text:'डिलीवरी चार्ज (अगर हो) दुकान फ़ोन पर बताएगी · Delivery charges, if any, are confirmed by the shop.'}));}
  const btn=document.getElementById('checkout-submit');
  if(btn&&!btn.disabled){
-  if(choice==='cod')btn.textContent='✅ ऑर्डर पक्का करें (कैश ऑन डिलीवरी) · Confirm order';
-  else if(choice==='online')btn.textContent='💳 अभी भुगतान करें · Pay Now ('+inr(now)+')';
-  else btn.textContent='✅ ऑर्डर पक्का करें व अभी भुगतान करें · Confirm & Pay Now ('+inr(now)+')';
+  if(choice==='cod')btn.textContent='✅ ऑर्डर पक्का करें (COD)';
+  else if(choice==='online')btn.textContent='💳 Pay Now · '+inr(now);
+  else btn.textContent='✅ पक्का करें व Pay · '+inr(now);
  }
+ // Keep mini summary bar in sync
+ const miniCnt=document.getElementById('co-mini-count');
+ const miniTot=document.getElementById('co-mini-total');
+ const itemCount=cartProducts().reduce((s,x)=>s+(Number(x.quantity)||0),0);
+ if(miniCnt)miniCnt.textContent='🛒 '+itemCount+' सामान';
+ if(miniTot)miniTot.textContent=inr(total);
 }
 function renderCheckoutItems(){
  const root=document.getElementById('checkout-items');if(!root)return;const items=cartProducts();
@@ -1039,7 +1504,7 @@ function addToCart(product,selectedSize='',customDimensions='',openCart=true){
  if(!product.id||product.price==null||product.price_type!=='fixed'){productEnquiry(product);return;}
  if(product.stock_qty!=null&&cartQtyOf(product.id)+1>product.stock_qty){cartToast(product.stock_qty<=0?'🚫 यह अभी स्टॉक में नहीं है · Out of stock':`⚡ सिर्फ़ ${product.stock_qty} बचे हैं · Only ${product.stock_qty} left`);if(product.stock_qty<=0){productEnquiry(product,selectedSize,customDimensions,{mode:'notify'});}return;}
  const found=cart.find(x=>x.id===product.id&&x.selected_size===selectedSize&&x.custom_dimensions===customDimensions);if(found)found.quantity=Math.min(100,found.quantity+1);else cart.push({id:product.id,quantity:1,selected_size:selectedSize,custom_dimensions:customDimensions});
- saveCart();renderCart();
+ saveCart();renderCart();trackCartAdd(product);
  if(openCart){renderProducts();startCheckout();}else{cartToast('✓ कार्ट में जुड़ा · Added to cart');renderProducts();}
 }
 function cartProducts(){return cart.map(item=>({...item,product:PRODUCTS.find(p=>p.id===item.id)})).filter(x=>x.product&&x.product.price!=null&&x.product.price_type==='fixed');}
@@ -1061,33 +1526,177 @@ function renderCart(){
  summary.append(el('div',{class:'cart-total-row'},[el('span',{text:'Subtotal'}),el('strong',{text:inr(subtotal)})]),el('p',{class:'muted',text:'Delivery charges, if any, will be confirmed by the showroom before dispatch.'}));
 }
 function changeQuantity(id,quantity){const sp=PRODUCTS.find(p=>p.id===id);if(sp&&sp.stock_qty!=null&&quantity>cartQtyOf(id)&&quantity>sp.stock_qty){cartToast(`⚡ सिर्फ़ ${Math.max(sp.stock_qty,0)} बचे हैं · Only ${Math.max(sp.stock_qty,0)} left`);return;}if(quantity<=0)cart=cart.filter(x=>x.id!==id);else{const item=cart.find(x=>x.id===id);if(item)item.quantity=Math.min(100,quantity);}saveCart();renderCart();}
+// ---- 3-Step Checkout Wizard Controller ----
+const LAST_ADDR_KEY='rfm_last_checkout_addr_v1';
+let checkoutStep=1;
+let coWizardBound=false;
+function readSavedCheckoutAddr(){
+ try{const o=JSON.parse(localStorage.getItem(LAST_ADDR_KEY)||'{}');return (o&&typeof o==='object')?o:{};}catch{return {};}
+}
+function saveCheckoutAddr(customer){
+ try{
+  localStorage.setItem(LAST_ADDR_KEY,JSON.stringify({
+   full_name:customer.full_name||'',
+   phone:customer.phone||'',
+   email:customer.email||'',
+   address_line:customer.address_line||'',
+   city:customer.city||'Jaunpur',
+   state:customer.state||'Uttar Pradesh',
+   pincode:customer.pincode||''
+  }));
+ }catch{}
+}
+function validateCheckoutStep(step){
+ const form=document.getElementById('checkout-form');
+ const msg=document.getElementById('checkout-message');
+ if(!form)return false;
+ if(msg)msg.textContent='';
+ const name=String(form.elements.full_name?.value||'').trim();
+ const phone=String(form.elements.phone?.value||'').replace(/\D/g,'').slice(-10);
+ const email=String(form.elements.email?.value||'').trim();
+ const addr=String(form.elements.address_line?.value||'').trim();
+ const city=String(form.elements.city?.value||'').trim();
+ const pin=String(form.elements.pincode?.value||'').replace(/\D/g,'');
+ if(step===1){
+  if(name.length<2){if(msg)msg.textContent='कृपया अपना पूरा नाम लिखें।';form.elements.full_name?.focus();return false;}
+  if(phone.length!==10||!/^[6-9]/.test(phone)){if(msg)msg.textContent='सही 10 अंकों का मोबाइल नंबर लिखें।';form.elements.phone?.focus();return false;}
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){if(msg)msg.textContent='सही ईमेल लिखें — ऑर्डर की पुष्टि इसी पर आएगी।';form.elements.email?.focus();return false;}
+  return true;
+ }
+ if(step===2){
+  if(addr.length<5){if(msg)msg.textContent='कृपया पूरा डिलीवरी पता लिखें (कम से कम 5 अक्षर)।';form.elements.address_line?.focus();return false;}
+  if(!city){if(msg)msg.textContent='कृपया शहर का नाम लिखें।';form.elements.city?.focus();return false;}
+  if(!/^[1-9][0-9]{5}$/.test(pin)){if(msg)msg.textContent='कृपया सही 6 अंकों का पिन कोड लिखें।';form.elements.pincode?.focus();return false;}
+  return true;
+ }
+ return true;
+}
+function updateCheckoutReviewChip(){
+ const chip=document.getElementById('co-review-chip');
+ const form=document.getElementById('checkout-form');
+ if(!chip||!form)return;
+ const name=String(form.elements.full_name?.value||'').trim();
+ const phone=String(form.elements.phone?.value||'').replace(/\D/g,'').slice(-10);
+ const addr=String(form.elements.address_line?.value||'').trim();
+ const city=String(form.elements.city?.value||'').trim();
+ const pin=String(form.elements.pincode?.value||'').trim();
+ chip.replaceChildren(
+  el('strong',{text:'📍 '+name+' · '+phone}),
+  el('div',{text:addr+(city?', '+city:'')+(pin?' - '+pin:'')})
+ );
+}
+function setCheckoutStep(step){
+ const clamped=Math.max(1,Math.min(3,Number(step)||1));
+ checkoutStep=clamped;
+ document.querySelectorAll('#checkout-form .co-pane').forEach(p=>{
+  p.hidden=Number(p.dataset.coPane)!==clamped;
+ });
+ const stepBtns=[...document.querySelectorAll('#co-stepper .co-step')];
+ const stepLines=[...document.querySelectorAll('#co-stepper .co-step__line')];
+ stepBtns.forEach(b=>{
+  const n=Number(b.dataset.coGoto);
+  b.classList.toggle('is-active',n===clamped);
+  b.classList.toggle('is-done',n<clamped);
+  b.setAttribute('aria-selected',String(n===clamped));
+ });
+ stepLines.forEach((ln,i)=>ln.classList.toggle('is-done',i+1<clamped));
+ const savedHint=document.getElementById('co-saved-hint');
+ if(savedHint&&clamped===3)savedHint.hidden=true;
+ const msg=document.getElementById('checkout-message');
+ if(msg)msg.textContent='';
+ if(clamped===3){updateCheckoutReviewChip();refreshUpiDisplay();}
+ const panel=document.querySelector('#checkout-modal .checkout-panel');
+ if(panel)panel.scrollTop=0;
+}
+function initCheckoutWizard(){
+ if(coWizardBound)return;
+ coWizardBound=true;
+ document.getElementById('co-toggle-items')?.addEventListener('click',e=>{
+  const drawer=document.getElementById('checkout-items');
+  if(!drawer)return;
+  const open=drawer.hidden;
+  drawer.hidden=!open;
+  e.currentTarget.setAttribute('aria-expanded',String(open));
+  e.currentTarget.textContent=open?'सामान छुपाएँ ▴':'सामान देखें / बदलें ▾';
+ });
+ document.querySelectorAll('[data-co-next]').forEach(btn=>btn.addEventListener('click',()=>{
+  const target=Number(btn.dataset.coNext);
+  if(validateCheckoutStep(checkoutStep))setCheckoutStep(target);
+ }));
+ document.querySelectorAll('[data-co-back]').forEach(btn=>btn.addEventListener('click',()=>{
+  setCheckoutStep(Number(btn.dataset.coBack));
+ }));
+ document.querySelectorAll('#co-stepper [data-co-goto]').forEach(btn=>btn.addEventListener('click',()=>{
+  const target=Number(btn.dataset.coGoto);
+  if(target<=checkoutStep){setCheckoutStep(target);return;}
+  if(target===2&&validateCheckoutStep(1))setCheckoutStep(2);
+  else if(target===3&&validateCheckoutStep(1)&&validateCheckoutStep(2))setCheckoutStep(3);
+ }));
+ document.getElementById('co-jump-pay')?.addEventListener('click',()=>{
+  if(validateCheckoutStep(1)&&validateCheckoutStep(2))setCheckoutStep(3);
+ });
+}
 function startCheckout(){
  if(!cartProducts().length)return;if(document.getElementById('cart-modal')&&!document.getElementById('cart-modal').hidden)closeLayer('cart-modal');
- const form=document.getElementById('checkout-form');form.hidden=false;document.getElementById('checkout-items').hidden=false;document.getElementById('order-success').hidden=true;document.getElementById('checkout-message').textContent='';
+ initCheckoutWizard();
+ const form=document.getElementById('checkout-form');
+ const stepper=document.getElementById('co-stepper');
+ const mini=document.getElementById('co-mini-summary');
+ const drawer=document.getElementById('checkout-items');
+ const togBtn=document.getElementById('co-toggle-items');
+ if(form)form.hidden=false;
+ if(stepper)stepper.hidden=false;
+ if(mini)mini.hidden=false;
+ if(drawer)drawer.hidden=true;
+ if(togBtn){togBtn.setAttribute('aria-expanded','false');togBtn.textContent='सामान देखें / बदलें ▾';}
+ document.getElementById('order-success').hidden=true;
+ document.getElementById('checkout-message').textContent='';
+ // Auto-prefill from last order address (keeps blank fields filled without overwriting edits)
+ const saved=readSavedCheckoutAddr();
+ if(form){
+  ['full_name','phone','email','address_line','city','state','pincode'].forEach(k=>{
+   const elIn=form.elements[k];
+   if(elIn&&!elIn.value&&saved[k])elIn.value=saved[k];
+  });
+  const ready=String(form.elements.full_name?.value||'').trim().length>=2
+   && String(form.elements.phone?.value||'').replace(/\D/g,'').length>=10
+   && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(form.elements.email?.value||'').trim())
+   && String(form.elements.address_line?.value||'').trim().length>=5
+   && /^[1-9][0-9]{5}$/.test(String(form.elements.pincode?.value||'').replace(/\D/g,''));
+  const hint=document.getElementById('co-saved-hint');
+  if(hint)hint.hidden=!ready;
+ }
  renderCheckoutItems();refreshUpiDisplay();
+ setCheckoutStep(1);
  if(document.getElementById('checkout-modal').hidden)openLayer('checkout-modal');
 }
 async function placeCodOrder(event){
  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type=submit]'),msg=document.getElementById('checkout-message');
+ if(!validateCheckoutStep(1)){setCheckoutStep(1);return;}
+ if(!validateCheckoutStep(2)){setCheckoutStep(2);return;}
  const values=new FormData(form),phone=String(values.get('phone')||'').replace(/\D/g,'').slice(-10);
- if(phone.length!==10||!/^[6-9]/.test(phone)){msg.textContent='सही 10 अंकों का मोबाइल नंबर लिखें · Enter a valid 10-digit mobile number.';return;}
  const email=String(values.get('email')||'').trim();
- if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){msg.textContent='सही ईमेल लिखें — ऑर्डर की पुष्टि इसी पर आएगी · Enter a valid email for your order confirmation.';return;}
  const items=cartProducts();if(!items.length){msg.textContent='कार्ट ख़ाली है · Your cart is empty.';return;}
  const choice=payChoice();
  const method=choice==='cod'?'cod':choice==='online'?'online':'upi',plan=choice==='upi_advance'?'advance':'full';
- if(method==='upi'&&!storePayment.upi_id){msg.textContent='UPI अभी चालू नहीं है, अभी भुगतान करें (Online) या कैश ऑन डिलीवरी चुनें · Please choose Pay Now (Online) or Cash on Delivery.';return;}
- button.disabled=true;button.textContent='ऑर्डर हो रहा है… · Placing order…';msg.textContent='';
- const customer={full_name:String(values.get('full_name')).trim(),phone,email,address_line:String(values.get('address_line')).trim(),city:String(values.get('city')).trim(),state:String(values.get('state')).trim(),pincode:String(values.get('pincode')).trim(),notes:String(values.get('notes')||'').trim()||null,payment_plan:plan};
+ if(method==='upi'&&!storePayment.upi_id){msg.textContent='UPI अभी चालू नहीं है, अभी भुगतान करें (Online) या कैश ऑन डिलीवरी चुनें।';return;}
+ button.disabled=true;button.textContent='ऑर्डर हो रहा है…';msg.textContent='';
+ const customer={full_name:String(values.get('full_name')).trim(),phone,email,address_line:String(values.get('address_line')).trim(),city:String(values.get('city')).trim(),state:String(values.get('state')||'Uttar Pradesh').trim(),pincode:String(values.get('pincode')).trim(),notes:String(values.get('notes')||'').trim()||null,payment_plan:plan};
+ saveCheckoutAddr(customer);
  const orderItems=items.map(x=>({product_id:x.id,quantity:x.quantity,selected_size:x.selected_size||null,custom_dimensions:x.custom_dimensions||null}));
  let {data,error}=await supabase.rpc('place_order',{p_customer:customer,p_items:orderItems,p_payment_method:method,p_coupon:null});
  if(error&&method==='online'&&/not available/i.test(String(error.message||''))){
   ({data,error}=await supabase.rpc('place_order',{p_customer:customer,p_items:orderItems,p_payment_method:'upi',p_coupon:null}));
  }
  button.disabled=false;refreshUpiDisplay();
- if(error){msg.textContent=error.message||'ऑर्डर नहीं हो पाया, जानकारी जाँचकर दोबारा कोशिश करें · We could not place your order.';return;}
+ if(error){msg.textContent=error.message||'ऑर्डर नहीं हो पाया, जानकारी जाँचकर दोबारा कोशिश करें।';return;}
  flushEmailAlerts();
- cart=[];saveCart();renderProducts();form.hidden=true;document.getElementById('checkout-items').hidden=true;
+ cart=[];saveCart();renderProducts();
+ form.hidden=true;
+ document.getElementById('checkout-items').hidden=true;
+ const stepper=document.getElementById('co-stepper');if(stepper)stepper.hidden=true;
+ const mini=document.getElementById('co-mini-summary');if(mini)mini.hidden=true;
+ const hint=document.getElementById('co-saved-hint');if(hint)hint.hidden=true;
  if(method==='online'){payOnline(data,customer);return;}
  orderConfirmed(data,customer,method,items);
 }
@@ -1146,8 +1755,9 @@ function orderConfirmed(data,customer,method,items){
   kids.push(el('button',{type:'button',class:'btn btn--green btn--lg',text:'💳 अभी ऑनलाइन भुगतान करें · Pay Now Online ('+inr(total)+')',onclick:()=>payOnline(data,customer)}));
  }
  kids.push(
+  el('a',{class:'btn btn--royal',href:'/order-bill.html?order='+encodeURIComponent(data.order_number),text:'📦 मेरा ऑर्डर ट्रैक करें व बिल देखें'}),
   el('a',{class:'btn btn--outline',href:'https://wa.me/919451713626?text='+encodeURIComponent('नमस्ते Rudra Furniture Mart, मैंने ऑर्डर '+data.order_number+' बुक किया है।'),target:'_blank',rel:'noopener',text:'💬 WhatsApp पर बात करें'}),
-  el('button',{class:'btn btn--outline',type:'button',text:'और सामान देखें · Continue shopping',onclick:()=>closeLayer('checkout-modal')}));
+  el('button',{class:'btn btn--outline',type:'button',text:'✨ नए फ़र्नीचर देखें · Shop More',onclick:()=>{closeLayer('checkout-modal');document.getElementById('products')?.scrollIntoView({behavior:'smooth'});}}));
  success.replaceChildren(el('div',{class:'order-success'},kids));
  success.scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -1488,6 +2098,7 @@ function openPhotoZoom(photos,startIndex,productName,onIndexChange){
 let activePdpProduct=null;
 function openProductDetail(product){
  activePdpProduct=product;
+ trackProductView(product);
  const thumbData=getProductThumbData(product);
  const thumbUrl=(thumbData&&typeof thumbData.url==='string'&&thumbData.url.trim())?thumbData.url.trim():'';
  const baseImages=Array.isArray(product.images)?product.images.filter(x=>x&&x.url):[];
@@ -1801,7 +2412,8 @@ document.getElementById('open-wishlist')?.addEventListener('click',()=>{
  renderWishlistModal();
  openLayer('wishlist-modal');
 });
-window.addEventListener('storage',e=>{if(e.key===WISH_KEY)updateWishlistBadge();});
+window.addEventListener('storage',e=>{if(e.key===WISH_KEY){updateWishlistBadge();renderPersonalHub();}});
+window.addEventListener('rfm-fav-changed',()=>{updateWishlistBadge();renderPersonalHub();});
 updateWishlistBadge();
 
 // ---- Customer Account / Create Account Menu (isolated rfm-auth-customer) ----
@@ -1838,16 +2450,32 @@ updateWishlistBadge();
  };
  tabs.forEach(t=>t.addEventListener('click',()=>switchAcctTab(t.dataset.acctTab)));
 
- const renderUser=user=>{
+ const renderUser=(user,isMetaSync=false)=>{
   if(dot)dot.hidden=!user;
+  const midDot=document.getElementById('wf-mid-account-dot');
+  const midLbl=document.getElementById('wf-mid-account-label');
+  const bnavDot=document.getElementById('bnav-account-dot');
+  const bnavLbl=document.getElementById('bnav-account-label');
+  const acctTitle=document.getElementById('account-title');
+  if(midDot)midDot.hidden=!user;
+  if(bnavDot)bnavDot.hidden=!user;
+  if(!isMetaSync)loadPersonalForUser(user);
   if(!user){
+   if(midLbl)midLbl.textContent='खाता बनाएँ / लॉग इन';
+   if(bnavLbl)bnavLbl.textContent='खाता';
+   if(acctTitle)acctTitle.textContent='खाता बनाएँ या लॉग इन करें';
    authWrap.hidden=false;
    profWrap.hidden=true;
+   renderProducts();
    return;
   }
   const meta=user.user_metadata||{};
   const name=String(meta.full_name||meta.name||user.email||'ग्राहक').trim();
+  const firstName=name.split(/\s+/)[0]||name;
   const phone=String(meta.phone||'').trim();
+  if(midLbl)midLbl.textContent='मेरा खाता · '+firstName;
+  if(bnavLbl)bnavLbl.textContent=firstName.slice(0,10);
+  if(acctTitle)acctTitle.textContent='नमस्ते, '+firstName+'!';
   authWrap.hidden=true;
   profWrap.hidden=false;
   const av=document.getElementById('acct-avatar');if(av)av.textContent=(name[0]||'R').toUpperCase();
@@ -1858,6 +2486,8 @@ updateWishlistBadge();
    updForm.elements.full_name.value=meta.full_name||'';
    updForm.elements.phone.value=phone;
   }
+  renderAccountPersonalCard();
+  renderProducts();
   // Auto-prefill checkout details when signed in
   const coForm=document.getElementById('checkout-form');
   if(coForm){
@@ -1866,6 +2496,16 @@ updateWishlistBadge();
    if(!coForm.elements.email.value&&user.email)coForm.elements.email.value=user.email;
   }
  };
+
+ document.getElementById('acct-jump-personal')?.addEventListener('click',()=>{
+  closeLayer('account-modal');
+  const hub=document.getElementById('wf-personal-hub');
+  if(hub&&!hub.hidden)hub.scrollIntoView({behavior:'smooth',block:'start'});
+  else document.getElementById('products')?.scrollIntoView({behavior:'smooth'});
+ });
+ document.getElementById('wf-recent-clear')?.addEventListener('click',()=>{
+  clearViewHistory();
+ });
 
  openTriggers.forEach(btn=>btn.addEventListener('click',e=>{
   e.preventDefault();
@@ -1969,5 +2609,8 @@ updateWishlistBadge();
  });
 
  supabase.auth.getUser().then(({data})=>renderUser(data?.user||null)).catch(()=>{});
- supabase.auth.onAuthStateChange((_ev,session)=>renderUser(session?.user||null));
+ supabase.auth.onAuthStateChange((ev,session)=>{
+  if(ev==='USER_UPDATED'&&isSyncingPrefs)return;
+  renderUser(session?.user||null,ev==='USER_UPDATED');
+ });
 })();

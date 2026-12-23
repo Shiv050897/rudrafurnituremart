@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=wf26">
+  <link rel="stylesheet" href="styles.css?v=wf30">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर मार्ट"></head>
 <body class="home-wf">
 
@@ -93,18 +93,25 @@
     <!-- Secondary Horizontal Category & Nav Strip -->
     <div class="wf-catbar">
       <div class="container wf-catbar__inner">
-        <nav id="primary-navigation" aria-label="मुख्य मेनू" class="nav wf-nav">
-          <a href="#collections">कमरे के अनुसार</a>
-          <a href="#products">फ़र्नीचर</a>
-          <a href="#custom">ऑर्डर पर बनवाएँ</a>
-          <a href="#visit">संपर्क व पता</a>
-          <a href="/order-bill.html#phone-search">मेरा ऑर्डर / बिल</a>
-          <a href="/refer.html">🤝 रेफ़र करें</a>
-          <a href="#account" class="wf-nav-account" data-open-account>👤 खाता बनाएँ / लॉग इन</a>
-          <a href="#pay" class="nav-pay nav__mobile-only" data-quick-pay>💳 भुगतान करें</a>
-          <a href="/get-app" class="nav-app nav__mobile-only">ऐप डाउनलोड</a>
-        </nav>
-        <div class="wf-cat-links" id="wf-cat-links" aria-label="श्रेणियाँ"></div>
+        <div class="wf-catbar__scroll">
+          <nav id="primary-navigation" aria-label="मुख्य मेनू" class="nav wf-nav">
+            <a href="#collections">कमरे के अनुसार</a>
+            <a href="#products">फ़र्नीचर</a>
+            <a href="#custom">ऑर्डर पर बनवाएँ</a>
+            <a href="#visit">संपर्क व पता</a>
+            <a href="/order-bill.html#phone-search">ऑर्डर / बिल</a>
+            <a href="#pay" class="nav-pay wf-nav-pay" data-quick-pay>💳 भुगतान करें</a>
+            <a href="/refer.html">रेफ़र करें</a>
+            <a href="#account" class="wf-nav-account nav__mobile-only" data-open-account>👤 खाता बनाएँ / लॉग इन</a>
+            <a href="/get-app" class="nav-app nav__mobile-only">ऐप डाउनलोड</a>
+          </nav>
+          <div class="wf-cat-links" id="wf-cat-links" aria-label="श्रेणियाँ"></div>
+        </div>
+        <button type="button" class="wf-mid-account" id="wf-mid-account-btn" data-open-account aria-label="खाता बनाएँ या लॉग इन करें">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span id="wf-mid-account-label">खाता बनाएँ / लॉग इन</span>
+          <span class="wf-mid-account-dot" id="wf-mid-account-dot" hidden></span>
+        </button>
       </div>
     </div>
   </header>
@@ -115,9 +122,9 @@
       <div class="wf-hero">
         <div class="launch-banner wf-launch-banner" aria-label="नए डिज़ाइन">
           <div class="launch-banner__slides wf-launch-slides" id="launch-slides">
-            <article class="launch-slide is-active" data-slide="0"><img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1600&auto=format&fit=crop&q=85" alt="सोफ़ा सेट के साथ सजी बैठक" fetchpriority="high"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ सोफ़ा कलेक्शन · 1999 से आपका भरोसा</span><h1 class="wf-slide-h1">जो पीढ़ियों तक साथ निभाए, ऐसा मज़बूत फ़र्नीचर</h1><p class="wf-slide-sub">असली शीशम व सागौन की लकड़ी · सीधे हमारे कारख़ाने से आपके घर तक</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="Living">फ़र्नीचर देखें →</a></div></article>
-            <article class="launch-slide" data-slide="1"><img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1600&auto=format&fit=crop&q=85" alt="लकड़ी के पलंग वाला बेडरूम" loading="lazy"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ बेडरूम कलेक्शन</span><h2>पलंग व अलमारी आपके नाप में</h2><p class="wf-slide-sub">मनचाहा साइज़, डिज़ाइन और प्रीमियम पॉलिश — घर तक सुरक्षित डिलीवरी</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="Bedroom">पलंग देखें →</a></div></article>
-            <article class="launch-slide" data-slide="2"><img src="https://images.unsplash.com/photo-1617806118233-18e1de247200?w=1600&auto=format&fit=crop&q=85" alt="लकड़ी की डाइनिंग टेबल और कुर्सियाँ" loading="lazy"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ डाइनिंग सेट</span><h2>पूरा परिवार एक साथ</h2><p class="wf-slide-sub">4, 6 और 8 कुर्सी वाले मज़बूत लकड़ी के डाइनिंग सेट</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="Dining">डाइनिंग देखें →</a></div></article>
+            <article class="launch-slide is-active" data-slide="0"><img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1600&auto=format&fit=crop&q=85" alt="सोफ़ा सेट के साथ सजी बैठक" fetchpriority="high"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ 1999 से आपका भरोसा</span><h1 class="wf-slide-h1">जो पीढ़ियों तक साथ निभाए, ऐसा मज़बूत फ़र्नीचर</h1><p class="wf-slide-sub">असली शीशम व सागौन की लकड़ी · सीधे हमारे कारख़ाने से आपके घर तक</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="All">सभी फ़र्नीचर देखें →</a></div></article>
+            <article class="launch-slide" data-slide="1"><img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1600&auto=format&fit=crop&q=85" alt="लकड़ी के पलंग वाला बेडरूम" loading="lazy"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ बेडरूम कलेक्शन</span><h2>पलंग व अलमारी आपके नाप में</h2><p class="wf-slide-sub">मनचाहा साइज़, डिज़ाइन और प्रीमियम पॉलिश — घर तक सुरक्षित डिलीवरी</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="All">पूरा कलेक्शन देखें →</a></div></article>
+            <article class="launch-slide" data-slide="2"><img src="https://images.unsplash.com/photo-1617806118233-18e1de247200?w=1600&auto=format&fit=crop&q=85" alt="लकड़ी की डाइनिंग टेबल और कुर्सियाँ" loading="lazy"><div class="launch-slide__shade wf-slide-shade"></div><div class="launch-slide__copy wf-slide-copy"><span class="tag">✦ डाइनिंग सेट</span><h2>पूरा परिवार एक साथ</h2><p class="wf-slide-sub">4, 6 और 8 कुर्सी वाले मज़बूत लकड़ी के डाइनिंग सेट</p><a class="launch-slide__link wf-slide-btn" href="#products" data-room-link="All">सभी डिज़ाइन देखें →</a></div></article>
           </div>
           <button type="button" class="wf-hero-arrow wf-hero-arrow--prev" id="launch-prev" aria-label="पिछली तस्वीर">‹</button>
           <button type="button" class="wf-hero-arrow wf-hero-arrow--next" id="launch-next" aria-label="अगली तस्वीर">›</button>
@@ -128,17 +135,9 @@
         </div>
       </div>
 
-      <!-- Mobile Quick Action CTA Bar (Furniture, WhatsApp, and Big Highlighted Pay Button) -->
+      <!-- Mobile Hero CTA: Focused cleanly on exploring all products -->
       <div class="container wf-mobile-hero-cta">
-        <div class="wf-mobile-cta-pair">
-          <a href="#products" class="btn btn--royal">फ़र्नीचर देखें →</a>
-          <a href="https://wa.me/919451713626" target="_blank" rel="noopener" class="btn btn--wa-vivid" data-wa>WhatsApp पर पूछें</a>
-        </div>
-        <a href="https://razorpay.me/@mysmath" class="btn btn--pay-hero btn--lg wf-mobile-pay-big">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          <span>भुगतान करें</span>
-          <span aria-hidden="true">→</span>
-        </a>
+        <a href="#products" class="btn btn--royal btn--lg wf-mobile-explore-btn" data-room-link="All">सभी फ़र्नीचर देखें →</a>
       </div>
     </div>
 
@@ -191,6 +190,97 @@
       </div>
     </section>
 
+    <!-- Quick Revisit & Action Strip (Check order, Quick Pay, WhatsApp, New Arrivals) -->
+    <section class="wf-revisit-strip" aria-label="त्वरित सुविधाएँ">
+      <div class="container wf-revisit-grid">
+        <a href="/order-bill.html#phone-search" class="wf-revisit-card is-order">
+          <span class="wf-revisit-ic" aria-hidden="true">📦</span>
+          <span class="wf-revisit-txt"><strong>मेरे ऑर्डर / बिल</strong><small>स्टेटस व PDF बिल देखें</small></span>
+        </a>
+        <a href="#pay" class="wf-revisit-card is-pay" data-quick-pay>
+          <span class="wf-revisit-ic" aria-hidden="true">💳</span>
+          <span class="wf-revisit-txt"><strong>तुरंत भुगतान करें</strong><small>UPI / Razorpay सुरक्षित</small></span>
+        </a>
+        <a href="#products" class="wf-revisit-card is-new">
+          <span class="wf-revisit-ic" aria-hidden="true">✨</span>
+          <span class="wf-revisit-txt"><strong>नए डिज़ाइन देखें</strong><small>सीधे कारख़ाने का दाम</small></span>
+        </a>
+        <a href="https://wa.me/919451713626" target="_blank" rel="noopener" class="wf-revisit-card is-wa" data-wa>
+          <span class="wf-revisit-ic" aria-hidden="true">💬</span>
+          <span class="wf-revisit-txt"><strong>WhatsApp सहायता</strong><small>तुरंत बात करें व ऑर्डर करें</small></span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Personalized Customer Hub (shown automatically after sign-in, driven by view history, wishlist, cart, searches & interests) -->
+    <section class="wf-personal-sec" id="wf-personal-hub" hidden aria-label="आपके लिए ख़ास सुझाव">
+      <div class="container">
+        <div class="wf-personal-banner">
+          <div class="wf-personal-banner__left">
+            <span class="wf-personal-kicker">✦ आपके लिए ख़ास · PERSONALIZED FOR YOU</span>
+            <h2 class="wf-personal-title" id="wf-personal-title">नमस्ते! आपकी पसंद के अनुसार ख़ास फ़र्नीचर</h2>
+            <p class="wf-personal-sub" id="wf-personal-sub">आपके देखे गए सामान व रुचि के आधार पर चुने गए बेहतरीन डिज़ाइन</p>
+          </div>
+          <div class="wf-personal-stats" id="wf-personal-stats"></div>
+        </div>
+
+        <div class="wf-interest-bar">
+          <div class="wf-interest-bar__label">🎯 अपनी पसंद चुनें <small>(टैप करें — पूरा स्टोर तुरंत आपके हिसाब से सजेगा)</small></div>
+          <div class="wf-interest-chips" id="wf-interest-chips" role="group" aria-label="आपकी पसंद की श्रेणियाँ"></div>
+        </div>
+
+        <!-- 1. Recommended For You -->
+        <div class="wf-personal-block" id="wf-rec-block">
+          <div class="wf-personal-block__head">
+            <div>
+              <h3 class="wf-personal-block__title" id="wf-rec-title">✨ आपके लिए सबसे बेहतरीन सुझाव</h3>
+              <p class="wf-personal-block__sub" id="wf-rec-sub">आपकी पसंद, खोज व लोकप्रिय डिज़ाइन से चुना गया</p>
+            </div>
+            <a href="#products" class="wf-quick-all" id="wf-rec-all-btn">पूरा कलेक्शन देखें →</a>
+          </div>
+          <div class="wf-personal-row" id="wf-rec-row"></div>
+        </div>
+
+        <!-- 2. Recently Viewed -->
+        <div class="wf-personal-block" id="wf-recent-block" hidden>
+          <div class="wf-personal-block__head">
+            <div>
+              <h3 class="wf-personal-block__title">🕒 आपने हाल ही में देखा · Continue Browsing</h3>
+              <p class="wf-personal-block__sub">जहाँ से छोड़ा था वहीं से तुरंत ऑर्डर या पूछताछ करें</p>
+            </div>
+            <button type="button" class="wf-personal-clear" id="wf-recent-clear">इतिहास साफ़ करें</button>
+          </div>
+          <div class="wf-personal-row" id="wf-recent-row"></div>
+        </div>
+
+        <!-- 3. Complete Your Home (Cross-Sell) -->
+        <div class="wf-personal-block" id="wf-cross-block" hidden>
+          <div class="wf-personal-block__head">
+            <div>
+              <h3 class="wf-personal-block__title" id="wf-cross-title">🔥 पूरा घर सजाएँ · इसके साथ अच्छा लगेगा</h3>
+              <p class="wf-personal-block__sub" id="wf-cross-sub">इन डिज़ाइनों पर ख़ास ध्यान दें जो आपने अभी तक नहीं देखे</p>
+            </div>
+            <a href="#products" class="wf-quick-all">और देखें →</a>
+          </div>
+          <div class="wf-personal-row" id="wf-cross-row"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Product Discovery Strip (Compact & Handy Preview Right After Hero) -->
+    <section class="wf-quick-sec" id="wf-quick-picks" aria-label="लोकप्रिय फ़र्नीचर तुरंत देखें">
+      <div class="container">
+        <div class="wf-quick-head">
+          <div>
+            <h2 class="wf-quick-title">तुरंत देखें · लोकप्रिय फ़र्नीचर</h2>
+            <p class="wf-quick-sub">एक टैप में फ़ोटो, साइज़ व जानकारी खोलें</p>
+          </div>
+          <a href="#products" class="wf-quick-all" id="wf-quick-all-btn">सभी डिज़ाइन देखें →</a>
+        </div>
+        <div class="wf-quick-row" id="wf-quick-row"></div>
+      </div>
+    </section>
+
     <!-- Shop by Categories (6-column square image grid, clean label underneath) -->
     <section id="collections" data-section-id="collections" class="container section wf-rooms-sec">
       <div class="section__head wf-sec-head">
@@ -212,14 +302,9 @@
         </div>
         <span class="catalogue-count" id="product-count" aria-live="polite"></span>
       </div>
-      <div class="catalogue-bar">
+      <div class="catalogue-bar catalogue-bar--clean">
         <div role="group" aria-label="कमरे से छाँटें" class="tabs" id="tabs"></div>
         <div class="catalogue-bar__right">
-          <div role="group" aria-label="घर के अंदर या बाहर" class="space-segment" id="space-tabs">
-            <button type="button" class="space-segment__btn" data-space="all" aria-pressed="true">सभी</button>
-            <button type="button" class="space-segment__btn" data-space="indoor" aria-pressed="false">अंदर</button>
-            <button type="button" class="space-segment__btn" data-space="outdoor" aria-pressed="false">बाहर</button>
-          </div>
           <label class="catalogue-search">
             <span class="sr-only">फ़र्नीचर खोजें</span>
             <svg class="catalogue-search__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -227,6 +312,7 @@
           </label>
           <select id="product-sort" class="catalogue-sort-select" aria-label="क्रम चुनें">
             <option value="featured">ख़ास पसंद</option>
+            <option value="personalized">आपके लिए ख़ास</option>
             <option value="name">नाम (A–Z)</option>
           </select>
         </div>
@@ -362,12 +448,33 @@
     </section>
   </main>
 
-  <!-- Mobile sticky action bar -->
-  <nav class="action-bar" aria-label="तुरंत संपर्क">
-    <a href="tel:+919451713626" class="action-bar__call">कॉल करें</a>
-    <a href="https://wa.me/919451713626" target="_blank" rel="noopener" class="action-bar__wa" data-wa>WhatsApp</a>
-    <a href="#pay" class="action-bar__pay" data-quick-pay>भुगतान</a>
-    <a href="#contact" class="action-bar__form" data-open-callback>पूछताछ</a>
+  <!-- Mobile Flipkart-Style Bottom App Navigation Bar -->
+  <nav class="action-bar wf-bottom-nav" aria-label="मोबाइल ऐप मेनू">
+    <a href="#top" class="wf-bnav-item is-active" data-bnav="home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>होम</span>
+    </a>
+    <a href="#collections" class="wf-bnav-item" data-bnav="cats">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      <span>श्रेणियाँ</span>
+    </a>
+    <a href="#pay" class="wf-bnav-item wf-bnav-item--pay" data-quick-pay>
+      <span class="wf-bnav-pay-circle" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+      </span>
+      <span>भुगतान</span>
+    </a>
+    <a href="/order-bill.html#phone-search" class="wf-bnav-item" data-bnav="orders">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+      <span>ऑर्डर</span>
+    </a>
+    <button type="button" class="wf-bnav-item" data-open-account data-bnav="account" aria-label="खाता बनाएँ या लॉग इन करें">
+      <span class="wf-bnav-ic-wrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span class="wf-bnav-dot" id="bnav-account-dot" hidden></span>
+      </span>
+      <span id="bnav-account-label">खाता</span>
+    </button>
   </nav>
   <a href="https://wa.me/919451713626" target="_blank" rel="noopener" class="floating-wa" data-wa aria-label="WhatsApp पर बात करें">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.6 5.95L0 24l6.33-1.66a11.86 11.86 0 0 0 5.73 1.46h.01c6.55 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.07 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.76.98 1-3.66-.24-.38a9.84 9.84 0 0 1-1.52-5.25c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.84 9.84 0 0 1 2.9 7c0 5.45-4.44 9.89-9.88 9.89Zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.48-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z"/></svg>
@@ -555,6 +662,17 @@
           <a class="wf-profile-link" href="/refer.html">🤝 रेफ़र करें, ₹500 पाएँ</a>
           <a class="wf-profile-link" href="/pay">💳 जल्दी भुगतान करें</a>
         </div>
+        <div class="wf-acct-personal-card">
+          <div class="wf-acct-personal-head">
+            <strong>🎯 मेरी पसंद व रुचियाँ</strong>
+            <button type="button" class="wf-acct-jump" id="acct-jump-personal">मेरे सुझाव देखें →</button>
+          </div>
+          <div class="wf-interest-chips wf-interest-chips--compact" id="acct-interest-chips" role="group" aria-label="पसंदीदा श्रेणियाँ"></div>
+          <div class="wf-acct-recent" id="acct-recent-wrap" hidden>
+            <small class="wf-acct-recent-label">🕒 हाल ही में देखे गए सामान</small>
+            <div class="wf-acct-recent-row" id="acct-recent-row"></div>
+          </div>
+        </div>
         <details class="wf-profile-edit">
           <summary>✏️ नाम या मोबाइल नंबर बदलें</summary>
           <form id="acct-update-form" class="form">
@@ -573,7 +691,135 @@
 
   <div class="commerce-overlay commerce-overlay--pdp" id="product-modal" hidden><div class="commerce-panel product-detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div id="product-detail-content"></div></div></div>
   <div class="commerce-overlay" id="cart-modal" hidden><div class="commerce-panel cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-title"><button class="commerce-close" type="button" data-close="cart-modal" aria-label="Close">×</button><div class="eyebrow">YOUR SELECTION</div><h2 id="cart-title">Shopping cart</h2><div id="cart-items"></div><div id="cart-summary"></div><button class="btn btn--green btn--lg" id="checkout-start" type="button">💳 अभी भुगतान करें व विवरण भरें · Proceed to Pay Now</button><p class="muted cart-hint">कार्ट में जोड़ने के बाद विवरण भरकर तुरंत ऑनलाइन भुगतान (Pay Now) या कैश ऑन डिलीवरी चुनें।</p></div></div>
-  <div class="commerce-overlay" id="checkout-modal" hidden><div class="commerce-panel checkout-panel" role="dialog" aria-modal="true" aria-labelledby="checkout-title"><button class="commerce-close" type="button" data-close="checkout-modal" aria-label="Close">×</button><div class="eyebrow">ख़रीदें · BUY NOW</div><h2 id="checkout-title">ऑर्डर पक्का करें और भुगतान करें <small class="en">Complete your details &amp; Pay Now</small></h2><div id="checkout-items" class="checkout-items"></div><form id="checkout-form" class="form checkout-form"><h3 class="checkout-step">1. आपकी जानकारी <small class="en">Your details</small></h3><div class="form__row"><label>पूरा नाम · Full name<input name="full_name" required maxlength="120" autocomplete="name"></label><label>मोबाइल नंबर · Mobile<input name="phone" type="tel" required maxlength="16" inputmode="numeric" placeholder="10 अंकों का नंबर" autocomplete="tel"></label></div><label>📧 ईमेल · Email <small class="en">ऑर्डर की पुष्टि इसी ईमेल पर आएगी · Order confirmation is sent here</small><input name="email" type="email" required inputmode="email" maxlength="254" autocomplete="email" placeholder="जैसे: naam@gmail.com"></label><label>डिलीवरी का पूरा पता · Full delivery address<textarea name="address_line" rows="3" required minlength="5" maxlength="300" autocomplete="street-address"></textarea></label><div class="form__row"><label>शहर · City<input name="city" required maxlength="80" value="Jaunpur" autocomplete="address-level2"></label><label>राज्य · State<input name="state" required maxlength="80" value="Uttar Pradesh" autocomplete="address-level1"></label><label>पिन कोड · PIN<input name="pincode" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" required autocomplete="postal-code"></label></div><label>डिलीवरी के लिए कुछ कहना है? (ज़रूरी नहीं) · Delivery instructions (optional)<textarea name="notes" rows="2" maxlength="1000"></textarea></label><h3 class="checkout-step">2. भुगतान का तरीका चुनें <small class="en">Choose payment &amp; Pay Now</small></h3><div class="payment-choice pay-cards"><label class="pay-card" id="pay-online-opt"><input type="radio" name="payment_method" value="online" checked><span><b>💳 अभी भुगतान करें · Pay Now (Online)</b><small id="pay-online-note">UPI, PhonePe, Google Pay, Card या NetBanking से तुरंत भुगतान · Razorpay</small></span></label><label class="pay-card"><input type="radio" name="payment_method" value="upi_full"><span><b>📱 UPI से पूरा भुगतान · Pay full by UPI QR</b><small id="pay-full-note">पूरी रक़म अभी UPI QR / ID से · Whole amount now by UPI</small></span></label><label class="pay-card"><input type="radio" name="payment_method" value="upi_advance"><span><b>📱 UPI से <span data-adv-pct>10</span>% एडवांस · Pay advance</b><small id="pay-adv-note">अभी थोड़ा, बाक़ी डिलीवरी पर · Part now, rest on delivery</small></span></label><label class="pay-card"><input type="radio" name="payment_method" value="cod"><span><b>💵 कैश ऑन डिलीवरी · Cash on Delivery</b><small id="pay-cod-note">डिलीवरी पर पूरा भुगतान · Pay in full at delivery</small></span></label></div><div id="checkout-total" class="checkout-total"></div><button class="btn btn--green btn--lg" type="submit" id="checkout-submit">💳 अभी भुगतान करें · Pay Now</button><p id="checkout-message" class="message" role="status"></p></form><div id="order-success" hidden></div><section class="bill-lookup"><h3>Already placed an order?</h3><p class="muted">Check whether your downloadable bill has been approved.</p><form id="bill-lookup-form" class="form"><label>Order number<input name="order_number" required placeholder="RFM-YYMMDD-XXXXX"></label><label>Registered mobile number<input name="phone" required inputmode="numeric" maxlength="10" placeholder="10-digit phone"></label><button type="submit" class="btn btn--outline">Check bill status</button><p id="bill-lookup-message" role="status"></p><div id="bill-download-area"></div></form></section></div></div>
+  <div class="commerce-overlay" id="checkout-modal" hidden>
+    <div class="commerce-panel checkout-panel co-wizard-panel" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
+      <button class="commerce-close" type="button" data-close="checkout-modal" aria-label="बंद करें">×</button>
+      <div class="eyebrow">सुरक्षित चेकआउट · FAST CHECKOUT</div>
+      <h2 id="checkout-title">आसान 3 चरणों में ऑर्डर पूरा करें</h2>
+
+      <!-- Compact live cart summary bar (expandable to edit qty) -->
+      <div class="co-mini-summary" id="co-mini-summary">
+        <div class="co-mini-summary__info">
+          <strong id="co-mini-count">🛒 0 सामान</strong>
+          <span id="co-mini-total">₹0</span>
+        </div>
+        <button type="button" class="co-mini-toggle" id="co-toggle-items" aria-expanded="false">सामान देखें / बदलें ▾</button>
+      </div>
+      <div id="checkout-items" class="checkout-items co-items-drawer" hidden></div>
+
+      <!-- 3-Step Visual Progress Bar -->
+      <div class="co-stepper" id="co-stepper" role="tablist" aria-label="चेकआउट चरण">
+        <button type="button" class="co-step is-active" data-co-goto="1" role="tab" aria-selected="true">
+          <span class="co-step__num">1</span>
+          <span class="co-step__lbl">संपर्क</span>
+        </button>
+        <span class="co-step__line" aria-hidden="true"></span>
+        <button type="button" class="co-step" data-co-goto="2" role="tab" aria-selected="false">
+          <span class="co-step__num">2</span>
+          <span class="co-step__lbl">पता</span>
+        </button>
+        <span class="co-step__line" aria-hidden="true"></span>
+        <button type="button" class="co-step" data-co-goto="3" role="tab" aria-selected="false">
+          <span class="co-step__num">3</span>
+          <span class="co-step__lbl">भुगतान</span>
+        </button>
+      </div>
+
+      <!-- Returning customer fast-jump pill (shown when saved details are valid) -->
+      <div class="co-saved-hint" id="co-saved-hint" hidden>
+        <span>⚡ आपकी पिछली जानकारी तैयार है!</span>
+        <button type="button" id="co-jump-pay">सीधे भुगतान पर जाएँ →</button>
+      </div>
+
+      <form id="checkout-form" class="form checkout-form co-wizard-form" novalidate>
+        <!-- Step 1: Contact Details -->
+        <div class="co-pane" data-co-pane="1">
+          <div class="co-pane__head">
+            <h3>1. आपका नाम और नंबर</h3>
+            <p>ऑर्डर पुष्टि और बिल इसी पर मिलेगा</p>
+          </div>
+          <label>पूरा नाम · Full name
+            <input name="full_name" required maxlength="120" autocomplete="name" placeholder="जैसे: रमेश यादव">
+          </label>
+          <div class="form__row">
+            <label>मोबाइल नंबर · Mobile (10 अंक)
+              <input name="phone" type="tel" required maxlength="16" inputmode="numeric" placeholder="9876543210" autocomplete="tel">
+            </label>
+            <label>ईमेल · Email
+              <input name="email" type="email" required inputmode="email" maxlength="254" autocomplete="email" placeholder="naam@gmail.com">
+            </label>
+          </div>
+          <div class="co-nav-row">
+            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="2">आगे बढ़ें — डिलीवरी पता →</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Delivery Address -->
+        <div class="co-pane" data-co-pane="2" hidden>
+          <div class="co-pane__head">
+            <h3>2. कहाँ डिलीवरी करनी है?</h3>
+            <p>सही पता लिखें ताकि फ़र्नीचर सुरक्षित घर पहुँचे</p>
+          </div>
+          <label>डिलीवरी का पूरा पता · Full address
+            <textarea name="address_line" rows="2" required minlength="5" maxlength="300" autocomplete="street-address" placeholder="मकान नं., गली, गाँव / मोहल्ला, नज़दीकी पहचान"></textarea>
+          </label>
+          <div class="form__row">
+            <label>शहर · City
+              <input name="city" required maxlength="80" value="Jaunpur" autocomplete="address-level2">
+            </label>
+            <label>पिन कोड · PIN (6 अंक)
+              <input name="pincode" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" required autocomplete="postal-code" placeholder="222125">
+            </label>
+          </div>
+          <input name="state" type="hidden" value="Uttar Pradesh">
+          <details class="co-opt-note">
+            <summary>➕ डिलीवरी निर्देश लिखें (वैकल्पिक)</summary>
+            <textarea name="notes" rows="2" maxlength="1000" placeholder="जैसे: शाम 5 बजे के बाद कॉल करें"></textarea>
+          </details>
+          <div class="co-nav-row co-nav-row--split">
+            <button type="button" class="btn btn--outline co-back-btn" data-co-back="1">← पीछे</button>
+            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="3">आगे बढ़ें — भुगतान →</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Payment & Confirm -->
+        <div class="co-pane" data-co-pane="3" hidden>
+          <div class="co-pane__head">
+            <h3>3. भुगतान का तरीका चुनें</h3>
+            <p>एक क्लिक में सुरक्षित भुगतान और पक्का ऑर्डर</p>
+          </div>
+          <div class="co-review-chip" id="co-review-chip"></div>
+          <div class="payment-choice pay-cards co-pay-cards">
+            <label class="pay-card" id="pay-online-opt"><input type="radio" name="payment_method" value="online" checked><span><b>💳 अभी भुगतान करें · Pay Now (Online)</b><small id="pay-online-note">UPI, PhonePe, Google Pay, Card या NetBanking · Razorpay</small></span></label>
+            <label class="pay-card"><input type="radio" name="payment_method" value="upi_full"><span><b>📱 UPI से पूरा भुगतान · Pay full by UPI</b><small id="pay-full-note">पूरी रक़म अभी UPI QR / ID से</small></span></label>
+            <label class="pay-card"><input type="radio" name="payment_method" value="upi_advance"><span><b>📱 UPI से <span data-adv-pct>10</span>% एडवांस · Pay advance</b><small id="pay-adv-note">अभी थोड़ा, बाक़ी डिलीवरी पर</small></span></label>
+            <label class="pay-card"><input type="radio" name="payment_method" value="cod"><span><b>💵 कैश ऑन डिलीवरी · Cash on Delivery</b><small id="pay-cod-note">डिलीवरी पर पूरा भुगतान</small></span></label>
+          </div>
+          <div id="checkout-total" class="checkout-total co-total-box"></div>
+          <div class="co-nav-row co-nav-row--split">
+            <button type="button" class="btn btn--outline co-back-btn" data-co-back="2">← पता बदलें</button>
+            <button class="btn btn--green btn--lg co-submit-btn" type="submit" id="checkout-submit">💳 अभी भुगतान करें · Pay Now</button>
+          </div>
+        </div>
+
+        <p id="checkout-message" class="message co-msg" role="status"></p>
+      </form>
+
+      <div id="order-success" hidden></div>
+
+      <details class="bill-lookup co-bill-toggle">
+        <summary>🧾 पहले ऑर्डर किया है? बिल या स्टेटस देखें</summary>
+        <p class="muted">अपना ऑर्डर नंबर और मोबाइल नंबर डालकर बिल देखें।</p>
+        <form id="bill-lookup-form" class="form">
+          <label>Order number<input name="order_number" required placeholder="RFM-YYMMDD-XXXXX"></label>
+          <label>Registered mobile number<input name="phone" required inputmode="numeric" maxlength="10" placeholder="10-digit phone"></label>
+          <button type="submit" class="btn btn--outline">बिल स्टेटस देखें</button>
+          <p id="bill-lookup-message" role="status"></p>
+          <div id="bill-download-area"></div>
+        </form>
+      </details>
+    </div>
+  </div>
 
   <!-- Footer -->
   <footer class="footer">
@@ -604,7 +850,7 @@
     </div>
   </footer>
 
-  <script type="module" src="script.js?v=wf10"></script>
+  <script type="module" src="script.js?v=wf14"></script>
 <div class="app-banner" id="app-banner" hidden role="region" aria-label="रुद्र फ़र्नीचर मार्ट ऐप डाउनलोड">
   <img class="app-banner__icon" src="/icons/rudra-192.png" alt="रुद्र फ़र्नीचर मार्ट" width="44" height="44">
   <div class="app-banner__copy">
