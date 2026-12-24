@@ -163,6 +163,17 @@ async function loadInquiries(){
 $('#refresh-inquiries')?.addEventListener('click',loadInquiries);
 
 
+function whatsappCustomerUrl(phone,text){
+ const digits=String(phone||'').replace(/\D/g,'');
+ const mobile=digits.length===10?'91'+digits:digits.length===12&&digits.startsWith('91')?digits:'';
+ if(!mobile){alert('Valid customer WhatsApp number is not available.');return '';}
+ return 'https://wa.me/'+mobile+'?text='+encodeURIComponent(text);
+}
+function addWhatsAppAction(parent,phone,text,label){
+ const url=whatsappCustomerUrl(phone,text);if(!url)return;
+ const link=document.createElement('a');link.className='secondary-btn';link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=label;parent.append(link);
+}
+
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function isOrderPaymentFinished(order){
  if(!order||order.status==='cancelled')return false;
@@ -193,7 +204,12 @@ async function loadCustomerPayments(){
  if(error){root.textContent='Could not load payment submissions: '+error.message;return;}
  root.replaceChildren();const pending=(data||[]).filter(p=>p.status==='pending');
  if(!pending.length){root.textContent='No UPI payment submissions awaiting verification.';return;}
- pending.forEach(p=>{const row=document.createElement('article');row.className='inquiry-row';const info=document.createElement('div');const title=document.createElement('h3');title.textContent=(p.orders?.order_number||'Order')+' · '+Number(p.amount).toLocaleString('en-IN',{style:'currency',currency:'INR'});const details=document.createElement('p');details.textContent=(p.orders?.customer_name||'Customer')+' · '+p.phone+' · UTR: '+p.transaction_reference;info.append(title,details);const controls=document.createElement('div');controls.className='inquiry-controls';['verified','rejected'].forEach(status=>{const btn=document.createElement('button');btn.className='secondary-btn';btn.textContent=status==='verified'?'✅ वेरिफ़ाई करें / Verify payment':'❌ नामंज़ूर / Reject';btn.addEventListener('click',async()=>{if(!confirm('Mark this payment as '+status+'?'))return;const {data:vr,error}=await supabase.rpc('verify_payment',{p_id:p.id,p_ok:status==='verified'});if(error||!vr?.ok){alert(error?error.message:(vr?.message||'Could not update'));return;}if(status==='verified')alert(vr.payment_status==='paid'?'✅ पूरा भुगतान वेरिफ़ाई हो गया — अब एडमिन बिल बना सकते हैं / Full payment verified — Admin can now generate bill.':'✅ वेरिफ़ाई — बाक़ी / Partial payment verified — Balance: ₹'+vr.balance);loadCustomerPayments();loadOrders?.();loadBillRequests?.();});controls.append(btn);});row.append(info,controls);root.append(row);});
+ pending.forEach(p=>{const row=document.createElement('article');row.className='inquiry-row';const info=document.createElement('div');const title=document.createElement('h3');title.textContent=(p.orders?.order_number||'Order')+' · '+Number(p.amount).toLocaleString('en-IN',{style:'currency',currency:'INR'});const details=document.createElement('p');details.textContent=(p.orders?.customer_name||'Customer')+' · '+p.phone+' · UTR: '+p.transaction_reference;info.append(title,details);const controls=document.createElement('div');controls.className='inquiry-controls';['verified','rejected'].forEach(status=>{const btn=document.createElement('button');btn.className='secondary-btn';btn.textContent=status==='verified'?'✅ वेरिफ़ाई करें / Verify payment':'❌ नामंज़ूर / Reject';btn.addEventListener('click',async()=>{if(!confirm('Mark this payment as '+status+'?'))return;const {data:vr,error}=await supabase.rpc('verify_payment',{p_id:p.id,p_ok:status==='verified'});if(error||!vr?.ok){alert(error?error.message:(vr?.message||'Could not update'));return;}if(status==='verified'){
+ const paid=Number(vr.paid||0),balance=Number(vr.balance||0),total=Number(p.orders?.total||0);
+ const receipt=['*RUDRA FURNITURE MART · रुद्र फ़र्नीचर मार्ट*','✅ *भुगतान प्राप्त हुआ / Payment received*','', 'नमस्ते '+(p.orders?.customer_name||'')+' जी,','Order: '+(p.orders?.order_number||''),'Installment received: '+money(p.amount,'fixed'),'Payment date: '+new Date(p.submitted_at||Date.now()).toLocaleDateString('en-IN'),'Total order value: '+money(total,'fixed'),'Total paid so far: '+money(paid,'fixed'),'Remaining balance: '+money(balance,'fixed'),'','आपके भुगतान के लिए धन्यवाद!','Rudra Furniture Mart · Jaunpur · Since 1999'].join('\\n');
+ addWhatsAppAction(controls,p.phone||p.orders?.phone,receipt,'💬 Send payment receipt on WhatsApp');
+ alert(vr.payment_status==='paid'?'✅ पूरा भुगतान वेरिफ़ाई हो गया — अब एडमिन बिल बना सकते हैं / Full payment verified — Admin can now generate bill.':'✅ वेरिफ़ाई — बाक़ी / Partial payment verified — Balance: ₹'+vr.balance);
+ }loadCustomerPayments();loadOrders?.();loadBillRequests?.();});controls.append(btn);});row.append(info,controls);root.append(row);});
 }
 $('#refresh-customer-payments')?.addEventListener('click',loadCustomerPayments);
 
