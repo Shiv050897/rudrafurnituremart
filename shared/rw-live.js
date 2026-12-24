@@ -6,6 +6,8 @@ export const RW_CHANNEL_NAME = 'rudra-works-live';
 export const RW_APPROVALS_KEY = 'rw_approvals_v1';
 export const RW_SUB_PREFIX = '⚡RW|';
 export const RW_WORK_PREFIX = '⚡RWW|';
+export const RW_ORD_PREFIX = '⚡RWO|';
+export const RW_BC_NAME = 'rudra-live-sync';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function cleanStr(v, max = 260) {
@@ -32,7 +34,7 @@ export function daysAgoIST(days) {
 
 export function isTaggedRwPlan(title) {
   const t = String(title || '');
-  return t.startsWith(RW_SUB_PREFIX) || t.startsWith(RW_WORK_PREFIX);
+  return t.startsWith(RW_SUB_PREFIX) || t.startsWith(RW_WORK_PREFIX) || t.startsWith(RW_ORD_PREFIX);
 }
 
 // ---------- Compact Codec for Pending RUDRA WORKS Submissions in day_plans ----------
@@ -409,59 +411,155 @@ export async function postSubmissionToSupabaseTables(sb, sub) {
   return { ok: true, cashbook_id: cashbookId };
 }
 
-// ---------- Supabase Realtime Live Channel Helper ----------
-export function createRwLiveChannel(sb, { onEvent, onStatus } = {}) {
+// ---------- Supabase Realtime + Cross-Tab Live Channel Helper ----------
+const REALTIME_TABLES = [
+  ['orders', 'db_orders'],
+  ['order_items', 'db_order_items'],
+  ['customer_payment_submissions', 'db_payments'],
+  ['shop_cashbook', 'db_cashbook'],
+  ['shop_workers', 'db_workers'],
+  ['shop_attendance', 'db_attendance'],
+  ['shop_worker_payments', 'db_worker_payments'],
+  ['shop_dues', 'db_dues'],
+  ['bill_requests', 'db_bills'],
+  ['projects', 'db_projects'],
+  ['products', 'db_products'],
+  ['custom_inquiries', 'db_inquiries'],
+  ['customer_reviews', 'db_reviews'],
+  ['day_plans', 'db_day_plans'],
+  ['daily_work_log', 'db_work_log'],
+];
+
+const _senderId = `tab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+function postCrossTab(msg) {
+  try {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const bc = new BroadcastChannel(RW_BC_NAME);
+    bc.postMessage(msg);
+    bc.close();
+  } catch {
+    // ignore BroadcastChannel restrictions
+  }
+}
+
+export function createRwLiveChannel(sb, { onEvent, onStatus, source = '' } = {}) {
   let channel = null;
   let subscribed = false;
+  let destroyed = false;
+  let retryAttempt = 0;
+  let retryTimer = null;
+  let bc = null;
+
+  const emit = (ev) => {
+    if (destroyed || typeof onEvent !== 'function') return;
+    try {
+      onEvent(ev || { type: 'refresh' });
+    } catch {
+      // never break live channel callback loop
+    }
+  };
+
+  const clearRetry = () => {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
+
+  const scheduleReconnect = () => {
+    if (destroyed || retryTimer) return;
+    const delay = Math.min(30000, 1500 * Math.pow(1.6, retryAttempt));
+    retryAttempt = Math.min(retryAttempt + 1, 8);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (!destroyed && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        connect();
+      }
+    }, delay);
+  };
+
+  // Same-device instant cross-tab sync (e.g. /works/ <-> /app/ <-> /admin/)
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel(RW_BC_NAME);
+      bc.onmessage = (e) => {
+        const msg = e?.data;
+        if (!msg || typeof msg !== 'object' || msg._sender === _senderId) return;
+        emit(msg);
+      };
+    }
+  } catch {
+    bc = null;
+  }
 
   const connect = () => {
+    if (destroyed) return;
+    clearRetry();
     if (channel) {
       try { sb.removeChannel(channel); } catch { /* ignore */ }
+      channel = null;
     }
+
+    // Use a unique client channel ref only internally while keeping the shared topic name
     channel = sb.channel(RW_CHANNEL_NAME, {
       config: { broadcast: { self: false, ack: false } },
     });
 
-    channel
-      .on('broadcast', { event: 'rw_live' }, (msg) => {
-        if (typeof onEvent === 'function') {
-          onEvent(msg?.payload || { type: 'refresh' });
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'day_plans' }, (payload) => {
-        if (typeof onEvent === 'function') {
-          onEvent({ type: 'db_day_plans', eventType: payload.eventType, row: payload.new || payload.old });
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_work_log' }, (payload) => {
-        if (typeof onEvent === 'function') {
-          onEvent({ type: 'db_work_log', eventType: payload.eventType, row: payload.new || payload.old });
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, (payload) => {
-        const key = payload?.new?.key || payload?.old?.key;
-        if (key === RW_APPROVALS_KEY || key === 'rudra_works_store_v1') {
-          if (typeof onEvent === 'function') onEvent({ type: 'db_approvals', key });
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_cashbook' }, (payload) => {
-        if (typeof onEvent === 'function') {
-          onEvent({ type: 'db_cashbook', eventType: payload.eventType });
-        }
-      })
-      .subscribe((status) => {
-        subscribed = status === 'SUBSCRIBED';
-        if (typeof onStatus === 'function') onStatus(status, subscribed);
+    channel.on('broadcast', { event: 'rw_live' }, (msg) => {
+      const payload = msg?.payload;
+      if (payload && payload._sender === _senderId) return;
+      emit(payload || { type: 'refresh' });
+    });
+
+    for (const [table, eventTypeName] of REALTIME_TABLES) {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload) => {
+        emit({
+          type: eventTypeName,
+          table,
+          eventType: payload?.eventType || '*',
+          row: payload?.new || payload?.old || null,
+        });
       });
+    }
+
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, (payload) => {
+      const key = payload?.new?.key || payload?.old?.key;
+      if (key === RW_APPROVALS_KEY || key === 'rudra_works_store_v1') {
+        emit({ type: 'db_approvals', key });
+      } else if (key && /^website_product_/i.test(key)) {
+        emit({ type: 'db_products', key });
+      }
+    });
+
+    channel.subscribe((status) => {
+      subscribed = status === 'SUBSCRIBED';
+      if (subscribed) {
+        retryAttempt = 0;
+        clearRetry();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        scheduleReconnect();
+      }
+      if (typeof onStatus === 'function') onStatus(status, subscribed);
+    });
   };
 
   const broadcast = async (payload) => {
+    const full = {
+      ...payload,
+      source: payload?.source || source || '',
+      _sender: _senderId,
+      ts: Date.now(),
+    };
+    // Instant local cross-tab delivery
+    postCrossTab(full);
+    // Cross-device delivery via Supabase Realtime broadcast
     if (!channel) return;
     try {
       await channel.send({
         type: 'broadcast',
         event: 'rw_live',
-        payload: { ...payload, ts: Date.now() },
+        payload: full,
       });
     } catch {
       // non-blocking broadcast
@@ -469,7 +567,13 @@ export function createRwLiveChannel(sb, { onEvent, onStatus } = {}) {
   };
 
   const destroy = () => {
+    destroyed = true;
     subscribed = false;
+    clearRetry();
+    if (bc) {
+      try { bc.close(); } catch { /* ignore */ }
+      bc = null;
+    }
     if (channel) {
       try { sb.removeChannel(channel); } catch { /* ignore */ }
       channel = null;
@@ -478,4 +582,12 @@ export function createRwLiveChannel(sb, { onEvent, onStatus } = {}) {
 
   connect();
   return { broadcast, reconnect: connect, destroy, isConnected: () => subscribed };
+}
+
+export function broadcastRwCrossTab(payload) {
+  postCrossTab({
+    ...payload,
+    _sender: _senderId,
+    ts: Date.now(),
+  });
 }

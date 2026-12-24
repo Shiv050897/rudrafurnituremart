@@ -603,6 +603,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       rpcPaySettings,
       sbProducts,
       sbBills,
+      sbRwOrdersDp,
     ] = await Promise.all([
       safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,phone,work_type,daily_wage,is_active&order=name.asc`),
       safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)&status=neq.cancelled&order=created_at.desc&limit=250`),
@@ -614,8 +615,9 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       safeRpc('workshop_orders', {}),
       safeRpc('erp_projects_list', {}),
       safeRpc('get_public_payment_settings', {}),
-      safeFetch(`${SUPABASE_URL}/rest/v1/products?select=id,name,category,material&active=eq.true&order=name.asc&limit=200`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/products?select=id,name,material,categories(name)&is_active=eq.true&order=name.asc&limit=250`),
       isManager ? safeFetch(`${SUPABASE_URL}/rest/v1/bill_requests?select=order_id,invoice_number,request_status,approved_at&request_status=eq.approved&order=approved_at.desc&limit=500`) : Promise.resolve([]),
+      safeFetch(`${SUPABASE_URL}/rest/v1/day_plans?select=id,plan_date,title,note,created_at&title=like.%E2%9A%A1RWO%7C*&order=created_at.desc&limit=200`),
     ]);
 
     // Merge workers: cached Manager sync + live Supabase shop_workers + carpenter workshop_attendance RPC + store.workers overrides
@@ -1035,13 +1037,28 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     for (const lo of Array.isArray(store.orders) ? store.orders : []) {
       if (lo?.id) putOrder(lo);
     }
+    for (const row of Array.isArray(sbRwOrdersDp) ? sbRwOrdersDp : []) {
+      const title = String(row?.title || '');
+      if (!title.startsWith('⚡RWO|')) continue;
+      try {
+        const parsed = JSON.parse(row.note || '{}');
+        if (!parsed || typeof parsed !== 'object') continue;
+        putOrder({
+          ...parsed,
+          id: `rwodp_${row.id}`,
+          order_number: cleanStr(parsed.order_number || title.slice(5), 60),
+          created_at: parsed.created_at || row.created_at || new Date().toISOString(),
+          order_date: String(row.plan_date || parsed.order_date || todayIST()).slice(0, 10),
+        });
+      } catch { /* ignore malformed row */ }
+    }
     const orders = [...orderMap.values()].sort((a, b) =>
       String(b.created_at || b.order_date).localeCompare(String(a.created_at || a.order_date))
     );
     const products = (Array.isArray(sbProducts) ? sbProducts : []).map((pr) => ({
       id: pr.id,
       name: cleanStr(pr.name, 140),
-      category: cleanStr(pr.category, 80),
+      category: cleanStr(pr.categories?.name || pr.category, 80),
       material: cleanStr(pr.material, 80),
     })).filter((pr) => pr.name);
 
@@ -2602,6 +2619,19 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     };
     store.orders.unshift(order);
     await saveStore(store, auth.user.isManager ? auth.user.token : null);
+    // Best-effort mirror to day_plans (⚡RWO|) so Rudra Management and other devices see this order live
+    try {
+      const { id: _ignoreId, ...orderPayload } = order;
+      await fetch(`${SUPABASE_URL}/rest/v1/day_plans`, {
+        method: 'POST',
+        headers: { ...sbHeaders, Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          plan_date: orderDate,
+          title: `⚡RWO|${ordNo}`,
+          note: JSON.stringify(orderPayload),
+        }),
+      });
+    } catch { /* non-blocking mirror */ }
     return res.status(201).json({ ok: true, order, invoice_number: '' });
   });
 

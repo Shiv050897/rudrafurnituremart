@@ -2,8 +2,8 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=16';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
+import { directSupabaseApi } from './sb-adapter.js?v=17';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=2';
 import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 import {
   assignOrderSerials,
@@ -15,8 +15,8 @@ import {
   bindProfitLossView,
   renderMarketingView,
   bindMarketingView,
-} from './orders-analytics.js?v=3';
-import { renderMgmtAnalyticsView, bindMgmtAnalyticsView } from './mgmt-analytics.js?v=2';
+} from './orders-analytics.js?v=4';
+import { renderMgmtAnalyticsView, bindMgmtAnalyticsView, ensureMgmtAnalyticsData } from './mgmt-analytics.js?v=3';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -42,12 +42,49 @@ function makeKey(prefix) {
 
 let rwLiveChannel = null;
 let lastTypingBroadcast = 0;
+let liveRefreshTimer = null;
+let liveRefreshInFlight = false;
+let pendingRenderAfterEdit = false;
+let livePollTimer = null;
 const autoTimers = new Map();
 const autoInFlight = new Map();
+
+function isUserBusyEditing() {
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return true;
+  const modalRoot = document.getElementById('rw-modal-root');
+  if (modalRoot && modalRoot.innerHTML.trim() !== '') return true;
+  return false;
+}
+
+function scheduleLiveSync(delayMs = 450, { refreshAnalytics = false } = {}) {
+  if (!state.user) return;
+  if (refreshAnalytics && state.mgmtAn) state.mgmtAn._dirty = true;
+  clearTimeout(liveRefreshTimer);
+  liveRefreshTimer = setTimeout(async () => {
+    if (!state.user || liveRefreshInFlight || !navigator.onLine) return;
+    liveRefreshInFlight = true;
+    try {
+      const busy = isUserBusyEditing();
+      if (busy) pendingRenderAfterEdit = true;
+      await bootstrap({ skipRender: busy });
+      if (state.view === 'history' && state.reportTab === 'analytics' && state.mgmtAn?._dirty) {
+        state.mgmtAn._dirty = false;
+        state.mgmtAn.cacheKey = '';
+        if (!busy) {
+          ensureMgmtAnalyticsData(getRwCtx(), { force: true }).catch(() => {});
+        }
+      }
+    } finally {
+      liveRefreshInFlight = false;
+    }
+  }, delayMs);
+}
 
 function broadcastLive(payload) {
   rwLiveChannel?.broadcast?.({
     ...payload,
+    source: 'works',
     user_name: state.user?.name || 'कारीगर',
   });
 }
@@ -409,7 +446,6 @@ async function api(url, opts = {}) {
     }
     return { ...data, _status: r.status };
   } catch {
-    useDirectSb = true;
     return directSupabaseApi(sb, url, opts);
   }
 }
@@ -477,22 +513,51 @@ function startVoiceInput(onText) {
 function ensureLiveChannel() {
   if (rwLiveChannel || !state.user) return;
   rwLiveChannel = createRwLiveChannel(sb, {
+    source: 'works',
+    onStatus: (_status, isSub) => {
+      if (isSub && state.user) {
+        scheduleLiveSync(300, { refreshAnalytics: true });
+      }
+    },
     onEvent: (ev) => {
       const tEv = ev?.type || '';
+      if (tEv === 'rw:typing') return;
       if (tEv === 'rw:decision') {
         if (ev.status === 'approved') {
           toast(`✅ मैनेजर ने मंज़ूर किया: ${ev.summary_title || 'एंट्री'}`);
         } else if (ev.status === 'rejected') {
           toast(`❌ एंट्री अस्वीकार हुई${ev.reason ? ': ' + ev.reason : ''}`);
         }
-        // Refresh data without interrupting active typing!
-        const activeTag = document.activeElement?.tagName;
-        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
-        bootstrap({ skipRender: isTyping });
-      } else if (tEv === 'db_approvals') {
-        const activeTag = document.activeElement?.tagName;
-        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
-        bootstrap({ skipRender: isTyping });
+        scheduleLiveSync(250, { refreshAnalytics: true });
+        return;
+      }
+      if (
+        tEv === 'rw:data' ||
+        tEv === 'rw:submission' ||
+        tEv === 'rw:autosave' ||
+        tEv === 'rw:submission_delete' ||
+        tEv === 'rw:plan' ||
+        tEv === 'rw:plan_delete' ||
+        tEv === 'rw:work' ||
+        tEv === 'rw:work_delete' ||
+        tEv === 'refresh' ||
+        tEv.startsWith('db_')
+      ) {
+        const analyticsRelevant =
+          tEv === 'rw:data' ||
+          tEv === 'refresh' ||
+          tEv === 'db_orders' ||
+          tEv === 'db_order_items' ||
+          tEv === 'db_payments' ||
+          tEv === 'db_attendance' ||
+          tEv === 'db_worker_payments' ||
+          tEv === 'db_workers' ||
+          tEv === 'db_work_log' ||
+          tEv === 'db_cashbook' ||
+          tEv === 'db_dues' ||
+          tEv === 'db_bills' ||
+          tEv === 'db_approvals';
+        scheduleLiveSync(450, { refreshAnalytics: analyticsRelevant });
       }
     },
   });
@@ -2174,6 +2239,7 @@ function getRwCtx() {
     render,
     openModal,
     closeModal,
+    broadcastLive,
   };
 }
 
@@ -3318,16 +3384,43 @@ async function init() {
   });
   window.addEventListener('online', () => {
     if (getDrafts().length > 0 && state.user) toast('इंटरनेट आ गया — ड्राफ़्ट भेज सकते हैं');
+    rwLiveChannel?.reconnect?.();
+    if (state.user) scheduleLiveSync(200, { refreshAnalytics: true });
     render();
   });
   window.addEventListener('offline', () => render());
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.user) {
-      const ae = document.activeElement;
-      const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
-      bootstrap({ skipRender: Boolean(typing) }).catch(() => {});
+  window.addEventListener('focus', () => {
+    if (state.user && navigator.onLine) {
+      scheduleLiveSync(200, { refreshAnalytics: true });
     }
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.user) {
+      rwLiveChannel?.reconnect?.();
+      scheduleLiveSync(150, { refreshAnalytics: true });
+    }
+  });
+  document.addEventListener('focusout', () => {
+    if (pendingRenderAfterEdit && !isUserBusyEditing() && state.user) {
+      setTimeout(() => {
+        if (pendingRenderAfterEdit && !isUserBusyEditing() && state.user) {
+          pendingRenderAfterEdit = false;
+          render();
+          if (state.view === 'history' && state.reportTab === 'analytics' && state.mgmtAn?._dirty) {
+            state.mgmtAn._dirty = false;
+            ensureMgmtAnalyticsData(getRwCtx(), { force: true }).catch(() => {});
+          }
+        }
+      }, 150);
+    }
+  });
+  if (!livePollTimer) {
+    livePollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && state.user && navigator.onLine && !isUserBusyEditing()) {
+        scheduleLiveSync(50, { refreshAnalytics: true });
+      }
+    }, 15000);
+  }
 
   // Render immediately: an auth/network stall must never leave the installed app blank.
   render();

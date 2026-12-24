@@ -17,7 +17,7 @@ import {
   cleanMode,
   todayIST,
   daysAgoIST,
-} from '../shared/rw-live.js?v=1';
+} from '../shared/rw-live.js?v=2';
 
 export const RW_CATEGORIES_FALLBACK = [
   { code: 'raw_material', icon: '🪵', hi: 'कच्चा माल', en: 'Raw Material', ledger: 'raw_material', isHousehold: false, subItems: [] },
@@ -305,7 +305,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       safe(sb.from('daily_work_log').select('id,worker_id,work_date,work,qty,created_at').gte('work_date', daysAgoIST(60)).order('created_at', { ascending: false }).limit(300), []),
       safe(sb.from('site_settings').select('value').eq('key', 'rudra_works_store_v1').maybeSingle(), null),
       fetchApprovalsState(sb),
-      safe(sb.from('products').select('id,name,category,material').eq('active', true).order('name').limit(200), []),
+      safe(sb.from('products').select('id,name,material,categories(name)').eq('is_active', true).order('name').limit(250), []),
       user.canViewAnalytics
         ? safe(sb.from('bill_requests').select('order_id,invoice_number,request_status,approved_at').eq('request_status', 'approved').order('approved_at', { ascending: false }).limit(500), [])
         : Promise.resolve([]),
@@ -680,7 +680,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
     const products = (Array.isArray(sbProducts) ? sbProducts : []).map((pr) => ({
       id: pr.id,
       name: cleanStr(pr.name, 140),
-      category: cleanStr(pr.category, 80),
+      category: cleanStr(pr.categories?.name || pr.category, 80),
       material: cleanStr(pr.material, 80),
     })).filter((pr) => pr.name);
 

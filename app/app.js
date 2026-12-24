@@ -10,8 +10,8 @@ import { createInventoryPlus } from './inventory-plus.js?v=1';
 import { createAnalyticsModule } from './analytics.js?v=1';
 import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
-import { createRwApprovalsModule } from './rw-approvals.js?v=1';
-import { isTaggedRwPlan } from '../shared/rw-live.js?v=1';
+import { createRwApprovalsModule } from './rw-approvals.js?v=2';
+import { isTaggedRwPlan } from '../shared/rw-live.js?v=2';
 import { getQuickPayUrl, openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 
 const MGMT_AUTH_KEY = 'rfm-auth-management';
@@ -214,15 +214,96 @@ function getKhataMod() {
 
 let _rwApprovalsMod = null;
 let _rwPendingCount = 0;
+let _liveTabTimer = null;
+let _liveTabBusy = false;
+
+function broadcastMgmtLive(entity, extra = {}) {
+  try {
+    _rwApprovalsMod?.broadcast?.({
+      type: 'rw:data',
+      entity,
+      source: 'app',
+      ...extra,
+    });
+  } catch { /* non-blocking */ }
+}
+
+function isMgmtBusyEditing() {
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return true;
+  if (document.querySelector('.sheet:not([hidden])')) return true;
+  const prjWs = $('#prj-workspace');
+  if (prjWs && !prjWs.hidden) return true;
+  const wpv = $('#worker-profile-view');
+  if (wpv && !wpv.hidden) return true;
+  return false;
+}
+
+function scheduleMgmtLiveRefresh(ev) {
+  if (!started || $('#app')?.hidden) return;
+  const tEv = ev?.type || '';
+  const ent = ev?.entity || '';
+  const isPoll = Boolean(ev?.poll);
+  const allMatch = tEv === 'refresh' || ent === 'all';
+  const match = (...keys) => allMatch || keys.includes(tEv) || keys.includes(ent);
+
+  clearTimeout(_liveTabTimer);
+  _liveTabTimer = setTimeout(async () => {
+    if (_liveTabBusy || isMgmtBusyEditing() || !navigator.onLine) return;
+    _liveTabBusy = true;
+    try {
+      if (match('db_orders', 'db_order_items', 'db_payments', 'db_bills', 'db_inquiries', 'orders', 'payments', 'bills')) {
+        if (currentTab === 'orders') await loadOrders();
+        else if (currentTab === 'bills') await loadBills();
+        else if (!isPoll) loadOrdersBadges();
+      }
+      if (match('db_cashbook', 'db_orders', 'db_payments', 'cashbook', 'orders', 'payments', 'rw:decision')) {
+        if (currentTab === 'cash') await loadCash();
+      }
+      if (match('db_attendance', 'db_workers', 'attendance', 'workers', 'rw:decision')) {
+        if (currentTab === 'att') await loadAttendance();
+      }
+      if (match('db_worker_payments', 'db_attendance', 'db_workers', 'wages', 'attendance', 'workers')) {
+        if (currentTab === 'wage') await loadWages();
+      }
+      if (match('db_workers', 'workers')) {
+        if (currentTab === 'workers') await loadWorkers().then(() => renderWorkers());
+        else if (!isPoll) loadWorkers().catch(() => {});
+      }
+      if (match('db_dues', 'db_orders', 'db_payments', 'dues', 'orders', 'payments')) {
+        if (currentTab === 'khata') await getKhataMod().loadKhata();
+      }
+      if (currentTab === 'home' && !isPoll) {
+        await loadHome();
+      } else if (currentTab === 'home' && isPoll) {
+        await loadHome();
+      } else if (currentTab === 'month' && !isPoll && match('db_cashbook', 'db_worker_payments', 'db_attendance', 'db_orders', 'db_payments', 'cashbook', 'wages', 'attendance', 'orders', 'payments')) {
+        await loadMonth();
+      } else if (currentTab === 'kpi' && !isPoll && match('db_attendance', 'db_work_log', 'db_workers', 'attendance', 'work_log', 'workers')) {
+        await loadKpi();
+      }
+    } catch {
+      // non-blocking background refresh
+    } finally {
+      _liveTabBusy = false;
+    }
+  }, isPoll ? 150 : 450);
+}
+
 function getRwApprovalsMod() {
   if (!_rwApprovalsMod) {
     _rwApprovalsMod = createRwApprovalsModule({
       supabase, $, esc, rupee, toast,
       getWorkers: () => workers,
+      onLiveEvent: (ev) => scheduleMgmtLiveRefresh(ev),
       onDataApproved: () => {
+        broadcastMgmtLive('all', { reason: 'approval' });
         if (currentTab === 'home') loadHome();
         if (currentTab === 'cash') loadCash();
         if (currentTab === 'att') loadAttendance();
+        if (currentTab === 'wage') loadWages();
+        if (currentTab === 'orders') loadOrders();
+        if (currentTab === 'khata') getKhataMod().loadKhata();
       },
       onPendingCount: (n) => {
         const changed = n !== _rwPendingCount;
@@ -565,6 +646,7 @@ async function recordOrderInstallment(orderId, { amount, mode = 'cash', ref = ''
       await supabase.from('shop_cashbook').update({ entry_date: paidDate }).eq('id', cb.id);
     }
   }
+  broadcastMgmtLive('payments', { order_id: orderId });
   return { data, error: null };
 }
 
@@ -593,6 +675,7 @@ async function saveOrderDateOnly(orderId, newDateIso) {
   const isoTs = `${cleanDate}T12:00:00+05:30`;
   const { error } = await supabase.from('orders').update({ created_at: isoTs }).eq('id', orderId);
   if (error) return { error };
+  broadcastMgmtLive('orders', { order_id: orderId });
   const hit = ordersCache.find((x) => x.id === orderId);
   if (hit) hit.created_at = isoTs;
   return { error: null, created_at: isoTs };
@@ -985,12 +1068,12 @@ async function renderPayments(q = '') {
     const card = b.closest('.item'); const full = r.payment_status === 'paid' || Number(r.balance || 0) <= 0.009;
     card.querySelector('.row-btns.two').outerHTML = `<div class="card" style="background:#DCFCE7;border-color:#86EFAC"><b>✅ वेरिफ़ाई हो गया · Verified</b><br>मिला / Paid ${rupee(r.paid)} · बाक़ी / Balance <b>${rupee(r.balance)}</b><br>${full ? `🧾 पूरा भुगतान हो गया — ${r.invoice_number ? `बिल ${esc(r.invoice_number)} तैयार है` : 'अब एडमिन बिल बना सकते हैं'}। <span class="en">Full payment finished — Admin can now generate bill.</span>` : 'रसीद ईमेल जा रही है। पूरा भुगतान होने पर ही बिल बनेगा। <span class="en">Receipt emailed. Bill unlocks once full payment is finished.</span>'}
       <div class="row-btns">${full && !r.invoice_number ? `<button type="button" class="btn btn-main" data-genbill="${b.dataset.order}" data-bal="${r.balance}">🧾 बिल बनाएँ और भेजें<small>Generate &amp; email bill</small></button>` : ''}</div></div>`;
-    bindGenBill(card); toast('✅ वेरिफ़ाई ✓'); loadOrdersBadges();
+    bindGenBill(card); toast('✅ वेरिफ़ाई ✓'); loadOrdersBadges(); broadcastMgmtLive('payments', { order_id: b.dataset.order });
   }));
   box.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('पैसे नहीं आए — नामंज़ूर करें? / Mark as not received?')) return;
     const { data: r, error: e } = await supabase.rpc('verify_payment', { p_id: b.dataset.reject, p_ok: false });
-    if (e || !r?.ok) { toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; } toast('❌ नामंज़ूर किया'); loadOrders();
+    if (e || !r?.ok) { toast(e ? friendly(e) : (r?.message || 'नहीं हुआ')); return; } toast('❌ नामंज़ूर किया'); broadcastMgmtLive('payments'); loadOrders();
   }));
   bindGenBill(box);
 }
@@ -1007,6 +1090,7 @@ function bindGenBill(root) {
     const od2 = { ...od, customer_name: od?.name };
     b.outerHTML = `<span class="pill ok">🧾 ${esc(r.invoice_number)} ✓ ${r.email ? '📧' : ''}</span>${od ? `<a class="btn btn-main" href="${billWaLink(od2, r.invoice_number, Math.max(0, Number(od.total) - Number(od.paid)))}" target="_blank" rel="noopener">💬 WhatsApp पर बिल भेजें<small>Share bill on WhatsApp</small></a>` : ''}`;
     toast(`🧾 बिल ${r.invoice_number} बना — ईमेल भेजा जा रहा है`);
+    broadcastMgmtLive('bills', { order_id: b.dataset.genbill });
   }));
 }
 async function loadOrdersBadges() {
@@ -1231,7 +1315,7 @@ function renderOrders(rows, searchTerm = '') {
   box.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', async () => {
     if (b.dataset.st === 'cancelled') { toast('🛡️ ऑर्डर रद्द करने के लिए केवल एडमिन पैनल का उपयोग करें।'); return; }
     const { error } = await supabase.from('orders').update({ status: b.dataset.st }).eq('id', b.dataset.next);
-    if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + STEP[b.dataset.st][2]); loadOrders();
+    if (error) { toast(friendly(error)); return; } toast('सेव ✓ ' + STEP[b.dataset.st][2]); broadcastMgmtLive('orders', { order_id: b.dataset.next }); loadOrders();
   }));
   box.querySelectorAll('[data-rec]').forEach((b) => b.addEventListener('click', () => openRecord(b.dataset)));
   box.querySelectorAll('[data-view-ord]').forEach((el) => {
@@ -3921,6 +4005,7 @@ function setupForms() {
       cboOrdersLoaded = false;
       fillCategories(true);
       $('#cash-month').value = entryDate.slice(0, 7);
+      broadcastMgmtLive('orders', { order_id: newOrdId });
       loadCash();
       loadCashOrders(true);
       return;
@@ -3934,7 +4019,7 @@ function setupForms() {
     useAdd('cat-' + attDir, cf.category.value); if (cf.party.value.trim()) useAdd('party', cf.party.value.trim());
     cf.amount.value = ''; cf.party.value = ''; cf.note.value = ''; fillCategories(); // direction, mode and date stay for the next entry
     cf.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    $('#cash-month').value = entryDate.slice(0, 7); loadCash();
+    $('#cash-month').value = entryDate.slice(0, 7); broadcastMgmtLive('cashbook'); loadCash();
   });
 
   const wf = $('#worker-form');
@@ -3967,6 +4052,7 @@ function setupForms() {
     const res = id ? await supabase.from('shop_workers').update(row).eq('id', id).select('id').single() : await supabase.from('shop_workers').insert(row).select('id').single();
     const error = res.error;
     if (error) { msg('#worker-msg', friendly(error)); return; }
+    broadcastMgmtLive('workers');
     const le = (wf.login_email?.value || '').trim().toLowerCase(); const wid = res.data?.id || id;
     if (wid) bumpWorkerFreq(wid, 1);
     // Record permanent joining / lifecycle event in daily_work_log
@@ -6269,6 +6355,7 @@ $('#ord-form').addEventListener('submit', async (e) => {
     btn.hidden = true;
     if ($('#ord-cancel')) $('#ord-cancel').hidden = true;
     refreshOrderSerialMap();
+    broadcastMgmtLive('orders', { order_id: orderId });
   }
   if (res.error || !res.data?.ok) { msg('#ord-msg', res.error ? friendly(res.error) : res.data.message); return; }
   ordFoldAll(false);

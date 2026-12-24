@@ -313,6 +313,7 @@ export async function openBillGeneratorModal(order, ctx, initialKind = '') {
         if (billRes?.ok && billRes.invoice_number) {
           invNo = billRes.invoice_number;
           order.invoice_number = invNo;
+          ctx.broadcastLive?.({ type: 'rw:data', entity: 'bills', action: 'generate', order_id: order.id, invoice_number: invNo });
         }
       }
       const pdfLib = await loadPdfLib();
@@ -885,6 +886,7 @@ export function bindOrdersView(root, ctx) {
     state.newOrderForm = null;
     cleanOrderStateDefaults(state);
     toast('✅ नया ऑर्डर सेव हो गया!');
+    ctx.broadcastLive?.({ type: 'rw:data', entity: 'orders', action: 'create', order_id: created.id, order_number: created.order_number });
     await bootstrap({ skipRender: true }).catch(() => {});
     // Keep created order visible even before next bootstrap sync
     if (!state.orders.some((x) => String(x.id) === String(created.id))) {
@@ -991,6 +993,7 @@ export function bindOrdersView(root, ctx) {
       delete state.orderPayDrafts[oid];
 
       toast(ord.due <= 0.01 ? '✅ पूरा भुगतान जमा हो गया!' : `✅ ${money(amt)} किस्त जमा हो गई!`);
+      ctx.broadcastLive?.({ type: 'rw:data', entity: 'payments', action: 'pay', order_id: oid, amount: amt });
       await bootstrap({ skipRender: true }).catch(() => {});
       // Preserve updated balance for non-manager staff until manager approves
       const liveMatch = (state.orders || []).find((x) => String(x.id) === oid);

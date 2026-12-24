@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=2';
 
 const SUPABASE_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -7,6 +8,87 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
  auth: { persistSession: true, autoRefreshToken: true, storageKey: ADMIN_AUTH_KEY }
 });
 const $ = (selector) => document.querySelector(selector);
+let adminLiveChannel = null;
+let adminLiveTimer = null;
+let adminLiveBusy = false;
+let adminPollTimer = null;
+let adminListenersBound = false;
+
+function adminBroadcastLive(entity, extra = {}) {
+ try { adminLiveChannel?.broadcast?.({ type: 'rw:data', entity, source: 'admin', ...extra }); } catch {}
+}
+function isAdminBusyEditing() {
+ const ae = document.activeElement;
+ if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return true;
+ if (document.querySelector('[role="dialog"]:not([hidden]), .modal:not([hidden]), #aoe-dialog:not([hidden]), #acm-dialog:not([hidden])')) return true;
+ return false;
+}
+function scheduleAdminLiveRefresh(ev) {
+ if ($('#dashboard')?.hidden) return;
+ const tEv = ev?.type || '';
+ const ent = ev?.entity || '';
+ const all = tEv === 'refresh' || ent === 'all';
+ const match = (...keys) => all || keys.includes(tEv) || keys.includes(ent);
+ clearTimeout(adminLiveTimer);
+ adminLiveTimer = setTimeout(async () => {
+  if (adminLiveBusy || isAdminBusyEditing() || !navigator.onLine) return;
+  adminLiveBusy = true;
+  try {
+   const tasks = [];
+   if (match('db_orders', 'db_order_items', 'db_payments', 'orders', 'payments')) {
+    if (typeof loadOrders === 'function') tasks.push(loadOrders());
+    if (typeof loadCustomerPayments === 'function') tasks.push(loadCustomerPayments());
+   }
+   if (match('db_bills', 'db_orders', 'db_payments', 'bills', 'orders', 'payments')) {
+    if (typeof loadBillRequests === 'function') tasks.push(loadBillRequests());
+   }
+   if (match('db_inquiries', 'inquiries')) {
+    if (typeof loadInquiries === 'function') tasks.push(loadInquiries());
+   }
+   if (match('db_reviews', 'reviews')) {
+    if (typeof loadReviews === 'function') tasks.push(loadReviews());
+   }
+   if (tasks.length) await Promise.allSettled(tasks);
+  } finally { adminLiveBusy = false; }
+ }, 550);
+}
+function startAdminLiveSync() {
+ if (!adminLiveChannel) {
+  adminLiveChannel = createRwLiveChannel(supabase, {
+   source: 'admin',
+   onStatus: (_s, isSub) => { if (isSub) scheduleAdminLiveRefresh({ type: 'refresh' }); },
+   onEvent: (ev) => {
+    if (ev?.type === 'rw:typing') return;
+    scheduleAdminLiveRefresh(ev);
+   },
+  });
+ }
+ if (!adminListenersBound) {
+  adminListenersBound = true;
+  document.addEventListener('visibilitychange', () => {
+   if (document.visibilityState === 'visible' && !$('#dashboard')?.hidden) {
+    adminLiveChannel?.reconnect?.();
+    scheduleAdminLiveRefresh({ type: 'refresh' });
+   }
+  });
+  window.addEventListener('online', () => {
+   adminLiveChannel?.reconnect?.();
+   scheduleAdminLiveRefresh({ type: 'refresh' });
+  });
+ }
+ if (!adminPollTimer) {
+  adminPollTimer = setInterval(() => {
+   if (document.visibilityState === 'visible' && !$('#dashboard')?.hidden && navigator.onLine && !isAdminBusyEditing()) {
+    scheduleAdminLiveRefresh({ type: 'refresh' });
+   }
+  }, 25000);
+ }
+}
+function stopAdminLiveSync() {
+ if (adminPollTimer) { clearInterval(adminPollTimer); adminPollTimer = null; }
+ adminLiveChannel?.destroy?.();
+ adminLiveChannel = null;
+}
 const HI_STATUS={new:'नई',contacted:'बात हुई',quoted:'दाम बताया',in_progress:'काम चल रहा',completed:'पूरा',closed:'बंद',received:'ऑर्डर मिला',confirmed:'पक्का',design_approved:'डिज़ाइन तय',manufacturing:'बन रहा है',finishing:'फ़िनिशिंग',ready_for_delivery:'डिलीवरी को तैयार',out_for_delivery:'रास्ते में',delivered:'पहुँच गया',cancelled:'रद्द',pending:'बाक़ी',paid:'पैसे मिले',partial:'आधे पैसे',refunded:'पैसे लौटाए',approved:'पास',rejected:'नामंज़ूर',verified:'जाँच हो गई',fulfilled:'पूरा'};const hiStatus=v=>(HI_STATUS[v]?HI_STATUS[v]+' / ':'')+String(v).replaceAll('_',' ');
 
 let categories = [], products = [], productOrder = [], productReviewsMap = {}, productThumbnailsMap = {}, productMerchMap = {};
@@ -29,6 +111,7 @@ async function checkAdmin(){
   if(error||!role||role.role!=='admin'){await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();message('#login-message','इस खाते को एडमिन पोर्टल की अनुमति नहीं है। / This account does not have access to the admin portal.');return;}
  $('#login-panel').hidden=true;$('#dashboard').hidden=false;$('#signed-in-as').textContent=userData.user.email;
  await loadDashboard();
+ startAdminLiveSync();
 }
 async function loadStoreSettings(){
  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['upi_id','upi_name','phone','upi_qr_url','business_gstin','business_legal_name','business_address']);
@@ -64,7 +147,7 @@ $('#forgot-password').addEventListener('click',async()=>{
  const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/admin/'});
  message('#login-message',error?error.message:'If this email is registered, a password reset link has been sent.',!error);
 });
-$('#logout').addEventListener('click',async()=>{try{await supabase.auth.signOut({scope:'local'});}catch(e){}try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();location.replace(location.pathname);});
+$('#logout').addEventListener('click',async()=>{stopAdminLiveSync();try{await supabase.auth.signOut({scope:'local'});}catch(e){}try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();location.replace(location.pathname);});
 $('#refresh').addEventListener('click',loadDashboard);
 $('#filter-products').addEventListener('input',renderProducts);
 $('#reset-form').addEventListener('click',resetForm);
@@ -133,7 +216,7 @@ async function moveProductSequence(productId,dir){
  renderProducts();
  const {error}=await supabase.from('site_settings').upsert({key:'website_product_order',value:productOrder},{onConflict:'key'});
  if(error){showAdminToast('Could not save sequence: '+error.message,true);}
- else{showAdminToast('Product sequence updated (#1–#'+products.length+') ✓');}
+ else{showAdminToast('Product sequence updated (#1–#'+products.length+') ✓');adminBroadcastLive('products');}
 }
 
 async function loadInquiries(){
@@ -193,7 +276,7 @@ async function loadCustomerPayments(){
  if(error){root.textContent='Could not load payment submissions: '+error.message;return;}
  root.replaceChildren();const pending=(data||[]).filter(p=>p.status==='pending');
  if(!pending.length){root.textContent='No UPI payment submissions awaiting verification.';return;}
- pending.forEach(p=>{const row=document.createElement('article');row.className='inquiry-row';const info=document.createElement('div');const title=document.createElement('h3');title.textContent=(p.orders?.order_number||'Order')+' · '+Number(p.amount).toLocaleString('en-IN',{style:'currency',currency:'INR'});const details=document.createElement('p');details.textContent=(p.orders?.customer_name||'Customer')+' · '+p.phone+' · UTR: '+p.transaction_reference;info.append(title,details);const controls=document.createElement('div');controls.className='inquiry-controls';['verified','rejected'].forEach(status=>{const btn=document.createElement('button');btn.className='secondary-btn';btn.textContent=status==='verified'?'✅ वेरिफ़ाई करें / Verify payment':'❌ नामंज़ूर / Reject';btn.addEventListener('click',async()=>{if(!confirm('Mark this payment as '+status+'?'))return;const {data:vr,error}=await supabase.rpc('verify_payment',{p_id:p.id,p_ok:status==='verified'});if(error||!vr?.ok){alert(error?error.message:(vr?.message||'Could not update'));return;}if(status==='verified')alert(vr.payment_status==='paid'?'✅ पूरा भुगतान वेरिफ़ाई हो गया — अब एडमिन बिल बना सकते हैं / Full payment verified — Admin can now generate bill.':'✅ वेरिफ़ाई — बाक़ी / Partial payment verified — Balance: ₹'+vr.balance);loadCustomerPayments();loadOrders?.();loadBillRequests?.();});controls.append(btn);});row.append(info,controls);root.append(row);});
+ pending.forEach(p=>{const row=document.createElement('article');row.className='inquiry-row';const info=document.createElement('div');const title=document.createElement('h3');title.textContent=(p.orders?.order_number||'Order')+' · '+Number(p.amount).toLocaleString('en-IN',{style:'currency',currency:'INR'});const details=document.createElement('p');details.textContent=(p.orders?.customer_name||'Customer')+' · '+p.phone+' · UTR: '+p.transaction_reference;info.append(title,details);const controls=document.createElement('div');controls.className='inquiry-controls';['verified','rejected'].forEach(status=>{const btn=document.createElement('button');btn.className='secondary-btn';btn.textContent=status==='verified'?'✅ वेरिफ़ाई करें / Verify payment':'❌ नामंज़ूर / Reject';btn.addEventListener('click',async()=>{if(!confirm('Mark this payment as '+status+'?'))return;const {data:vr,error}=await supabase.rpc('verify_payment',{p_id:p.id,p_ok:status==='verified'});if(error||!vr?.ok){alert(error?error.message:(vr?.message||'Could not update'));return;}if(status==='verified')alert(vr.payment_status==='paid'?'✅ पूरा भुगतान वेरिफ़ाई हो गया — अब एडमिन बिल बना सकते हैं / Full payment verified — Admin can now generate bill.':'✅ वेरिफ़ाई — बाक़ी / Partial payment verified — Balance: ₹'+vr.balance);adminBroadcastLive('payments',{order_id:p.order_id});loadCustomerPayments();loadOrders?.();loadBillRequests?.();});controls.append(btn);});row.append(info,controls);root.append(row);});
 }
 $('#refresh-customer-payments')?.addEventListener('click',loadCustomerPayments);
 
@@ -318,7 +401,7 @@ async function loadOrders(){
     if(status.value==='cancelled'){status.value=prev;return;}
     const {error}=await supabase.from('orders').update({status:status.value}).eq('id',order.id);
     if(error){status.value=prev;showAdminToast('Could not update order: '+error.message,true);}
-    else{order.status=status.value;syncWaBill();showAdminToast('Order '+order.order_number+' → '+hiStatus(status.value));}
+    else{order.status=status.value;syncWaBill();showAdminToast('Order '+order.order_number+' → '+hiStatus(status.value));adminBroadcastLive('orders',{order_id:order.id});}
    });
    controls.append(status);
   }
@@ -341,7 +424,7 @@ async function loadOrders(){
    const prev=order.payment_status||'pending';
    const {error}=await supabase.from('orders').update({payment_status:payment.value}).eq('id',order.id);
    if(error){payment.value=prev;showAdminToast('Could not update payment status: '+error.message,true);}
-   else{order.payment_status=payment.value;syncWaBill();syncTotalLine();syncBillBtn();showAdminToast('Payment status updated');}
+   else{order.payment_status=payment.value;syncWaBill();syncTotalLine();syncBillBtn();showAdminToast('Payment status updated');adminBroadcastLive('orders',{order_id:order.id});}
   });
   controls.append(payment,waBill,call,wa,bill);
   if(order.status!=='cancelled'){
@@ -736,6 +819,7 @@ async function openAdminOrderEditor(orderId){
    }
    btn.disabled=false;btn.textContent='➕ Add Installment';
    showAdminToast('✅ Installment added ('+paidDate+' · '+money(amt,'fixed')+')');
+   adminBroadcastLive('payments',{order_id:ord.id});
    await Promise.all([loadIntoModal(),loadOrders()]);
   };
 
@@ -746,6 +830,7 @@ async function openAdminOrderEditor(orderId){
    if(dErr||!dr?.ok){showAdminToast(dErr?dErr.message:(dr?.message||'Delete failed'),true);return;}
    dlg.hidden=true;
    showAdminToast('🗑️ Order #'+ord.order_number+' moved to Recycle Bin');
+   adminBroadcastLive('orders',{order_id:ord.id});
    loadOrders();
   };
 
@@ -780,7 +865,7 @@ function openAdminCancelModal(order){
    btn.disabled=false;
    if(error){msgEl.textContent=error.message.includes('cancel_order')?'Run Phase 1B cancellation safeguard SQL in Supabase first.':error.message;return;}
    if(!data?.ok){msgEl.textContent=data?.message||'Cancellation failed.';return;}
-   dlg.hidden=true;showAdminToast('Order #'+data.order_number+' cancelled & logged ✓');loadOrders();
+   dlg.hidden=true;showAdminToast('Order #'+data.order_number+' cancelled & logged ✓');adminBroadcastLive('orders',{order_id:dlg.dataset.oid});loadOrders();
   });
  }
  dlg.dataset.oid=order.id;

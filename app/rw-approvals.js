@@ -14,7 +14,7 @@ import {
   cleanNum,
   todayIST,
   daysAgoIST,
-} from '../shared/rw-live.js?v=1';
+} from '../shared/rw-live.js?v=2';
 
 const IS_STATIC_HOST = /(^|\.)rudrafurnituremart\.com$|\.pages\.dev$|\.github\.io$/i.test(window.location.hostname || '');
 
@@ -60,7 +60,7 @@ function subTypeLabel(st) {
   }
 }
 
-export function createRwApprovalsModule({ supabase, $, esc, rupee, toast, getWorkers, onDataApproved, onPendingCount }) {
+export function createRwApprovalsModule({ supabase, $, esc, rupee, toast, getWorkers, onDataApproved, onPendingCount, onLiveEvent }) {
   const st = {
     mode: 'pending', // 'pending' | 'all' | 'work'
     dateFilter: '', // '' = all recent, or 'YYYY-MM-DD'
@@ -77,6 +77,8 @@ export function createRwApprovalsModule({ supabase, $, esc, rupee, toast, getWor
     liveActivityTimer: null,
     liveChannel: null,
     reloadTimer: null,
+    pollTimer: null,
+    listenersBound: false,
     lastToastTs: 0,
   };
 
@@ -310,11 +312,15 @@ export function createRwApprovalsModule({ supabase, $, esc, rupee, toast, getWor
   function startLive() {
     if (!st.liveChannel) {
       st.liveChannel = createRwLiveChannel(supabase, {
+        source: 'app',
         onStatus: (_status, isSub) => {
           st.connected = isSub;
           updateBadges();
           renderIfVisible();
-          if (isSub) scheduleReload(150);
+          if (isSub) {
+            scheduleReload(200);
+            if (typeof onLiveEvent === 'function') onLiveEvent({ type: 'refresh' });
+          }
         },
         onEvent: (ev) => {
           const type = ev?.type || '';
@@ -338,22 +344,68 @@ export function createRwApprovalsModule({ supabase, $, esc, rupee, toast, getWor
           } else if (type === 'rw:work') {
             setLiveBanner(`🔨 ${ev.user_name || 'कारीगर'} ने आज का काम दर्ज किया`);
           }
-          scheduleReload(220);
+
+          const affectsApprovals =
+            type === 'refresh' ||
+            type === 'rw:submission' ||
+            type === 'rw:autosave' ||
+            type === 'rw:submission_delete' ||
+            type === 'rw:decision' ||
+            type === 'rw:plan' ||
+            type === 'rw:plan_delete' ||
+            type === 'rw:work' ||
+            type === 'rw:work_delete' ||
+            type === 'db_day_plans' ||
+            type === 'db_work_log' ||
+            type === 'db_approvals' ||
+            type === 'db_cashbook';
+          if (affectsApprovals) {
+            scheduleReload(280);
+          }
+          if (typeof onLiveEvent === 'function') {
+            onLiveEvent(ev);
+          }
         },
       });
 
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') scheduleReload(100);
-      });
-      window.addEventListener('online', () => {
-        st.liveChannel?.reconnect?.();
-        scheduleReload(200);
-      });
+      if (!st.listenersBound) {
+        st.listenersBound = true;
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            st.liveChannel?.reconnect?.();
+            scheduleReload(150);
+            if (typeof onLiveEvent === 'function') onLiveEvent({ type: 'refresh' });
+          }
+        });
+        window.addEventListener('focus', () => {
+          if (navigator.onLine) {
+            scheduleReload(250);
+            if (typeof onLiveEvent === 'function') onLiveEvent({ type: 'refresh' });
+          }
+        });
+        window.addEventListener('online', () => {
+          st.liveChannel?.reconnect?.();
+          scheduleReload(200);
+          if (typeof onLiveEvent === 'function') onLiveEvent({ type: 'refresh' });
+        });
+      }
+      if (!st.pollTimer) {
+        st.pollTimer = setInterval(() => {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            scheduleReload(100);
+            if (typeof onLiveEvent === 'function') onLiveEvent({ type: 'refresh', poll: true });
+          }
+        }, 20000);
+      }
     }
     loadData({ silent: true });
   }
 
   function stopLive() {
+    if (st.pollTimer) {
+      clearInterval(st.pollTimer);
+      st.pollTimer = null;
+    }
     st.liveChannel?.destroy?.();
     st.liveChannel = null;
     st.connected = false;
@@ -790,5 +842,7 @@ export function createRwApprovalsModule({ supabase, $, esc, rupee, toast, getWor
     stopLive,
     load: () => loadData(),
     getPendingCount,
+    broadcast: (payload) => st.liveChannel?.broadcast?.(payload),
+    isConnected: () => st.connected,
   };
 }
