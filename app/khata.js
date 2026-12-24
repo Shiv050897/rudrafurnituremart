@@ -1067,6 +1067,30 @@ export function createKhataModule(ctx) {
       activeTxType = keepOpen ? txTypeNow : null;
       toast(`✅ ${m.short} ${rupee(amount)} सेव हो गया${cashSynced ? ' · 💰 हिसाब में जुड़ा' : ''}${keepOpen ? ` — अगला ${m.short} लिखें` : ''}`);
       renderPersonDetail();
+      if (txTypeNow === 'payment' && person.phone) {
+        const paidStats = computePersonStats(person.id, ledger.entries);
+        const receipt = [
+          '*RUDRA FURNITURE MART · रुद्र फ़र्नीचर मार्ट*',
+          '✅ *भुगतान प्राप्त हुआ / Payment received*',
+          '',
+          'नमस्ते ' + person.name + ' जी 🙏',
+          'Customer ID: ' + person.customer_id,
+          'Installment received: ' + rupee(amount),
+          'Payment date: ' + hiDate(date),
+          'Total paid so far: ' + rupee(paidStats.paid),
+          'Remaining balance: ' + (paidStats.balance > 0 ? rupee(paidStats.balance) : '₹0 (Settled)'),
+          reason ? 'Note: ' + reason : '',
+          '',
+          'आपके भुगतान के लिए धन्यवाद!',
+          'Rudra Furniture Mart · Jaunpur · Since 1999 · 94517 13626'
+        ].filter(Boolean).join('\\n');
+        const wa = document.createElement('a');
+        wa.className = 'btn btn-main small';
+        wa.href = 'https://wa.me/91' + person.phone + '?text=' + encodeURIComponent(receipt);
+        wa.target = '_blank'; wa.rel = 'noopener noreferrer';
+        wa.textContent = '💬 WhatsApp payment receipt';
+        document.querySelector('.kh-hero-actions')?.append(wa);
+      }
       if (keepOpen) focusTxForm();
     });
 
