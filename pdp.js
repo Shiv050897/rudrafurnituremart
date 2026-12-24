@@ -576,11 +576,14 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     ])
   ]);
 
-  // Size / Custom Dimensions Selector
+  // Size / Custom Dimensions Selector (auto-preselect first size so checkout never fails with missing size)
+  const sizeOptions = Array.isArray(product.size_options) ? product.size_options.filter(Boolean) : [];
   const sizeSelect = el('select', { class: 'pdp-select' });
   sizeSelect.append(new Option('— साइज़ चुनें (Choose size) —', ''));
-  (product.size_options || []).forEach(sz => sizeSelect.append(new Option(sz, sz)));
-  if (!(product.size_options || []).length) {
+  sizeOptions.forEach(sz => sizeSelect.append(new Option(sz, sz)));
+  if (sizeOptions.length) {
+    sizeSelect.value = sizeOptions[0];
+  } else {
     sizeSelect.append(new Option('सामान्य साइज़ (Standard)', 'Standard size'));
   }
   const customInput = el('input', {
@@ -589,10 +592,32 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     maxlength: 120,
     placeholder: 'अपना नाप लिखें (जैसे: 6 फ़ुट × 6.5 फ़ुट)'
   });
+  const sizeErr = el('span', { class: 'pdp-field-err', text: 'कृपया पहले साइज़ चुनें या अपना नाप लिखें।', hidden: '' });
+  sizeSelect.addEventListener('change', () => {
+    sizeSelect.classList.remove('is-need');
+    sizeErr.hidden = true;
+  });
+  customInput.addEventListener('input', () => {
+    if (customInput.value.trim()) {
+      sizeSelect.classList.remove('is-need');
+      sizeErr.hidden = true;
+    }
+  });
+  const ensureSizeChosen = () => {
+    if (sizeOptions.length && !sizeSelect.value && !customInput.value.trim()) {
+      sizeSelect.classList.add('is-need');
+      sizeErr.hidden = false;
+      sizeSelect.focus();
+      sizeSelect.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return false;
+    }
+    return true;
+  };
   const sizeBox = el('div', { class: 'pdp-size-box' }, [
     el('label', { class: 'pdp-field' }, [
       el('span', { text: 'साइज़ चुनें · Size' }),
-      sizeSelect
+      sizeSelect,
+      sizeErr
     ]),
     el('label', { class: 'pdp-field' }, [
       el('span', { text: 'मनचाहा नाप (ज़रूरी नहीं) · Custom dimensions' }),
@@ -610,40 +635,45 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     );
   };
 
-  // Primary Full-Width CTA (adapts to Out of Stock, Only 1 Left Book Now, or Normal)
+  // Primary Full-Width CTA (Pay Now & Book Order default for fixed-price items!)
   let primaryCta;
+  let buyNowHandler = null;
   if (isOutOfStock) {
+    buyNowHandler = () => {
+      const chosen = sizeSelect.value;
+      const custom = customInput.value.trim();
+      if (!pageMode) closeLayer('product-modal', { skipHistory: true });
+      productEnquiry(product, chosen, custom, { mode: 'notify' });
+    };
     primaryCta = el('button', {
       type: 'button',
       class: 'pdp-cta-primary pdp-cta-primary--oos',
       text: '🔔 स्टॉक आने पर बताएँ · Notify Me (Call Back)',
-      onclick: () => {
-        const chosen = sizeSelect.value;
-        const custom = customInput.value.trim();
-        if (!pageMode) closeLayer('product-modal');
-        productEnquiry(product, chosen, custom, { mode: 'notify' });
-      }
+      onclick: buyNowHandler
     });
   } else if (isLastOne) {
+    buyNowHandler = () => {
+      const chosen = sizeSelect.value;
+      const custom = customInput.value.trim();
+      if (!pageMode) closeLayer('product-modal', { skipHistory: true });
+      productEnquiry(product, chosen, custom, { mode: 'book_now' });
+    };
     primaryCta = el('button', {
       type: 'button',
       class: 'pdp-cta-primary pdp-cta-primary--urgent',
       text: '⚡ अभी बुक करें (सिर्फ़ 1 बचा) · Book Now — 1 Left!',
-      onclick: () => {
-        const chosen = sizeSelect.value;
-        const custom = customInput.value.trim();
-        if (!pageMode) closeLayer('product-modal');
-        productEnquiry(product, chosen, custom, { mode: 'book_now' });
-      }
+      onclick: buyNowHandler
     });
   } else if (isFixedPrice) {
+    buyNowHandler = () => {
+      if (!ensureSizeChosen()) return;
+      addToCart(product, sizeSelect.value, customInput.value.trim(), true);
+    };
     primaryCta = el('button', {
       type: 'button',
-      class: 'pdp-cta-primary',
-      text: 'कार्ट में जोड़ें · Add to cart',
-      onclick: () => {
-        addToCart(product, sizeSelect.value, customInput.value.trim());
-      }
+      class: 'pdp-cta-primary pdp-cta-primary--pay',
+      text: '💳 अभी खरीदें व भुगतान करें · Pay Now ' + inr(product.price),
+      onclick: buyNowHandler
     });
   } else {
     primaryCta = el('a', {
@@ -658,6 +688,17 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
 
   // Secondary Compact Action Row
   const secondaryActions = el('div', { class: 'pdp-cta-secondary' }, [
+    (!isOutOfStock && isFixedPrice)
+      ? el('button', {
+          type: 'button',
+          class: 'pdp-sec-btn pdp-sec-btn--cart',
+          text: '🛒 कार्ट में जोड़ें',
+          onclick: () => {
+            if (!ensureSizeChosen()) return;
+            addToCart(product, sizeSelect.value, customInput.value.trim(), false);
+          }
+        })
+      : null,
     el('a', {
       class: 'pdp-sec-btn pdp-sec-btn--call',
       href: 'tel:' + SHOP_PHONE,
@@ -676,20 +717,12 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
           return wa;
         })()
       : null,
-    (!isOutOfStock && isLastOne && isFixedPrice)
-      ? el('button', {
-          type: 'button',
-          class: 'pdp-sec-btn',
-          text: '🛒 कार्ट में जोड़ें',
-          onclick: () => { addToCart(product, sizeSelect.value, customInput.value.trim()); }
-        })
-      : null,
     (!isOutOfStock && !catalogue)
       ? el('button', {
           type: 'button',
           class: 'pdp-sec-btn',
           text: '💳 जल्दी भुगतान',
-          onclick: () => { if (!pageMode) closeLayer('product-modal'); openQuickPay(product.name); }
+          onclick: () => { if (!pageMode) closeLayer('product-modal', { skipHistory: true }); openQuickPay(product.name); }
         })
       : null,
     el('button', {
@@ -699,7 +732,7 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       onclick: () => {
         const chosen = sizeSelect.value;
         const custom = customInput.value.trim();
-        if (!pageMode) closeLayer('product-modal');
+        if (!pageMode) closeLayer('product-modal', { skipHistory: true });
         productEnquiry(product, chosen, custom, { mode: isLastOne ? 'book_now' : isOutOfStock ? 'notify' : 'callback' });
       }
     })
@@ -863,5 +896,20 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       ])
     : null;
 
-  root.append(topbar, el('div', { class: 'pdp-body' + (pageMode ? ' pdp-body--page' : '') }, [mainGrid, alsoSection]));
+  // Sticky Mobile Bottom Action Bar (always reachable under the thumb inside PDP popup & page!)
+  const mobileBar = el('div', { class: 'pdp-mobile-bar', role: 'region', 'aria-label': 'तुरंत ऑर्डर' }, [
+    el('div', { class: 'pdp-mobile-bar__price' }, [
+      el('small', { text: isFixedPrice ? 'कुल मूल्य' : 'सीधे कारख़ाने का दाम' }),
+      el('strong', { text: catalogue ? 'फ़ोटो कैटलॉग' : isFixedPrice ? inr(product.price) : displayProductPrice(product) })
+    ]),
+    isOutOfStock
+      ? el('button', { type: 'button', class: 'pdp-mobile-bar__cta is-oos', text: '🔔 आने पर बताएँ', onclick: buyNowHandler })
+      : isLastOne
+        ? el('button', { type: 'button', class: 'pdp-mobile-bar__cta is-urgent', text: '⚡ अभी बुक करें', onclick: buyNowHandler })
+        : isFixedPrice
+          ? el('button', { type: 'button', class: 'pdp-mobile-bar__cta is-pay', text: '💳 Pay Now · खरीदें', onclick: buyNowHandler })
+          : el('a', { class: 'pdp-mobile-bar__cta is-wa', href: buildWaHref(), target: '_blank', rel: 'noopener', text: '💬 WhatsApp दाम' })
+  ]);
+
+  root.append(topbar, el('div', { class: 'pdp-body' + (pageMode ? ' pdp-body--page' : '') }, [mainGrid, alsoSection]), mobileBar);
 }
