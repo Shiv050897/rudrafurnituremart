@@ -635,45 +635,41 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
     );
   };
 
-  // Primary Full-Width CTA (Pay Now & Book Order default for fixed-price items!)
+  // Primary Full-Width CTA
   let primaryCta;
-  let buyNowHandler = null;
   if (isOutOfStock) {
-    buyNowHandler = () => {
-      const chosen = sizeSelect.value;
-      const custom = customInput.value.trim();
-      if (!pageMode) closeLayer('product-modal', { skipHistory: true });
-      productEnquiry(product, chosen, custom, { mode: 'notify' });
-    };
     primaryCta = el('button', {
       type: 'button',
       class: 'pdp-cta-primary pdp-cta-primary--oos',
       text: '🔔 स्टॉक आने पर बताएँ · Notify Me (Call Back)',
-      onclick: buyNowHandler
+      onclick: () => {
+        const chosen = sizeSelect.value;
+        const custom = customInput.value.trim();
+        if (!pageMode) closeLayer('product-modal', { skipHistory: true });
+        productEnquiry(product, chosen, custom, { mode: 'notify' });
+      }
     });
   } else if (isLastOne) {
-    buyNowHandler = () => {
-      const chosen = sizeSelect.value;
-      const custom = customInput.value.trim();
-      if (!pageMode) closeLayer('product-modal', { skipHistory: true });
-      productEnquiry(product, chosen, custom, { mode: 'book_now' });
-    };
     primaryCta = el('button', {
       type: 'button',
       class: 'pdp-cta-primary pdp-cta-primary--urgent',
       text: '⚡ अभी बुक करें (सिर्फ़ 1 बचा) · Book Now — 1 Left!',
-      onclick: buyNowHandler
+      onclick: () => {
+        const chosen = sizeSelect.value;
+        const custom = customInput.value.trim();
+        if (!pageMode) closeLayer('product-modal', { skipHistory: true });
+        productEnquiry(product, chosen, custom, { mode: 'book_now' });
+      }
     });
   } else if (isFixedPrice) {
-    buyNowHandler = () => {
-      if (!ensureSizeChosen()) return;
-      addToCart(product, sizeSelect.value, customInput.value.trim(), true);
-    };
     primaryCta = el('button', {
       type: 'button',
-      class: 'pdp-cta-primary pdp-cta-primary--pay',
-      text: '💳 अभी खरीदें व भुगतान करें · Pay Now ' + inr(product.price),
-      onclick: buyNowHandler
+      class: 'pdp-cta-primary',
+      text: 'कार्ट में जोड़ें · Add to cart',
+      onclick: () => {
+        if (!ensureSizeChosen()) return;
+        addToCart(product, sizeSelect.value, customInput.value.trim(), true);
+      }
     });
   } else {
     primaryCta = el('a', {
@@ -688,17 +684,6 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
 
   // Secondary Compact Action Row
   const secondaryActions = el('div', { class: 'pdp-cta-secondary' }, [
-    (!isOutOfStock && isFixedPrice)
-      ? el('button', {
-          type: 'button',
-          class: 'pdp-sec-btn pdp-sec-btn--cart',
-          text: '🛒 कार्ट में जोड़ें',
-          onclick: () => {
-            if (!ensureSizeChosen()) return;
-            addToCart(product, sizeSelect.value, customInput.value.trim(), false);
-          }
-        })
-      : null,
     el('a', {
       class: 'pdp-sec-btn pdp-sec-btn--call',
       href: 'tel:' + SHOP_PHONE,
@@ -896,20 +881,5 @@ export function renderProductDetailPage({ root, panel, product, allProducts = []
       ])
     : null;
 
-  // Sticky Mobile Bottom Action Bar (always reachable under the thumb inside PDP popup & page!)
-  const mobileBar = el('div', { class: 'pdp-mobile-bar', role: 'region', 'aria-label': 'तुरंत ऑर्डर' }, [
-    el('div', { class: 'pdp-mobile-bar__price' }, [
-      el('small', { text: isFixedPrice ? 'कुल मूल्य' : 'सीधे कारख़ाने का दाम' }),
-      el('strong', { text: catalogue ? 'फ़ोटो कैटलॉग' : isFixedPrice ? inr(product.price) : displayProductPrice(product) })
-    ]),
-    isOutOfStock
-      ? el('button', { type: 'button', class: 'pdp-mobile-bar__cta is-oos', text: '🔔 आने पर बताएँ', onclick: buyNowHandler })
-      : isLastOne
-        ? el('button', { type: 'button', class: 'pdp-mobile-bar__cta is-urgent', text: '⚡ अभी बुक करें', onclick: buyNowHandler })
-        : isFixedPrice
-          ? el('button', { type: 'button', class: 'pdp-mobile-bar__cta is-pay', text: '💳 Pay Now · खरीदें', onclick: buyNowHandler })
-          : el('a', { class: 'pdp-mobile-bar__cta is-wa', href: buildWaHref(), target: '_blank', rel: 'noopener', text: '💬 WhatsApp दाम' })
-  ]);
-
-  root.append(topbar, el('div', { class: 'pdp-body' + (pageMode ? ' pdp-body--page' : '') }, [mainGrid, alsoSection]), mobileBar);
+  root.append(topbar, el('div', { class: 'pdp-body' + (pageMode ? ' pdp-body--page' : '') }, [mainGrid, alsoSection]));
 }

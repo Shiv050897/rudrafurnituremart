@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=8';
+import { renderProductDetailPage } from './pdp.js?v=9';
 const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co','sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI',{auth:{storageKey:'rfm-auth-customer',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 function safeUrl(raw,fallback='#'){
  const s=String(raw??'').trim();
@@ -847,13 +847,12 @@ function buildPersonalizedCard(item){
     ].filter(Boolean))
   : el('div',{class:'wf-pcard__price',text:'दाम व फ़ोटो देखें'});
  const ctaBtn=canCart
-  ? el('button',{type:'button',class:'wf-pcard__cta is-cart',text:'💳 अभी खरीदें',onclick:()=>addToCart(product,(product.size_options&&product.size_options[0])||'','',true)})
+  ? el('button',{type:'button',class:'wf-pcard__cta is-cart',text:'🛒 कार्ट में जोड़ें',onclick:()=>addToCart(product,(product.size_options&&product.size_options[0])||'','',false)})
   : el('button',{type:'button',class:'wf-pcard__cta',text:isOos?'आने पर बताएँ':'विवरण देखें',onclick:()=>isOos?openCallbackModal({product,mode:'notify'}):openProductDetail(product)});
  return el('article',{class:'wf-pcard'},[
   el('button',{type:'button',class:'wf-pcard__media','aria-label':product.name+' देखें',onclick:()=>openProductDetail(product)},[
    thumbUrl?el('img',{src:thumbUrl,alt:product.name,loading:'lazy'}):null,
-   reason?el('span',{class:'wf-pcard__reason'+(reasonKind?' '+reasonKind:''),text:reason}):null,
-   el('span',{class:'card-qv-cue','aria-hidden':'true',text:'🔍 देखें'})
+   reason?el('span',{class:'wf-pcard__reason'+(reasonKind?' '+reasonKind:''),text:reason}):null
   ].filter(Boolean)),
   el('div',{class:'wf-pcard__body'},[
    el('span',{class:'wf-pcard__type',text:hindiType(product)}),
@@ -1049,8 +1048,7 @@ function renderQuickPicks(){
   },[
    el('div',{class:'wf-quick-card__img'},[
     thumbUrl?el('img',{src:thumbUrl,alt:product.name,loading:'lazy'}):null,
-    badge?el('span',{class:'wf-quick-card__badge',text:badge}):null,
-    el('span',{class:'card-qv-cue','aria-hidden':'true',text:'🔍'})
+    badge?el('span',{class:'wf-quick-card__badge',text:badge}):null
    ].filter(Boolean)),
    el('div',{class:'wf-quick-card__body'},[
     el('span',{class:'wf-quick-card__type',text:hindiType(product)}),
@@ -1082,7 +1080,6 @@ function renderProducts(){
   }else if(product.badge){
    image.append(el('span',{class:'product__badge',text:BADGE_HI[product.badge]||product.badge}));
   }
-  image.append(el('span',{class:'card-qv-cue card-qv-cue--main','aria-hidden':'true',text:'🔍 पूरा विवरण देखें'}));
   const openDetailClick=(e)=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();openProductDetail(product);};
   const photoLink=el('a',{class:'product__photo-link',href,'aria-label':product.name+' की फ़ोटो और जानकारी देखें',onclick:openDetailClick},[image]);
   const title=el('h3',{class:'product__title',lang:'en'},[el('a',{class:'product__title-link',href,text:product.name,onclick:openDetailClick})]);
@@ -1125,7 +1122,7 @@ function renderProducts(){
       el('button',{type:'button','aria-label':'एक कम करें',text:'−',onclick:()=>changeCartQty(product,size,-1)}),
       el('b',{text:q+' कार्ट में'}),
       el('button',{type:'button','aria-label':'एक और जोड़ें',text:'+',onclick:()=>changeCartQty(product,size,1)})])
-    :el('button',{type:'button',class:'product__cart-btn',text:'💳 अभी खरीदें · Pay',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');cartToast('कृपया पहले साइज़ चुनें');return;}addToCart(product,sel?sel.value:'','',true);}});
+    :el('button',{type:'button',class:'product__cart-btn',text:'🛒 कार्ट में डालें',onclick:()=>{if(sel&&!sel.value){sel.focus();sel.classList.add('is-need');cartToast('कृपया पहले साइज़ चुनें');return;}addToCart(product,sel?sel.value:'','',false);}});
    actionsChildren=[sel,cartCtl,
     el('a',{class:'product__detail-btn',href,text:'विवरण',onclick:openDetailClick})
    ].filter(Boolean);
@@ -1531,7 +1528,7 @@ function cartProducts(){return cart.map(item=>({...item,product:PRODUCTS.find(p=
 function renderCart(){
  const root=document.getElementById('cart-items'),summary=document.getElementById('cart-summary'),items=cartProducts();root.replaceChildren();summary.replaceChildren();
  if(!items.length){root.append(el('p',{class:'muted',text:'आपका कार्ट अभी ख़ाली है। ऑर्डर करने के लिए कोई फ़र्नीचर जोड़ें।'}));document.getElementById('checkout-start').disabled=true;document.getElementById('checkout-start').textContent='कार्ट ख़ाली है · Cart Empty';return;}
- document.getElementById('checkout-start').disabled=false;document.getElementById('checkout-start').textContent='💳 आगे बढ़ें — नाम, पता व Pay Now →';
+ document.getElementById('checkout-start').disabled=false;document.getElementById('checkout-start').textContent='आगे बढ़ें — चेकआउट करें · Checkout →';
  items.forEach(({id,quantity,product,selected_size,custom_dimensions})=>root.append(el('article',{class:'cart-line'},[
   photo(product.image,product.name,'cart-line__image'),el('div',{class:'cart-line__info'},[
    el('strong',{text:product.name}),el('span',{class:'muted',text:(selected_size?'Size: '+selected_size:'')+(custom_dimensions?' · Custom: '+custom_dimensions:'')}),el('span',{class:'muted',text:inr(product.price)+' each'}),
