@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Rudra MD ऐप डाउनलोड करें · Management App</title>
+<meta name="description" content="Rudra MD — केवल MD और एडमिन के लिए अलग मैनेजमेंट ऐप। हाज़िरी, हिसाब, ऑर्डर, भुगतान, मंज़ूरी और रिपोर्ट।">
+<meta name="theme-color" content="#0F4C81">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rudra MD">
+<link rel="manifest" href="manifest.webmanifest?v=3" crossorigin="use-credentials">
+<link rel="icon" href="icon-192.png?v=3">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#0F4C81;--blue-dark:#0A3358;--gold:#E8C266;--bg:#EEF4FA;--card:#FFFFFF;--ink:#0F2740;--muted:#4B637A;--line:#CBD9E8;--green:#0D5E3D}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Mukta',system-ui,sans-serif}
+.top{background:linear-gradient(105deg,var(--blue-dark),var(--blue));color:#FFF7E4;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:3px solid var(--gold)}
+.top-brand{color:#FFF7E4;text-decoration:none;font-weight:800;font-size:16px;display:flex;align-items:center;gap:8px}
+.top-brand img{width:28px;height:28px;border-radius:7px}
+.top-link{color:#E8C266;text-decoration:none;font-weight:700;font-size:13px;border:1px solid rgba(232,194,102,.6);border-radius:999px;padding:4px 12px}
+main{max-width:520px;margin:0 auto;padding:24px 16px 40px}
+.hero{text-align:center}
+.hero img{width:104px;height:104px;border-radius:24px;box-shadow:0 12px 26px rgba(10,51,88,.28)}
+.badge{display:inline-block;margin-top:12px;padding:4px 14px;border-radius:999px;background:#DBEAFE;color:var(--blue-dark);font-weight:800;font-size:13px;border:1px solid #93C5FD}
+h1{font-size:28px;margin:8px 0 4px;color:var(--blue-dark)}
+.sub{color:var(--muted);margin:0 0 14px;font-size:15px}
+.btn{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:62px;border-radius:16px;border:2px solid var(--blue);background:var(--blue);color:#fff;font-family:inherit;font-weight:800;font-size:19px;line-height:1.2;cursor:pointer;text-decoration:none;margin:12px 0;padding:10px 14px;box-shadow:0 8px 20px rgba(15,76,129,.24)}
+.btn small{font-size:13px;font-weight:600;opacity:.9}
+.btn.open{background:#fff;color:var(--blue-dark);border-color:var(--blue);box-shadow:none}
+.btn.other{background:#EFF7F3;color:var(--green);border-color:var(--green);box-shadow:none;font-size:16px;min-height:52px}
+.done{display:none;background:#DCFCE7;border:1.5px solid #86EFAC;color:#0F5132;border-radius:14px;padding:14px;text-align:center;font-weight:700;margin:14px 0}
+.tip{display:none;background:#FEF3C7;border:1.5px solid #F59E0B;color:#78350F;border-radius:14px;padding:14px;text-align:left;font-weight:700;margin:12px 0;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}
+.card h2{margin:0 0 10px;font-size:19px;color:var(--blue-dark)}
+ol{margin:0;padding-left:22px}li{margin:8px 0}
+.kbd{display:inline-block;border:1px solid var(--line);background:#EEF4FA;border-radius:6px;padding:0 6px;font-weight:800}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="top-brand" href="/app/"><img src="icon-192.png?v=3" alt="">Rudra MD App</a>
+  <a class="top-link" href="/get-app.html">सभी ऐप</a>
+</header>
+<main>
+  <section class="hero">
+    <img src="icon-192.png?v=3" alt="Rudra MD" width="104" height="104">
+    <div><span class="badge">🔵 Royal Blue Logo · MD व एडमिन</span></div>
+    <h1>Rudra MD App</h1>
+    <p class="sub">केवल MD और एडमिन का अलग ऐप · Management App Only</p>
+
+    <button type="button" class="btn" id="md-install-btn">
+      📲 Rudra MD ऐप डाउनलोड करें
+      <small>Install Rudra MD on this phone</small>
+    </button>
+    <div class="tip" id="md-tip"></div>
+    <div class="done" id="md-installed-msg">
+      ✅ Rudra MD ऐप आपके फ़ोन में इंस्टॉल हो गया है! होम स्क्रीन पर नीला <b>Rudra MD</b> आइकन देखें।
+    </div>
+    <a class="btn open" href="/app/">
+      🔐 Rudra MD खोलें (MD लॉग इन)
+      <small>Open MD &amp; Admin App</small>
+    </a>
+    <a class="btn other" href="/works/download.html">
+      🟢 सीनियर कारीगर हैं? हरा RUDRA WORKS ऐप लें →
+    </a>
+  </section>
+
+  <section class="card" id="md-steps">
+    <h2>📲 फ़ोन में ऐप कैसे डालें</h2>
+    <ol id="android-steps">
+      <li>यह पेज <b>Google Chrome</b> में खोलें</li>
+      <li>ऊपर दाएँ कोने में <span class="kbd">⋮</span> दबाएँ</li>
+      <li><b>“Install app” / “ऐप इंस्टॉल करें”</b> चुनें</li>
+      <li>होम स्क्रीन पर नीला <b>Rudra MD</b> आइकन आ जाएगा ✓</li>
+    </ol>
+    <p id="ios-steps" hidden><b>iPhone (Safari):</b> नीचे शेयर बटन <span class="kbd">⬆️</span> दबाएँ → <b>“Add to Home Screen”</b> चुनें।</p>
+  </section>
+</main>
+<script>
+(function () {
+  var evt = null;
+  var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  var $ = function (id) { return document.getElementById(id); };
+  if (ios) { $('ios-steps').hidden = false; $('android-steps').hidden = true; }
+  if (standalone) { $('md-install-btn').style.display = 'none'; $('md-installed-msg').style.display = 'block'; $('md-steps').hidden = true; }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); evt = e; });
+  $('md-install-btn').addEventListener('click', function () {
+    if (evt) { evt.prompt(); evt.userChoice.then(function (c) { if (c.outcome === 'accepted') $('md-install-btn').style.display = 'none'; evt = null; }); return; }
+    var tip = $('md-tip');
+    tip.innerHTML = ios
+      ? '📱 iPhone (Safari): नीचे शेयर बटन <b>⬆️</b> दबाएँ → <b>“Add to Home Screen”</b> चुनें।'
+      : '📱 Chrome में ऊपर दाएँ <b>⋮</b> दबाएँ → <b>“Install app / ऐप इंस्टॉल करें”</b> चुनें।';
+    tip.style.display = 'block';
+  });
+  window.addEventListener('appinstalled', function () { $('md-install-btn').style.display = 'none'; $('md-installed-msg').style.display = 'block'; $('md-steps').hidden = true; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(function () {});
+})();
+</script>
+</body>
+</html>

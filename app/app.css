@@ -2094,3 +2094,17 @@ input,select,textarea{font-size:18px!important}
 .rwa-inline-box input{width:100%;min-height:40px;padding:6px 10px;border:1.5px solid #D4BC96;border-radius:9px;background:#fff;font:600 14px inherit}
 .rwa-reason-chips{display:flex;flex-wrap:wrap;gap:5px}
 .rwa-reason-chips .chip{cursor:pointer;border:1px solid #FCA5A5;background:#fff;color:#991B1B;font-weight:700;padding:4px 9px}
+
+/* --- Rudra MD App: Distinct Royal Sapphire Blue Identity --- */
+:root{--bg:#EEF4FA;--paper:#FFFFFF;--ink:#0F2740;--ink2:#2B4560;--muted:#4B637A;--line:#CBD9E8;--walnut:#0F4C81;--gold:#E8C266;--gold-l:#F5DC9B}
+.bar{background:linear-gradient(105deg,#072947 0%,#0F4C81 55%,#1864A3 100%)!important;border-bottom:3px solid #E8C266!important}
+.btn-main{background:linear-gradient(135deg,#0A3358,#145DA0)!important;border-color:#E8C266!important;color:#FFFFFF!important}
+.btn-soft{border-color:#0F4C81!important;color:#0A3358!important}
+.tabs button.is-on{color:#0A3358!important;background:#DBEAFE!important}
+.md-role-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 14px;border-radius:999px;background:#DBEAFE;border:1.5px solid #60A5FA;color:#0A3358;font-size:13px;font-weight:800;margin:8px auto 6px}
+.login-logo-wrap img{border-radius:22px!important;box-shadow:0 12px 26px rgba(10,51,88,.28)!important}
+.side-head{background:linear-gradient(135deg,#072947,#0F4C81)!important;color:#FFF7E4!important}
+.side-head small{color:#E8C266!important}
+.side-head button{color:#FFF7E4!important}
+.bar .mark-img{border-radius:9px!important;box-shadow:0 2px 8px rgba(0,0,0,.25)!important}
+

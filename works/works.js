@@ -1318,10 +1318,10 @@ function renderTopbar() {
   bar.innerHTML = `
     <div class="rw-brand-pair">
       <a class="rw-brand" href="#home" id="rw-brand-home">
-        <div class="rw-brand-mark">RW</div>
+        <img class="rw-brand-img" src="icon-192.png?v=3" alt="RW">
         <div class="rw-brand-text">
           <strong>RUDRA WORKS</strong>
-          <span>रुद्र फ़र्नीचर मार्ट</span>
+          <span>सीनियर कारीगर ऐप</span>
         </div>
       </a>
       <a class="rw-web-btn" href="/?view=catalogue" target="_blank" rel="noopener" aria-label="वेबसाइट खोलें" title="वेबसाइट खोलें">
@@ -1404,6 +1404,8 @@ function renderLogin(root) {
     <div class="rw-auth-wrap">
       <div style="width:100%;max-width:420px;display:grid;gap:14px">
         <form class="rw-auth-card" id="rw-login-form">
+          <div class="rw-login-logo"><img src="icon-192.png?v=3" alt="RUDRA WORKS" width="84" height="84"></div>
+          <div class="rw-role-pill">🛠️ सीनियर कारीगर ऐप · Green Edition</div>
           <h1>RUDRA WORKS</h1>
           <p>🔨 सीनियर कारीगर लॉगिन · Senior Carpenter App Only</p>
           <div class="rw-field">
@@ -1418,7 +1420,7 @@ function renderLogin(root) {
           <p class="rw-hint" id="rw-login-err" style="color:var(--danger);font-weight:700;margin-top:10px">${esc(state.loginError || '')}</p>
           ${state.wrongAppUrl ? `<a class="rw-btn soft full" href="${esc(state.wrongAppUrl)}" style="margin-top:8px;text-decoration:none;text-align:center">${esc(state.wrongAppLabel || 'सही ऐप खोलें')}</a>` : ''}
           <p class="rw-hint" style="margin:12px 0 0;text-align:center;border-top:1px dashed var(--line-strong);padding-top:10px">
-            MD या एडमिन हैं? <a href="/app/" style="color:var(--walnut);font-weight:800">Rudra Management ऐप खोलें →</a>
+            MD या एडमिन हैं? <a href="/app/" style="color:#0F4C81;font-weight:800">नीला Rudra MD ऐप खोलें →</a>
           </p>
         </form>
         ${!installed ? `

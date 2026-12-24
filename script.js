@@ -2358,12 +2358,38 @@ function applyPromoStrip(cfg){
 }
 startPromoCountdown('');
 
-// ---- Header Search Bar Sync ----
+// ---- Header Search Icon Popover Sync ----
 (function initHeaderSearch(){
+ const hOpen=document.getElementById('open-search');
+ const hClose=document.getElementById('close-search');
+ const hPop=document.getElementById('wf-search-popover');
  const hSearch=document.getElementById('header-search');
  const hForm=document.getElementById('header-search-form');
  const pSearch=document.getElementById('product-search');
  if(!hSearch)return;
+
+ const setSearchOpen=(open)=>{
+  if(!hPop||!hOpen)return;
+  hPop.hidden=!open;
+  hOpen.setAttribute('aria-expanded',open?'true':'false');
+  hOpen.classList.toggle('is-active',open);
+  if(open){setTimeout(()=>hSearch.focus(),30);}
+ };
+
+ hOpen?.addEventListener('click',e=>{
+  e.stopPropagation();
+  setSearchOpen(hPop?.hidden??true);
+ });
+ hClose?.addEventListener('click',()=>setSearchOpen(false));
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&hPop&&!hPop.hidden)setSearchOpen(false);
+ });
+ document.addEventListener('click',e=>{
+  if(!hPop||hPop.hidden)return;
+  if(hPop.contains(e.target)||hOpen?.contains(e.target))return;
+  setSearchOpen(false);
+ });
+
  hSearch.addEventListener('input',()=>{
   searchTerm=hSearch.value.trim().toLowerCase();
   if(pSearch&&pSearch.value!==hSearch.value)pSearch.value=hSearch.value;
@@ -2377,6 +2403,7 @@ startPromoCountdown('');
   searchTerm=hSearch.value.trim().toLowerCase();
   if(pSearch)pSearch.value=hSearch.value;
   renderProducts();
+  setSearchOpen(false);
   document.getElementById('products')?.scrollIntoView({behavior:'smooth'});
  });
 })();

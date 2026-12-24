@@ -2344,3 +2344,71 @@ html, body {
   border-radius: 8px;
   padding: 8px 10px;
 }
+
+/* --- RUDRA WORKS: Distinct Deep Forest Emerald Green Identity --- */
+:root {
+  --bg: #EFF7F3;
+  --surface: #FFFFFF;
+  --surface-warm: #F4FAF6;
+  --ink: #0C2B1E;
+  --ink-soft: #3D5F50;
+  --line: #C9DFD4;
+  --line-strong: #9FC4B2;
+  --walnut: #0D5E3D;
+  --walnut-deep: #063623;
+  --gold: #EBC974;
+}
+.rw-topbar {
+  background: linear-gradient(105deg, #052E1D 0%, #0D5E3D 58%, #147E52 100%) !important;
+  border-bottom: 3px solid #EBC974 !important;
+}
+.rw-brand-img {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  object-fit: cover;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(235, 201, 116, 0.55);
+}
+.rw-login-logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.rw-login-logo img {
+  width: 84px;
+  height: 84px;
+  border-radius: 22px;
+  box-shadow: 0 12px 26px rgba(6, 54, 35, 0.28);
+}
+.rw-role-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  background: #DCFCE7;
+  border: 1.5px solid #4ADE80;
+  color: #063623;
+  font-size: 12.5px;
+  font-weight: 800;
+  margin: 0 auto 8px;
+}
+.rw-auth-card {
+  text-align: center;
+  border-top: 4px solid #0D5E3D !important;
+}
+.rw-auth-card .rw-field {
+  text-align: left;
+}
+.rw-btn.primary {
+  background: linear-gradient(135deg, #08442C, #12744C) !important;
+  border-color: #EBC974 !important;
+  color: #FFFFFF !important;
+}
+.rw-nav-item.active {
+  color: #0D5E3D !important;
+}
+
