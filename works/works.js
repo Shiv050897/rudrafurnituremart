@@ -6,6 +6,7 @@ import { directSupabaseApi } from './sb-adapter.js?v=16';
 import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
 import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 import {
+  assignOrderSerials,
   formatOrderTag,
   openBillGeneratorModal,
   renderOrdersView,
@@ -14,8 +15,8 @@ import {
   bindProfitLossView,
   renderMarketingView,
   bindMarketingView,
-} from './orders-analytics.js?v=2';
-import { renderMgmtAnalyticsView, bindMgmtAnalyticsView } from './mgmt-analytics.js?v=1';
+} from './orders-analytics.js?v=3';
+import { renderMgmtAnalyticsView, bindMgmtAnalyticsView } from './mgmt-analytics.js?v=2';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -543,6 +544,7 @@ async function bootstrap({ skipRender = false } = {}) {
   state.projects = res.projects || [];
   state.products = res.products || [];
   state.orders = res.orders || [];
+  assignOrderSerials(state.orders);
   state.submissions = res.submissions || [];
   state.attendance_taken = res.attendance_taken || [];
   state.notifications = res.notifications || [];
@@ -1788,14 +1790,14 @@ function renderMoneyIn() {
 
       ${selCust && selCust.orders?.length ? `
         <div class="rw-field">
-          <label>ऑर्डर (RF नंबर · नाम · सामान · कुल रक़म)</label>
+          <label>ऑर्डर (R क्रम · नाम · ऑर्डर नं.)</label>
           <select id="rec-order">
             <option value="">— सभी ऑर्डर —</option>
             ${selCust.orders.map((o) => {
               const fullOrd = (state.orders || []).find((x) => String(x.id) === String(o.id)) || { ...o, customer_name: selCust.name };
-              const { tag } = formatOrderTag(fullOrd);
+              const { tag, orderNumber } = formatOrderTag(fullOrd);
               const tot = Number(fullOrd.total || o.total) || 0;
-              return `<option value="${esc(o.id)}" ${r.order_id === o.id ? 'selected' : ''}>${esc(tag)}${tot > 0 ? ` — कुल ${money(tot)}` : ''}</option>`;
+              return `<option value="${esc(o.id)}" ${r.order_id === o.id ? 'selected' : ''}>${esc(tag)}${orderNumber ? ` (#${esc(orderNumber)})` : ''}${tot > 0 ? ` — कुल ${money(tot)}` : ''}</option>`;
             }).join('')}
           </select>
         </div>
@@ -2353,13 +2355,14 @@ function renderHistory() {
             const isOpen = state.openOrderId === String(o.id);
             const hasDue = Number(o.due) > 0;
             const hasTotal = Number(o.total) > 0;
-            const { tag } = formatOrderTag(o);
+            const { tag, orderNumber } = formatOrderTag(o, state.orders);
             return `
               <div class="rw-ord-card ${isOpen ? 'open' : ''}">
                 <button type="button" class="rw-ord-head" data-ord-toggle="${esc(o.id)}" aria-expanded="${isOpen ? 'true' : 'false'}">
                   <div class="rw-ord-left">
                     <div class="rw-ord-rf-title">${esc(tag)}</div>
                     <div class="rw-ord-sub">
+                      ${orderNumber ? `<span>#${esc(orderNumber)}</span> · ` : ''}
                       <span class="rw-ord-st">${orderStatusLabel(o.status)}</span>
                       ${o.created_at ? ` · ${fmtDate(String(o.created_at).slice(0, 10))}` : ''}
                     </div>

@@ -932,10 +932,12 @@ async function applyOrdersView() {
     renderEnquiries(filtered);
   } else {
     if (!q) { renderOrders(ordersCache); return; }
-    const local = ordersCache.filter((o) =>
-      [o.order_number, extractCustomerId(o), o.customer_name, o.phone, o.city, extractOrderDeadline(o), ...(o.order_items || []).map((i) => i.product_name)]
-        .some((v) => String(v || '').toLowerCase().includes(q))
-    );
+    const local = ordersCache.filter((o) => {
+      const sno = orderSerialNo(o.id, '');
+      const rName = sno ? `R${sno} ${o.customer_name || ''}` : '';
+      return [rName, sno ? `R${sno}` : '', o.order_number, extractCustomerId(o), o.customer_name, o.phone, o.city, extractOrderDeadline(o), ...(o.order_items || []).map((i) => i.product_name)]
+        .some((v) => String(v || '').toLowerCase().includes(q));
+    });
     if (local.length || qRaw.length < 3) { renderOrders(local, qRaw); return; }
     const clean = qRaw.replace(/[%,()]/g, '');
     const seq = ++ordSearchSeq;
@@ -1080,15 +1082,14 @@ function renderOrders(rows, searchTerm = '') {
       <div class="ord-acc-head" data-ord-toggle="${o.id}" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}">
         <div class="ord-acc-top">
           <div class="ord-acc-who">
-            <span class="row-sno">${sno}</span>
-            <span class="ord-acc-name">${esc(o.customer_name)}</span>
+            <span class="ord-acc-name">R${sno} ${esc(o.customer_name)}</span>
           </div>
           <div class="ord-acc-tot-wrap">
             <span class="ord-acc-tot">${rupee(o.total)}</span>
             <span class="ord-acc-chev" aria-hidden="true">▾</span>
           </div>
         </div>
-        <div class="ord-acc-prod">${items ? `🛋️ ${items}` : '🛋️ ऑर्डर आइटम'}</div>
+        <div class="ord-acc-prod">${o.order_number ? `#${esc(o.order_number)} · ` : ''}${items ? `🛋️ ${items}` : '🛋️ ऑर्डर आइटम'}</div>
         <div class="ord-acc-ledger">
           <span class="ord-ldg-item is-paid"><em>मिला · Paid</em><b>${rupee(paidSoFar)}</b></span>
           <span class="ord-ldg-sep" aria-hidden="true"></span>
@@ -4087,7 +4088,7 @@ async function loadWork() {
     const st = STEP[o.status] || STEP.received; const at = WORK_STEPS.indexOf(o.status);
     const items = (o.items || []).map((i) => `<li><b>${esc(i.name)}</b> × ${Number(i.qty) || 1}${i.size || i.dims ? ` <span class="chip">📐 ${esc(i.size || i.dims)}</span>` : ''}</li>`).join('');
     return `<div class="item">
-      <div class="item-top"><div><div class="item-name"><span class="row-sno">${sno}</span>#${esc(o.order_number)}</div><div class="item-sub">${esc(o.customer || '')} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span></div>
+      <div class="item-top"><div><div class="item-name">R${sno} ${esc(o.customer || 'ग्राहक')}</div><div class="item-sub">#${esc(o.order_number)} · ${esc(o.city || '')} · ${ago(o.created_at)}</div></div><span class="pill big">${st[1]} ${st[2]}<small>${st[3]}</small></span></div>
       <ul class="note">${items}</ul>
       ${o.notes ? `<p class="note">📝 ${esc(o.notes).slice(0, 300)}</p>` : ''}
       <div class="work-steps">${WORK_STEPS.map((k, i) => `<button type="button" data-wo="${o.id}" data-st="${k}" class="${o.status === k ? 'is-on' : i < at ? 'done' : ''}">${STEP[k][1]} ${STEP[k][2]}<small>${STEP[k][3]}</small></button>`).join('')}</div>
@@ -4436,7 +4437,7 @@ async function loadBills() {
   box.innerHTML = rows.map((o, bIdx) => {
     const sno = orderSerialNo(o.order_id, bIdx + 1);
     const made = o.bill_status === 'approved', bal = Math.max(0, Number(o.total) - Number(o.paid));
-    return `<div class="item"><div class="item-top"><div><div class="item-name"><span class="row-sno">${sno}</span>${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)}${made ? ' · 🧾 ' + esc(o.invoice_number) : o.bill_status === 'pending' ? ' · ⏳ ग्राहक ने बिल माँगा / Customer asked' : ''}</div></div><div class="amt">${rupee(o.total)}</div></div>
+    return `<div class="item"><div class="item-top"><div><div class="item-name">R${sno} ${esc(o.customer_name)}</div><div class="item-sub">#${esc(o.order_number)}${made ? ' · 🧾 ' + esc(o.invoice_number) : o.bill_status === 'pending' ? ' · ⏳ ग्राहक ने बिल माँगा / Customer asked' : ''}</div></div><div class="amt">${rupee(o.total)}</div></div>
       <div class="item-sub">${ago(o.created_at)}${o.approved_at ? ` · 🧾 बिल ${new Date(o.approved_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</div>
       <div class="item-sub">💰 मिला / Paid ${rupee(o.paid)}${bal > 0.009 ? ` · बाक़ी / Balance <b>${rupee(bal)}</b>` : ' ✓'} · ${o.email ? '📧 ' + esc(o.email) : '📧 ईमेल नहीं — WhatsApp से भेजें / No email: send on WhatsApp'}</div>
       <div class="row-btns">

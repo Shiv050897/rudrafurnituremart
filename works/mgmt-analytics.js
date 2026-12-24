@@ -347,17 +347,24 @@ function renderOrderAnalyticsBody(an, data, state, esc, money, fmtDate) {
         </div>
       </section>` : ''}
 
-    ${topPending.length ? `
+    ${topPending.length ? (() => {
+      const serialMap = new Map(
+        [...orders]
+          .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id || '').localeCompare(String(b.id || '')))
+          .map((ord, idx) => [String(ord.id), idx + 1])
+      );
+      return `
       <section class="rw-card">
         <h3 class="rw-ma-h">📌 सबसे ज़्यादा बाक़ी वाले ऑर्डर (${pendingOrders.length})</h3>
         <div class="rw-ma-list">
           ${topPending.map((o, i) => {
             const st = STEP_MAP[o.status];
+            const sno = serialMap.get(String(o.id)) || (i + 1);
             return `
               <div class="rw-ma-row">
                 <span class="rw-ma-sno">${i + 1}</span>
                 <div class="rw-ma-main">
-                  <b>${esc(o.customer_name || 'ग्राहक')}</b>
+                  <b>R${sno} ${esc(o.customer_name || 'ग्राहक')}</b>
                   <small>#${esc(o.order_number || '')}${o.city ? ` · ${esc(o.city)}` : ''}${st ? ` · ${st[1]} ${st[2]}` : ''} · कुल ${money(o.total)}</small>
                 </div>
                 <div class="rw-ma-amt out">
@@ -367,7 +374,8 @@ function renderOrderAnalyticsBody(an, data, state, esc, money, fmtDate) {
               </div>`;
           }).join('')}
         </div>
-      </section>` : ''}
+      </section>`;
+    })() : ''}
   `;
 }
 

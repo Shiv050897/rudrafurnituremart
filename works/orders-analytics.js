@@ -77,14 +77,38 @@ function saveJsonStore(key, val) {
   } catch { /* ignore */ }
 }
 
+const _orderSerialCache = new Map();
+
 /**
- * Formats an order strictly as: RF(order number)first name of customer(product name)
- * Example: RF(1042) Rajesh(Double Bed, Wardrobe)
+ * Assigns stable 1-based chronological sequence serials (R1, R2, R3...)
+ * oldest -> newest so each order keeps its sequence number.
  */
-export function formatOrderTag(order) {
+export function assignOrderSerials(orders) {
+  const list = Array.isArray(orders) ? orders : [];
+  const sorted = [...list].sort((a, b) => {
+    const da = String(a?.order_date || a?.created_at || '');
+    const db = String(b?.order_date || b?.created_at || '');
+    return da.localeCompare(db) || String(a?.id || '').localeCompare(String(b?.id || ''));
+  });
+  _orderSerialCache.clear();
+  sorted.forEach((o, i) => {
+    if (o?.id != null) _orderSerialCache.set(String(o.id), i + 1);
+  });
+  return _orderSerialCache;
+}
+
+/**
+ * Formats an order display name as: R<serial> <Customer Name>
+ * Example: R1 Rajesh Kumar, R2 Priya Verma
+ * Original order_number is preserved separately for billing & tracking.
+ */
+export function formatOrderTag(order, allOrders = null) {
+  if (Array.isArray(allOrders) && allOrders.length) {
+    assignOrderSerials(allOrders);
+  }
   const rawNum = String(order?.order_number || String(order?.id || '').slice(0, 8) || 'NEW').trim();
-  const cleanNum = rawNum.replace(/^#/, '').replace(/^RF[-\s(]*/i, '').replace(/\)$/, '') || rawNum;
-  const fullName = String(order?.customer_name || 'ग्राहक').trim();
+  const cleanNum = rawNum.replace(/^#/, '') || rawNum;
+  const fullName = String(order?.customer_name || 'ग्राहक').trim() || 'ग्राहक';
   const firstName = fullName.split(/\s+/)[0] || 'ग्राहक';
   const items = Array.isArray(order?.items) ? order.items : [];
   const prodNames = items.map((it) => String(it?.name || it?.product_name || '').trim()).filter(Boolean);
@@ -93,24 +117,32 @@ export function formatOrderTag(order) {
     : String(order?.notes || 'फ़र्नीचर').trim().slice(0, 26);
   if (!prodLabel) prodLabel = 'फ़र्नीचर';
 
-  const tag = `RF(${cleanNum})${firstName}(${prodLabel})`;
+  const idKey = order?.id != null ? String(order.id) : '';
+  const tailNum = (cleanNum.match(/(\d+)$/) || [])[1] || '';
+  const serial = (order?.serial_no || _orderSerialCache.get(idKey) || (tailNum ? Number(tailNum) : 0) || '?');
+  const tag = `R${serial} ${fullName}`;
   return {
     tag,
+    serial,
+    orderNumber: cleanNum,
     cleanNum,
+    fullName,
     firstName,
     prodLabel,
   };
 }
 
-export function matchesOrderQuery(order, query) {
+export function matchesOrderQuery(order, query, allOrders = null) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
-  const { tag, cleanNum, firstName, prodLabel } = formatOrderTag(order);
+  const { tag, serial, orderNumber, cleanNum, firstName, prodLabel } = formatOrderTag(order, allOrders);
   const itemsText = (Array.isArray(order?.items) ? order.items : [])
     .map((it) => String(it?.name || it?.product_name || ''))
     .join(' ');
   const haystack = [
     tag,
+    `r${serial}`,
+    orderNumber,
     cleanNum,
     order?.order_number,
     order?.customer_name,
@@ -616,7 +648,7 @@ export function renderOrdersView(ctx) {
       const paid = num(o.paid);
       const due = Math.max(0, Math.round((total - paid) * 100) / 100);
       const hasDue = due > 0.01;
-      const { tag } = formatOrderTag(o);
+      const { tag, orderNumber } = formatOrderTag(o, state.orders);
       const draft = getOrderPayDraft(state, idStr);
       const items = Array.isArray(o.items) ? o.items : [];
       const payments = Array.isArray(o.payments) ? o.payments : [];
@@ -628,6 +660,7 @@ export function renderOrdersView(ctx) {
             <div class="rw-ord-left">
               <div class="rw-ord-rf-title">${esc(tag)}</div>
               <div class="rw-ord-sub">
+                ${orderNumber ? `<span>#${esc(orderNumber)}</span> · ` : ''}
                 <span>${ordStatusLabel(o.status)}</span>
                 ${dateStr ? ` · ${fmtDate(dateStr)}` : ''}
                 ${o.phone ? ` · 📞 ${esc(o.phone)}` : ''}
