@@ -174,6 +174,7 @@ async function resolveTeamUser(sb) {
       name,
       role,
       isManager: role === 'admin' || role === 'staff',
+      canViewAnalytics: role === 'admin' || role === 'staff' || role === 'senior_carpenter',
       isAdmin: role === 'admin',
     },
   };
@@ -285,14 +286,14 @@ export async function directSupabaseApi(sb, url, opts = {}) {
     ] = await Promise.all([
       safe(sb.from('shop_workers').select('id,name,phone,work_type,daily_wage,is_active').order('name'), []),
       safe(sb.rpc('workshop_attendance', { p_date: today }), null),
-      user.isManager
-        ? safe(sb.from('orders').select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(250), [])
+      user.canViewAnalytics
+        ? safe(sb.from('orders').select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(500), [])
         : Promise.resolve([]),
-      user.isManager
-        ? safe(sb.from('customer_payment_submissions').select('id,order_id,amount,mode,status,transaction_reference,submitted_at,verified_at').neq('status', 'rejected').order('submitted_at', { ascending: true }).limit(800), [])
+      user.canViewAnalytics
+        ? safe(sb.from('customer_payment_submissions').select('id,order_id,amount,mode,status,transaction_reference,submitted_at,verified_at').neq('status', 'rejected').order('submitted_at', { ascending: true }).limit(1000), [])
         : Promise.resolve([]),
-      user.isManager ? safe(sb.rpc('dues_list'), null) : Promise.resolve(null),
-      user.isManager
+      user.canViewAnalytics ? safe(sb.rpc('dues_list'), null) : Promise.resolve(null),
+      user.canViewAnalytics
         ? safe(sb.from('shop_dues').select('id,kind,party,phone,amount,paid,note,settled_at').is('settled_at', null).limit(200), [])
         : Promise.resolve([]),
       safe(sb.rpc('workshop_orders'), []),
@@ -305,7 +306,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       safe(sb.from('site_settings').select('value').eq('key', 'rudra_works_store_v1').maybeSingle(), null),
       fetchApprovalsState(sb),
       safe(sb.from('products').select('id,name,category,material').eq('active', true).order('name').limit(200), []),
-      user.isManager
+      user.canViewAnalytics
         ? safe(sb.from('bill_requests').select('order_id,invoice_number,request_status,approved_at').eq('request_status', 'approved').order('approved_at', { ascending: false }).limit(500), [])
         : Promise.resolve([]),
     ]);
@@ -1411,6 +1412,159 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       } catch { /* fallback to receipt number */ }
     }
     return { ok: true, _status: 200, invoice_number: '', official: false };
+  }
+
+  // 13. GET /api/rw/management-analytics (Read-only analytics from Rudra Management for Rudra Chief, MD & Admin)
+  if (method === 'GET' && url.startsWith('/api/rw/management-analytics')) {
+    if (!user.canViewAnalytics) {
+      return { ok: false, _status: 403, error: 'एनालिटिक्स की अनुमति नहीं है' };
+    }
+    const qs = new URLSearchParams(url.includes('?') ? url.split('?')[1] : '');
+    const section = cleanStr(qs.get('section') || 'orders', 24);
+    const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(qs.get('from') || '') ? qs.get('from') : '';
+    const toDate = /^\d{4}-\d{2}-\d{2}$/.test(qs.get('to') || '') ? qs.get('to') : '';
+    const ym = /^\d{4}-\d{2}$/.test(qs.get('month') || '') ? qs.get('month') : today.slice(0, 7);
+    const monthStart = `${ym}-01`;
+    const safe = async (promise, fallback) => {
+      try {
+        const r = await promise;
+        if (r?.error) return fallback;
+        return r?.data ?? fallback;
+      } catch {
+        return fallback;
+      }
+    };
+
+    if (section === 'orders') {
+      let q = sb
+        .from('orders')
+        .select('id,order_number,customer_name,phone,city,total,status,payment_status,created_at,order_items(product_name,quantity,unit_price,line_total),customer_payment_submissions(amount,status,mode)')
+        .order('created_at', { ascending: false })
+        .limit(500);
+      if (fromDate) q = q.gte('created_at', `${fromDate}T00:00:00+05:30`);
+      const orders = await safe(q, []);
+      return { ok: true, _status: 200, section, orders };
+    }
+
+    if (section === 'wages') {
+      const f = fromDate || monthStart;
+      const t = toDate || today;
+      const [workers, attendance, worker_payments, work_logs] = await Promise.all([
+        safe(sb.from('shop_workers').select('id,name,work_type,daily_wage,is_active').order('name'), []),
+        safe(sb.from('shop_attendance').select('worker_id,work_date,status,overtime_hours').gte('work_date', f).lte('work_date', t).order('work_date', { ascending: false }).limit(5000), []),
+        safe(sb.from('shop_worker_payments').select('id,worker_id,paid_on,amount,kind,mode,note').gte('paid_on', f).lte('paid_on', t).order('paid_on', { ascending: false }).limit(5000), []),
+        safe(sb.from('daily_work_log').select('worker_id,work_date,work,qty').gte('work_date', f).lte('work_date', t).limit(5000), []),
+      ]);
+      return { ok: true, _status: 200, section, workers, attendance, worker_payments, work_logs };
+    }
+
+    if (section === 'month') {
+      const [msRpc, wsRpc, cbRows, ordRows, attRows, wRows] = await Promise.all([
+        safe(sb.rpc('shop_month_summary', { p_month: monthStart }), null),
+        safe(sb.rpc('shop_wage_summary', { p_month: monthStart }), null),
+        safe(sb.from('shop_cashbook').select('entry_date,direction,category,amount,mode').gte('entry_date', fromDate || monthStart).lte('entry_date', toDate || today).limit(2000), []),
+        safe(sb.from('orders').select('total,status,payment_status,created_at,customer_payment_submissions(amount,status)').neq('status', 'cancelled').gte('created_at', `${fromDate || monthStart}T00:00:00+05:30`).lte('created_at', `${toDate || today}T23:59:59+05:30`).limit(500), []),
+        safe(sb.from('shop_attendance').select('worker_id,status,overtime_hours').gte('work_date', fromDate || monthStart).lte('work_date', toDate || today).limit(5000), []),
+        safe(sb.from('shop_workers').select('id,daily_wage,work_type'), []),
+      ]);
+      let month_summary = msRpc;
+      if (!month_summary) {
+        let money_in = 0, money_out = 0, cash_change = 0;
+        const catMap = new Map();
+        for (const r of cbRows) {
+          const amt = num(r.amount);
+          const dir = r.direction === 'in' ? 'in' : 'out';
+          if (dir === 'in') { money_in += amt; if (r.mode === 'cash') cash_change += amt; }
+          else { money_out += amt; if (r.mode === 'cash') cash_change -= amt; }
+          const k = `${dir}|${r.category || 'अन्य'}`;
+          catMap.set(k, { direction: dir, category: r.category || 'अन्य', total: (catMap.get(k)?.total || 0) + amt });
+        }
+        const attendance_days = attRows.reduce((s, a) => s + (a.status === 'present' || a.status === 'paid_leave' ? 1 : a.status === 'half' ? 0.5 : 0), 0);
+        const orders_value = ordRows.reduce((s, o) => s + num(o.total), 0);
+        const unpaid_orders_value = ordRows.reduce((s, o) => {
+          const paid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified').reduce((a, p) => a + num(p.amount), 0);
+          return s + Math.max(0, num(o.total) - paid);
+        }, 0);
+        month_summary = {
+          money_in, money_out, cash_change, attendance_days,
+          by_category: [...catMap.values()].sort((a, b) => b.total - a.total),
+          orders_count: ordRows.length, orders_value, unpaid_orders_value,
+        };
+      }
+      let wage_summary = Array.isArray(wsRpc) ? wsRpc : [];
+      if (!wage_summary.length && wRows.length) {
+        const payRows = await safe(sb.from('shop_worker_payments').select('worker_id,amount,kind').gte('paid_on', fromDate || monthStart).lte('paid_on', toDate || today).limit(3000), []);
+        wage_summary = wRows.map((w) => {
+          const earned = attRows.filter((a) => a.worker_id === w.id).reduce((s, a) => {
+            const dw = num(w.daily_wage);
+            if (a.status === 'present' || a.status === 'paid_leave') return s + dw + Math.round((dw / 8) * num(a.overtime_hours));
+            if (a.status === 'half') return s + dw * 0.5 + Math.round((dw / 8) * num(a.overtime_hours));
+            return s;
+          }, 0);
+          const wp = payRows.filter((p) => p.worker_id === w.id && p.kind !== 'advance' && p.kind !== 'bonus').reduce((s, p) => s + num(p.amount), 0);
+          const adv = payRows.filter((p) => p.worker_id === w.id && p.kind === 'advance').reduce((s, p) => s + num(p.amount), 0);
+          return { worker_id: w.id, earned, wage_paid: wp, advance: adv, due: Math.max(0, earned - (wp + adv)) };
+        });
+      }
+      return { ok: true, _status: 200, section, month_summary, wage_summary };
+    }
+
+    if (section === 'kpi') {
+      const kpiRpc = await safe(sb.rpc('workers_kpi', { p_month: monthStart }), null);
+      if (kpiRpc && Array.isArray(kpiRpc.workers)) {
+        return { ok: true, _status: 200, section, kpi: kpiRpc };
+      }
+      const [workers, attRows, logRows] = await Promise.all([
+        safe(sb.from('shop_workers').select('id,name,work_type,is_active').eq('is_active', true).order('name'), []),
+        safe(sb.from('shop_attendance').select('worker_id,work_date,status,check_in,check_out,overtime_hours').gte('work_date', fromDate || monthStart).lte('work_date', toDate || today).limit(5000), []),
+        safe(sb.from('daily_work_log').select('worker_id,work_date,work,qty').gte('work_date', fromDate || monthStart).lte('work_date', toDate || today).limit(3000), []),
+      ]);
+      const built = workers.map((w) => {
+        const myAtt = attRows.filter((a) => a.worker_id === w.id);
+        const worked = myAtt.filter((a) => a.status === 'present' || a.status === 'half').length;
+        const absent = myAtt.filter((a) => a.status === 'absent').length;
+        const ot = myAtt.reduce((s, a) => s + num(a.overtime_hours), 0);
+        const tasks_done = logRows.filter((l) => l.worker_id === w.id).length;
+        const attRate = (worked + absent) > 0 ? worked / (worked + absent) : 0;
+        const score = Math.min(100, Math.round(attRate * 65 + Math.min(15, ot) + Math.min(20, tasks_done * 2)));
+        return { name: w.name, work_type: w.work_type, score, worked, absent, ot, on_time: worked, with_time: 0, late: 0, early_leave: 0, avg_in: '', avg_out: '', tasks_done, tasks_on_time: tasks_done };
+      }).sort((a, b) => b.score - a.score);
+      return { ok: true, _status: 200, section, kpi: { settings: {}, workers: built } };
+    }
+
+    // section === 'work'
+    const f = fromDate || today;
+    const t = toDate || f;
+    const repRpc = await safe(sb.rpc('work_report', { p_from: f, p_to: t }), null);
+    if (repRpc && repRpc.ok) {
+      return { ok: true, _status: 200, section, work_report: repRpc };
+    }
+    const [workers, attRows, logRows] = await Promise.all([
+      safe(sb.from('shop_workers').select('id,name'), []),
+      safe(sb.from('shop_attendance').select('worker_id,work_date,status').gte('work_date', f).lte('work_date', t).limit(5000), []),
+      safe(sb.from('daily_work_log').select('worker_id,work_date,work,qty,created_at').gte('work_date', f).lte('work_date', t).order('created_at', { ascending: false }).limit(2000), []),
+    ]);
+    const wName = new Map(workers.map((w) => [w.id, w.name]));
+    const byDate = new Map();
+    for (const a of attRows) {
+      const cur = byDate.get(a.work_date) || { date: a.work_date, present: 0, half: 0, absent: 0 };
+      if (a.status === 'present') cur.present++;
+      else if (a.status === 'half') cur.half++;
+      else if (a.status === 'absent') cur.absent++;
+      byDate.set(a.work_date, cur);
+    }
+    return {
+      ok: true,
+      _status: 200,
+      section,
+      work_report: {
+        ok: true,
+        workers,
+        attendance: [...byDate.values()],
+        tasks: logRows.map((l) => ({ date: l.work_date, time: String(l.created_at || '').slice(11, 16), worker: wName.get(l.worker_id) || '—', title: l.work, late: false })),
+        steps: [],
+      },
+    };
   }
 
   return { ok: false, _status: 404, error: 'सेवा उपलब्ध नहीं है' };

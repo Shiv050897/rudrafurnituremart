@@ -553,6 +553,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
           name: nameFromEmail,
           role, // 'admin' | 'staff' | 'senior_carpenter'
           isManager: role === 'admin' || role === 'staff',
+          canViewAnalytics: role === 'admin' || role === 'staff' || role === 'senior_carpenter',
           isAdmin: role === 'admin',
           token,
         },
@@ -1458,7 +1459,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     let store = await loadStore();
     store = await hydrateFromSupabaseIfEmpty(store, auth.user.token);
-    const lookups = await fetchSupabaseLookups(auth.user.token, store, auth.user.isManager);
+    const lookups = await fetchSupabaseLookups(auth.user.token, store, auth.user.isManager || auth.user.canViewAnalytics);
 
     const { user } = auth;
     const myNotifications = store.notifications
@@ -1484,7 +1485,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
       return res.json({
         ok: true,
-        user: { id: user.id, email: user.email, name: user.name, role: user.role, isManager: false, isAdmin: false },
+        user: { id: user.id, email: user.email, name: user.name, role: user.role, isManager: false, canViewAnalytics: true, isAdmin: false },
         today: todayIST(),
         categories: RW_CATEGORIES,
         workers: lookups.workers.filter((w) => w.active),
@@ -1494,6 +1495,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         products: lookups.products || [],
         orders: lookups.orders || [],
         submissions: mySubmissions,
+        ledgers: store.ledgers,
+        kpis: computeManagerKpis(store, lookups),
         attendance_taken: attendanceTaken,
         notifications: myNotifications,
         payment_settings: lookups.payment_settings,
@@ -2679,5 +2682,151 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       } catch { /* fallback */ }
     }
     return res.json({ ok: true, invoice_number: '', official: false });
+  });
+
+  // 16. Read-only Rudra Management Analytics (for Rudra Chief, MD & Admin)
+  app.get('/api/rw/management-analytics', async (req, res) => {
+    const auth = await verifyTeamUser(req.headers.authorization, req.headers['x-rudra-app']);
+    if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error, ...(auth.wrong_app ? { wrong_app: auth.wrong_app } : {}) });
+    if (!auth.user.canViewAnalytics) return res.status(403).json({ ok: false, error: 'एनालिटिक्स की अनुमति नहीं है' });
+
+    const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${auth.user.token}` };
+    const safeFetch = async (u) => {
+      try { const r = await fetch(u, { headers }); if (!r.ok) return []; const d = await r.json(); return Array.isArray(d) ? d : []; } catch { return []; }
+    };
+    const safeRpc = async (fn, body = {}) => {
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!r.ok) return null;
+        return await r.json();
+      } catch { return null; }
+    };
+
+    const today = todayIST();
+    const section = cleanStr(req.query.section || 'orders', 24);
+    const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '')) ? String(req.query.from) : '';
+    const toDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '')) ? String(req.query.to) : '';
+    const ym = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : today.slice(0, 7);
+    const monthStart = `${ym}-01`;
+
+    if (section === 'orders') {
+      const fPart = fromDate ? `&created_at=gte.${encodeURIComponent(`${fromDate}T00:00:00+05:30`)}` : '';
+      const orders = await safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,city,total,status,payment_status,created_at,order_items(product_name,quantity,unit_price,line_total),customer_payment_submissions(amount,status,mode)&order=created_at.desc&limit=500${fPart}`);
+      return res.json({ ok: true, section, orders });
+    }
+
+    if (section === 'wages') {
+      const f = fromDate || monthStart;
+      const t = toDate || today;
+      const [workers, attendance, worker_payments, work_logs] = await Promise.all([
+        safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,work_type,daily_wage,is_active&order=name.asc`),
+        safeFetch(`${SUPABASE_URL}/rest/v1/shop_attendance?select=worker_id,work_date,status,overtime_hours&work_date=gte.${f}&work_date=lte.${t}&order=work_date.desc&limit=5000`),
+        safeFetch(`${SUPABASE_URL}/rest/v1/shop_worker_payments?select=id,worker_id,paid_on,amount,kind,mode,note&paid_on=gte.${f}&paid_on=lte.${t}&order=paid_on.desc&limit=5000`),
+        safeFetch(`${SUPABASE_URL}/rest/v1/daily_work_log?select=worker_id,work_date,work,qty&work_date=gte.${f}&work_date=lte.${t}&limit=5000`),
+      ]);
+      return res.json({ ok: true, section, workers, attendance, worker_payments, work_logs });
+    }
+
+    if (section === 'month') {
+      const f = fromDate || monthStart;
+      const t = toDate || today;
+      const [msRpc, wsRpc, cbRows, ordRows, attRows, wRows] = await Promise.all([
+        safeRpc('shop_month_summary', { p_month: monthStart }),
+        safeRpc('shop_wage_summary', { p_month: monthStart }),
+        safeFetch(`${SUPABASE_URL}/rest/v1/shop_cashbook?select=entry_date,direction,category,amount,mode&entry_date=gte.${f}&entry_date=lte.${t}&limit=2000`),
+        safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=total,status,payment_status,created_at,customer_payment_submissions(amount,status)&status=neq.cancelled&created_at=gte.${encodeURIComponent(`${f}T00:00:00+05:30`)}&created_at=lte.${encodeURIComponent(`${t}T23:59:59+05:30`)}&limit=500`),
+        safeFetch(`${SUPABASE_URL}/rest/v1/shop_attendance?select=worker_id,status,overtime_hours&work_date=gte.${f}&work_date=lte.${t}&limit=5000`),
+        safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,daily_wage,work_type`),
+      ]);
+      let month_summary = msRpc;
+      if (!month_summary) {
+        let money_in = 0, money_out = 0, cash_change = 0;
+        const catMap = new Map();
+        for (const r of cbRows) {
+          const amt = num(r.amount);
+          const dir = r.direction === 'in' ? 'in' : 'out';
+          if (dir === 'in') { money_in += amt; if (r.mode === 'cash') cash_change += amt; }
+          else { money_out += amt; if (r.mode === 'cash') cash_change -= amt; }
+          const k = `${dir}|${r.category || 'अन्य'}`;
+          catMap.set(k, { direction: dir, category: r.category || 'अन्य', total: (catMap.get(k)?.total || 0) + amt });
+        }
+        const attendance_days = attRows.reduce((s, a) => s + (a.status === 'present' || a.status === 'paid_leave' ? 1 : a.status === 'half' ? 0.5 : 0), 0);
+        const orders_value = ordRows.reduce((s, o) => s + num(o.total), 0);
+        const unpaid_orders_value = ordRows.reduce((s, o) => {
+          const paid = (o.customer_payment_submissions || []).filter((p) => p.status === 'verified').reduce((a, p) => a + num(p.amount), 0);
+          return s + Math.max(0, num(o.total) - paid);
+        }, 0);
+        month_summary = { money_in, money_out, cash_change, attendance_days, by_category: [...catMap.values()].sort((a, b) => b.total - a.total), orders_count: ordRows.length, orders_value, unpaid_orders_value };
+      }
+      let wage_summary = Array.isArray(wsRpc) ? wsRpc : [];
+      if (!wage_summary.length && wRows.length) {
+        const payRows = await safeFetch(`${SUPABASE_URL}/rest/v1/shop_worker_payments?select=worker_id,amount,kind&paid_on=gte.${f}&paid_on=lte.${t}&limit=3000`);
+        wage_summary = wRows.map((w) => {
+          const earned = attRows.filter((a) => a.worker_id === w.id).reduce((s, a) => {
+            const dw = num(w.daily_wage);
+            if (a.status === 'present' || a.status === 'paid_leave') return s + dw + Math.round((dw / 8) * num(a.overtime_hours));
+            if (a.status === 'half') return s + dw * 0.5 + Math.round((dw / 8) * num(a.overtime_hours));
+            return s;
+          }, 0);
+          const wp = payRows.filter((p) => p.worker_id === w.id && p.kind !== 'advance' && p.kind !== 'bonus').reduce((s, p) => s + num(p.amount), 0);
+          const adv = payRows.filter((p) => p.worker_id === w.id && p.kind === 'advance').reduce((s, p) => s + num(p.amount), 0);
+          return { worker_id: w.id, earned, wage_paid: wp, advance: adv, due: Math.max(0, earned - (wp + adv)) };
+        });
+      }
+      return res.json({ ok: true, section, month_summary, wage_summary });
+    }
+
+    if (section === 'kpi') {
+      const kpiRpc = await safeRpc('workers_kpi', { p_month: monthStart });
+      if (kpiRpc && Array.isArray(kpiRpc.workers)) return res.json({ ok: true, section, kpi: kpiRpc });
+      const f = fromDate || monthStart;
+      const t = toDate || today;
+      const [workers, attRows, logRows] = await Promise.all([
+        safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,work_type,is_active&is_active=eq.true&order=name.asc`),
+        safeFetch(`${SUPABASE_URL}/rest/v1/shop_attendance?select=worker_id,work_date,status,check_in,check_out,overtime_hours&work_date=gte.${f}&work_date=lte.${t}&limit=5000`),
+        safeFetch(`${SUPABASE_URL}/rest/v1/daily_work_log?select=worker_id,work_date,work,qty&work_date=gte.${f}&work_date=lte.${t}&limit=3000`),
+      ]);
+      const built = workers.map((w) => {
+        const myAtt = attRows.filter((a) => a.worker_id === w.id);
+        const worked = myAtt.filter((a) => a.status === 'present' || a.status === 'half').length;
+        const absent = myAtt.filter((a) => a.status === 'absent').length;
+        const ot = myAtt.reduce((s, a) => s + num(a.overtime_hours), 0);
+        const tasks_done = logRows.filter((l) => l.worker_id === w.id).length;
+        const attRate = (worked + absent) > 0 ? worked / (worked + absent) : 0;
+        const score = Math.min(100, Math.round(attRate * 65 + Math.min(15, ot) + Math.min(20, tasks_done * 2)));
+        return { name: w.name, work_type: w.work_type, score, worked, absent, ot, on_time: worked, with_time: 0, late: 0, early_leave: 0, avg_in: '', avg_out: '', tasks_done, tasks_on_time: tasks_done };
+      }).sort((a, b) => b.score - a.score);
+      return res.json({ ok: true, section, kpi: { settings: {}, workers: built } });
+    }
+
+    const f = fromDate || today;
+    const t = toDate || f;
+    const repRpc = await safeRpc('work_report', { p_from: f, p_to: t });
+    if (repRpc && repRpc.ok) return res.json({ ok: true, section, work_report: repRpc });
+    const [workers, attRows, logRows] = await Promise.all([
+      safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/shop_attendance?select=worker_id,work_date,status&work_date=gte.${f}&work_date=lte.${t}&limit=5000`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/daily_work_log?select=worker_id,work_date,work,qty,created_at&work_date=gte.${f}&work_date=lte.${t}&order=created_at.desc&limit=2000`),
+    ]);
+    const wName = new Map(workers.map((w) => [w.id, w.name]));
+    const byDate = new Map();
+    for (const a of attRows) {
+      const cur = byDate.get(a.work_date) || { date: a.work_date, present: 0, half: 0, absent: 0 };
+      if (a.status === 'present') cur.present++;
+      else if (a.status === 'half') cur.half++;
+      else if (a.status === 'absent') cur.absent++;
+      byDate.set(a.work_date, cur);
+    }
+    return res.json({
+      ok: true,
+      section,
+      work_report: {
+        ok: true,
+        workers,
+        attendance: [...byDate.values()],
+        tasks: logRows.map((l) => ({ date: l.work_date, time: String(l.created_at || '').slice(11, 16), worker: wName.get(l.worker_id) || '—', title: l.work, late: false })),
+        steps: [],
+      },
+    });
   });
 }

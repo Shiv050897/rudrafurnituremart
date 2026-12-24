@@ -2,7 +2,7 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=15';
+import { directSupabaseApi } from './sb-adapter.js?v=16';
 import { createRwLiveChannel } from '../shared/rw-live.js?v=1';
 import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 import {
@@ -15,6 +15,7 @@ import {
   renderMarketingView,
   bindMarketingView,
 } from './orders-analytics.js?v=2';
+import { renderMgmtAnalyticsView, bindMgmtAnalyticsView } from './mgmt-analytics.js?v=1';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -114,7 +115,7 @@ const state = {
   wrongAppUrl: '',
   wrongAppLabel: '',
   view: 'home', // 'home' | 'orders' | 'money_in' | 'money_out' | 'history'
-  reportTab: 'ledger', // 'ledger' | 'pnl' | 'marketing'
+  reportTab: 'ledger', // 'ledger' | 'analytics' | 'pnl' | 'marketing'
   moneyInTab: 'received', // 'received' | 'recovery'
   historyMode: 'day', // 'day' | 'month'
   historyFilter: 'all', // 'all' | 'in' | 'out'
@@ -529,6 +530,7 @@ async function bootstrap({ skipRender = false } = {}) {
     if (location.hash === '#money-in') state.view = 'money_in';
     if (location.hash === '#money-out') state.view = 'money_out';
     if (location.hash === '#history') state.view = 'history';
+    if (location.hash === '#analytics') { state.view = 'history'; state.reportTab = 'analytics'; }
     if (location.hash === '#pnl') { state.view = 'history'; state.reportTab = 'pnl'; }
     if (location.hash === '#marketing') { state.view = 'history'; state.reportTab = 'marketing'; }
   } else {
@@ -1504,7 +1506,11 @@ function renderHome() {
     <div class="rw-quick-launch" aria-label="मुख्य सुविधाएँ">
       <button type="button" class="rw-ql-btn" id="home-go-orders">
         <span class="ico">📦</span>
-        <span>नया ऑर्डर / किस्त</span>
+        <span>ऑर्डर / किस्त</span>
+      </button>
+      <button type="button" class="rw-ql-btn" id="home-go-analytics">
+        <span class="ico">📊</span>
+        <span>एनालिटिक्स</span>
       </button>
       <button type="button" class="rw-ql-btn" id="home-go-pnl">
         <span class="ico">📈</span>
@@ -2174,10 +2180,14 @@ function renderHistory() {
   const repTabsHtml = `
     <div class="rw-rep-tabs" role="tablist" aria-label="रिपोर्ट अनुभाग">
       <button type="button" class="${state.reportTab === 'ledger' ? 'active' : ''}" data-rep-tab="ledger">📒 हिसाब</button>
+      <button type="button" class="${state.reportTab === 'analytics' ? 'active' : ''}" data-rep-tab="analytics">📊 एनालिटिक्स</button>
       <button type="button" class="${state.reportTab === 'pnl' ? 'active' : ''}" data-rep-tab="pnl">📈 लाभ-हानि</button>
       <button type="button" class="${state.reportTab === 'marketing' ? 'active' : ''}" data-rep-tab="marketing">📣 मार्केटिंग</button>
     </div>
   `;
+  if (state.reportTab === 'analytics') {
+    return repTabsHtml + renderMgmtAnalyticsView(getRwCtx());
+  }
   if (state.reportTab === 'pnl') {
     return repTabsHtml + renderProfitLossView(getRwCtx());
   }
@@ -2459,6 +2469,12 @@ function bindEvents(root) {
   root.querySelector('#home-install-btn')?.addEventListener('click', handleInstallClick);
   root.querySelector('#home-go-orders')?.addEventListener('click', () => {
     state.view = 'orders';
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
+  root.querySelector('#home-go-analytics')?.addEventListener('click', () => {
+    state.view = 'history';
+    state.reportTab = 'analytics';
     render();
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
@@ -3234,6 +3250,8 @@ function bindEvents(root) {
 
   if (state.view === 'orders') {
     bindOrdersView(root, getRwCtx());
+  } else if (state.view === 'history' && state.reportTab === 'analytics') {
+    bindMgmtAnalyticsView(root, getRwCtx());
   } else if (state.view === 'history' && state.reportTab === 'pnl') {
     bindProfitLossView(root, getRwCtx());
   } else if (state.view === 'history' && state.reportTab === 'marketing') {
