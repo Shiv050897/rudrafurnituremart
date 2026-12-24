@@ -6630,5 +6630,841 @@ body.home-wf .wf-search-pop-close {
   }
 }
 
+/* =====================================================================
+   Section 17: Full-Width Stretched Header/Menu, Royal Luxury Hero Theme
+               & Sleek Compact "Why Rudra Furniture Mart?" Strip
+   ===================================================================== */
+
+/* 1. Full-width edge-to-edge header, announcement, nav bar & cart pill fix */
+body.home-wf .wf-announce__inner,
+body.home-wf .wf-header__inner,
+body.home-wf .wf-catbar__inner {
+  max-width: none !important;
+  width: 100% !important;
+  padding-left: clamp(14px, 2.2vw, 34px) !important;
+  padding-right: clamp(14px, 2.2vw, 34px) !important;
+}
+@media (min-width: 821px) {
+  body.home-wf .wf-catbar__inner {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 14px !important;
+    min-height: 48px !important;
+  }
+  body.home-wf .wf-catbar__scroll {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+  }
+  body.home-wf .wf-nav {
+    gap: clamp(4px, 0.7vw, 14px) !important;
+  }
+  body.home-wf .wf-nav a {
+    font-size: clamp(13.5px, 0.95vw, 15.5px) !important;
+    padding: 6px clamp(7px, 0.65vw, 11px) !important;
+    white-space: nowrap !important;
+  }
+  body.home-wf .wf-cat-links {
+    gap: clamp(6px, 0.65vw, 12px) !important;
+    flex-shrink: 0 !important;
+  }
+  body.home-wf .wf-cat-links button,
+  body.home-wf .wf-cat-links a {
+    font-size: clamp(13px, 0.9vw, 14.5px) !important;
+    padding: 5px clamp(8px, 0.7vw, 12px) !important;
+    white-space: nowrap !important;
+  }
+  body.home-wf .wf-mid-account {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+}
+
+/* Fix cart icon + count pill spacing so they never overlap */
+body.home-wf .wf-icon-btn--cart {
+  width: auto !important;
+  min-width: 62px !important;
+  height: 38px !important;
+  padding: 0 11px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  position: relative !important;
+}
+body.home-wf .wf-icon-btn--cart svg {
+  position: static !important;
+  flex-shrink: 0 !important;
+}
+body.home-wf .wf-cart-pill {
+  position: static !important;
+  transform: none !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  padding: 0 6px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #F6C358, #D99B29) !important;
+  color: #1B1108 !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  line-height: 20px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* 2. Royal Peacock-Emerald & Luminous Champagne-Gold Hero Theme */
+body.home-wf .wf-hero {
+  background: #082422 !important;
+}
+body.home-wf .wf-slide-shade {
+  background:
+    linear-gradient(
+      95deg,
+      rgba(6, 36, 33, 0.90) 0%,
+      rgba(9, 46, 42, 0.72) 38%,
+      rgba(16, 38, 34, 0.24) 68%,
+      rgba(7, 26, 25, 0.42) 100%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(6, 26, 24, 0.65) 0%,
+      rgba(6, 26, 24, 0.08) 45%,
+      rgba(6, 26, 24, 0.22) 100%
+    ) !important;
+}
+body.home-wf .wf-slide-copy {
+  left: clamp(58px, 5vw, 90px) !important;
+  max-width: 560px !important;
+}
+body.home-wf .wf-slide-copy .tag {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 4px 12px !important;
+  border-radius: 999px !important;
+  background: rgba(14, 72, 63, 0.82) !important;
+  border: 1px solid rgba(246, 204, 108, 0.75) !important;
+  color: #FFE49E !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.03em !important;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+body.home-wf .wf-slide-copy h1,
+body.home-wf .wf-slide-copy h2 {
+  color: #FFFDF7 !important;
+  text-shadow: 0 4px 22px rgba(3, 18, 16, 0.65) !important;
+  letter-spacing: -0.01em !important;
+}
+body.home-wf .wf-slide-sub {
+  color: rgba(240, 252, 246, 0.92) !important;
+  text-shadow: 0 2px 12px rgba(3, 18, 16, 0.58) !important;
+}
+body.home-wf .wf-slide-btn {
+  background: linear-gradient(135deg, #FFE18C 0%, #F2B63D 55%, #D98F1E 100%) !important;
+  color: #1A1206 !important;
+  border: 1px solid rgba(255, 247, 214, 0.85) !important;
+  box-shadow: 0 8px 24px rgba(242, 182, 61, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.01em !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
+}
+body.home-wf .wf-slide-btn:hover {
+  transform: translateY(-2px) !important;
+  filter: brightness(1.06) !important;
+  box-shadow: 0 12px 28px rgba(242, 182, 61, 0.5) !important;
+  color: #120B03 !important;
+}
+body.home-wf .wf-hero-arrow {
+  background: rgba(7, 38, 34, 0.62) !important;
+  border: 1px solid rgba(246, 204, 108, 0.55) !important;
+  color: #FFE49E !important;
+  backdrop-filter: blur(8px);
+}
+body.home-wf .wf-hero-arrow:hover {
+  background: #F2B63D !important;
+  color: #141008 !important;
+  border-color: #FFF0BE !important;
+}
+body.home-wf .wf-launch-dots button.is-active {
+  background: linear-gradient(90deg, #FFE18C, #F2B63D) !important;
+  box-shadow: 0 0 10px rgba(242, 182, 61, 0.65);
+}
+
+/* 3. Sleek, Compact, Full-Width Countdown & "क्यों रुद्र फ़र्नीचर मार्ट?" Strip */
+body.home-wf .wf-info-strip {
+  padding: 10px 0 !important;
+  background: linear-gradient(180deg, #F4EFE6 0%, #FAF7F2 100%) !important;
+  border-bottom: 1px solid #E5D9C5 !important;
+}
+body.home-wf .wf-info-strip__grid {
+  max-width: none !important;
+  width: 100% !important;
+  padding-left: clamp(14px, 2.2vw, 34px) !important;
+  padding-right: clamp(14px, 2.2vw, 34px) !important;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.42fr) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+}
+body.home-wf .wf-promo-card,
+body.home-wf .wf-why-card {
+  padding: 9px 14px !important;
+  border-radius: 12px !important;
+  min-height: 0 !important;
+  box-shadow: 0 4px 14px rgba(10, 46, 42, 0.06) !important;
+  border: 1px solid #DFD2BC !important;
+}
+body.home-wf .wf-promo-card {
+  background: linear-gradient(135deg, #FFFDF8 0%, #F4F9F6 100%) !important;
+  gap: 12px !important;
+}
+body.home-wf .wf-promo-badge {
+  padding: 4px 11px !important;
+  font-size: 11.5px !important;
+  background: linear-gradient(135deg, #0D4B43, #136B5E) !important;
+  color: #FFE49E !important;
+  border: 1px solid rgba(232, 199, 133, 0.45) !important;
+}
+body.home-wf .wf-promo-timer-head {
+  font-size: 11px !important;
+  margin-bottom: 2px !important;
+}
+body.home-wf .wf-cd-box b {
+  font-size: 17.5px !important;
+  line-height: 1.05 !important;
+  color: #0B3E38 !important;
+}
+body.home-wf .wf-cd-box small {
+  font-size: 10px !important;
+}
+body.home-wf .wf-cd-sep {
+  font-size: 15px !important;
+  color: #C49548 !important;
+}
+body.home-wf .wf-promo-offer-label {
+  font-size: 11px !important;
+}
+body.home-wf .wf-promo-offer-text {
+  font-size: 14px !important;
+  color: #0F5132 !important;
+}
+body.home-wf .wf-why-card {
+  gap: 6px !important;
+  padding: 8px 14px !important;
+  justify-content: center !important;
+  background: #FFFFFF !important;
+}
+body.home-wf .wf-why-card__head {
+  gap: 8px !important;
+  margin-bottom: 0 !important;
+}
+body.home-wf .wf-why-card__title {
+  font-size: 14.5px !important;
+  color: #0B3E38 !important;
+}
+body.home-wf .wf-mii-pill {
+  padding: 2px 9px !important;
+  font-size: 10.5px !important;
+}
+body.home-wf .wf-why-card__items {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+body.home-wf .wf-why-item {
+  display: grid !important;
+  grid-template-columns: 32px minmax(0, 1fr) !important;
+  grid-template-rows: auto auto !important;
+  column-gap: 8px !important;
+  row-gap: 0 !important;
+  align-items: center !important;
+  text-align: left !important;
+  padding: 3px 6px !important;
+  border-radius: 9px !important;
+  background: #FAF8F4 !important;
+  border: 1px solid #EFE6D6 !important;
+}
+body.home-wf .wf-why-icon {
+  grid-row: 1 / 3 !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  background: #EAF4F1 !important;
+  border: 1px solid #BCE0D7 !important;
+  color: #0D4B43 !important;
+  margin: 0 !important;
+}
+body.home-wf .wf-why-icon svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+body.home-wf .wf-why-item strong {
+  font-size: 12px !important;
+  line-height: 1.15 !important;
+  color: #1A2421 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+body.home-wf .wf-why-item small {
+  font-size: 10.5px !important;
+  line-height: 1.15 !important;
+  color: #5C6D68 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+@media (max-width: 1120px) and (min-width: 821px) {
+  body.home-wf .wf-info-strip__grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+@media (max-width: 820px) {
+  body.home-wf .wf-info-strip {
+    padding: 8px 0 !important;
+  }
+  body.home-wf .wf-info-strip__grid {
+    grid-template-columns: 1fr !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    gap: 8px !important;
+  }
+  body.home-wf .wf-why-card__items {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  body.home-wf .wf-slide-copy {
+    left: 40px !important;
+    right: 40px !important;
+  }
+  body.home-wf .wf-icon-btn--cart {
+    min-width: 0 !important;
+    height: 31px !important;
+    padding: 0 7px !important;
+    gap: 4px !important;
+  }
+  body.home-wf .wf-cart-pill {
+    min-width: 17px !important;
+    height: 17px !important;
+    line-height: 17px !important;
+    font-size: 11px !important;
+    padding: 0 4px !important;
+  }
+}
+
+/* =====================================================================
+   Section 18: Royal Obsidian-Emerald + Champagne Gold Unified Header
+               Row 1: Announcement | Row 2: Brand + All Menus + Icons
+               Row 3: Category Filters Only (Porcelain Ivory Contrast)
+   ===================================================================== */
+
+/* Row 1: Deepest Obsidian-Emerald Announcement Bar */
+body.home-wf .wf-announce {
+  background: #041A18 !important;
+  border-bottom: 1px solid rgba(233, 196, 106, 0.24) !important;
+  color: #F4EFE3 !important;
+}
+body.home-wf .wf-announce__code {
+  background: linear-gradient(135deg, #F5D98E, #D9A441) !important;
+  color: #07221F !important;
+  font-weight: 800 !important;
+  border-radius: 6px !important;
+  padding: 1px 7px !important;
+}
+body.home-wf .wf-mii-mini {
+  background: rgba(233, 196, 106, 0.14) !important;
+  border-color: rgba(233, 196, 106, 0.42) !important;
+  color: #FFEBB5 !important;
+}
+
+/* Row 2: Velvet Emerald-Midnight Main Header with ALL Menus + Actions */
+body.home-wf .wf-header {
+  background: linear-gradient(180deg, #062522 0%, #09322E 100%) !important;
+  border-bottom: 1px solid rgba(233, 196, 106, 0.35) !important;
+  box-shadow: 0 10px 28px rgba(3, 18, 16, 0.28) !important;
+}
+body.home-wf .wf-header__inner {
+  min-height: 62px !important;
+  height: auto !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: clamp(10px, 1.4vw, 22px) !important;
+  position: relative !important;
+}
+body.home-wf .wf-brand .brand__mark {
+  background: linear-gradient(145deg, #FFE69C 0%, #D9A645 62%, #A67520 100%) !important;
+  color: #06221F !important;
+  border-color: rgba(255, 245, 212, 0.8) !important;
+}
+body.home-wf .wf-brand .brand__name {
+  color: #FFFBF2 !important;
+}
+body.home-wf .wf-brand:hover .brand__name {
+  color: #F5D98E !important;
+}
+body.home-wf .wf-icon-btn {
+  background: rgba(255, 250, 238, 0.08) !important;
+  border: 1px solid rgba(233, 196, 106, 0.34) !important;
+  color: #FAF3E3 !important;
+}
+body.home-wf .wf-icon-btn:hover {
+  background: rgba(233, 196, 106, 0.2) !important;
+  border-color: #F5D98E !important;
+  color: #FFEBB5 !important;
+}
+body.home-wf .wf-icon-btn--search {
+  background: rgba(233, 196, 106, 0.14) !important;
+  border-color: rgba(233, 196, 106, 0.5) !important;
+  color: #FFE6A0 !important;
+}
+body.home-wf .wf-icon-btn--search:hover,
+body.home-wf .wf-icon-btn--search.is-active {
+  background: linear-gradient(135deg, #FFE18C, #D9A441) !important;
+  color: #06221F !important;
+}
+
+/* Desktop Row 2: Menu links centered, all icons fit cleanly inside viewport */
+@media (min-width: 821px) {
+  body.home-wf .wf-header__left {
+    flex: 0 0 auto !important;
+  }
+  body.home-wf .wf-nav--middle {
+    position: static !important;
+    transform: none !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: clamp(2px, 0.55vw, 10px) !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+  }
+  body.home-wf .wf-nav--middle::-webkit-scrollbar {
+    display: none;
+  }
+  body.home-wf .wf-nav--middle a {
+    font-size: clamp(12.5px, 0.92vw, 15px) !important;
+    font-weight: 700 !important;
+    color: rgba(252, 248, 238, 0.94) !important;
+    padding: 6px clamp(6px, 0.65vw, 11px) !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    border-radius: 999px !important;
+  }
+  body.home-wf .wf-nav--middle a:hover {
+    color: #FFE49E !important;
+    background: rgba(233, 196, 106, 0.12) !important;
+  }
+  body.home-wf .wf-nav--middle a.wf-nav-pay {
+    background: linear-gradient(135deg, rgba(233, 196, 106, 0.24), rgba(196, 149, 72, 0.14)) !important;
+    border: 1px solid rgba(245, 217, 142, 0.72) !important;
+    color: #FFE8A8 !important;
+    padding: 5px 11px !important;
+  }
+  body.home-wf .wf-nav--middle a.wf-nav-pay:hover {
+    background: linear-gradient(135deg, #FFE18C, #E0A83A) !important;
+    color: #06221F !important;
+  }
+  body.home-wf .wf-header__right {
+    flex: 0 0 auto !important;
+    gap: 6px !important;
+  }
+  body.home-wf .wf-header__icons {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-wrap: nowrap !important;
+  }
+  body.home-wf .wf-icon-btn--account {
+    display: none !important;
+  }
+  body.home-wf .wf-mid-account--desktop {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    height: 36px !important;
+    padding: 0 13px !important;
+    border-radius: 999px !important;
+    background: linear-gradient(135deg, #FFE49A 0%, #E0AB40 100%) !important;
+    color: #06221F !important;
+    border: 1px solid rgba(255, 248, 224, 0.85) !important;
+    font-size: 13.5px !important;
+    font-weight: 800 !important;
+    white-space: nowrap !important;
+    box-shadow: 0 4px 12px rgba(224, 171, 64, 0.28) !important;
+    cursor: pointer !important;
+  }
+  body.home-wf .wf-mid-account--desktop:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+}
+
+/* Search Popover matches Obsidian-Emerald theme */
+body.home-wf .wf-search-popover {
+  background: linear-gradient(180deg, #062522 0%, #041A18 100%) !important;
+  border-top: 1px solid rgba(233, 196, 106, 0.22) !important;
+  border-bottom: 1px solid rgba(233, 196, 106, 0.4) !important;
+}
+body.home-wf .wf-search-pop-go {
+  background: #08332F !important;
+  color: #FFE49E !important;
+}
+
+/* Row 3: FILTERS ONLY — Crisp Porcelain Ivory-Pearl Strip */
+body.home-wf .wf-catbar--filters-only {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F7F1E5 100%) !important;
+  border-top: 1px solid rgba(233, 196, 106, 0.55) !important;
+  border-bottom: 1.5px solid #DECAA3 !important;
+  box-shadow: 0 4px 12px rgba(6, 36, 33, 0.08) !important;
+}
+body.home-wf .wf-catbar__inner--filters {
+  min-height: 44px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+body.home-wf .wf-catbar__scroll--filters {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
+  padding: 5px 0 !important;
+}
+body.home-wf .wf-catbar__scroll--filters::-webkit-scrollbar {
+  display: none;
+}
+body.home-wf .wf-cat-links--full {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: clamp(5px, 0.7vw, 12px) !important;
+  flex-wrap: nowrap !important;
+  margin: 0 auto !important;
+}
+body.home-wf .wf-cat-links--full button,
+body.home-wf .wf-cat-links--full a {
+  appearance: none !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #0B3A35 !important;
+  font-size: clamp(13px, 0.92vw, 14.5px) !important;
+  font-weight: 700 !important;
+  padding: 5px clamp(10px, 0.9vw, 15px) !important;
+  border-radius: 999px !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+  transition: all 0.16s ease !important;
+}
+body.home-wf .wf-cat-links--full button:hover,
+body.home-wf .wf-cat-links--full a:hover {
+  background: #E9F3F0 !important;
+  border-color: #B4D7CE !important;
+  color: #062522 !important;
+}
+body.home-wf .wf-cat-links--full button.is-active,
+body.home-wf .wf-cat-links--full button[aria-pressed="true"],
+body.home-wf .wf-cat-links--full a.is-active {
+  background: linear-gradient(135deg, #07332F, #0E544C) !important;
+  color: #FFE49E !important;
+  border-color: #D4A447 !important;
+  box-shadow: 0 3px 10px rgba(7, 51, 47, 0.24) !important;
+}
+
+/* Fix Hero slide dots container alignment */
+body.home-wf .wf-launch-dots {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  padding: 6px 12px !important;
+  border-radius: 999px !important;
+  background: rgba(6, 30, 27, 0.58) !important;
+  border: 1px solid rgba(245, 217, 142, 0.35) !important;
+  backdrop-filter: blur(6px) !important;
+  width: auto !important;
+}
+body.home-wf .wf-launch-dots button {
+  position: static !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+}
+
+/* Mobile Header & Drawer consistency */
+@media (max-width: 820px) {
+  body.home-wf .wf-mid-account--desktop {
+    display: none !important;
+  }
+  body.home-wf .wf-icon-btn--account {
+    display: inline-flex !important;
+  }
+  body.home-wf .wf-nav--middle {
+    position: absolute !important;
+    top: 100% !important;
+    left: 0 !important;
+    right: 0 !important;
+    z-index: 60 !important;
+    background: #062522 !important;
+    border-bottom: 2px solid #D9A645 !important;
+  }
+  body.home-wf .wf-catbar__scroll--filters {
+    justify-content: flex-start !important;
+  }
+  body.home-wf .wf-cat-links--full {
+    justify-content: flex-start !important;
+    margin: 0 !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+  body.home-wf .wf-cat-links--full button,
+  body.home-wf .wf-cat-links--full a {
+    background: #FFFFFF !important;
+    border: 1px solid #DDD0B8 !important;
+    padding: 4px 12px !important;
+    font-size: 13px !important;
+  }
+}
+
+/* =====================================================================
+   Section 19: Original Warm Walnut + Gold + Ivory Main Background
+               Enriched with Tasteful Multi-Color Accents
+               (Terracotta-Copper · Emerald · Saffron Amber · Sapphire)
+   ===================================================================== */
+
+/* Row 1: Original Deep Espresso-Walnut Announcement Bar */
+body.home-wf .wf-announce {
+  background: linear-gradient(90deg, #160E08 0%, #24160D 50%, #160E08 100%) !important;
+  border-bottom: 1px solid rgba(212, 170, 99, 0.28) !important;
+  color: #F4EADB !important;
+}
+body.home-wf .wf-announce__code {
+  background: linear-gradient(135deg, #F4C45D, #D98A1F) !important;
+  color: #1F1208 !important;
+}
+body.home-wf .wf-mii-mini {
+  background: rgba(19, 136, 8, 0.22) !important;
+  border: 1px solid rgba(232, 199, 133, 0.45) !important;
+  color: #FFF7E4 !important;
+}
+
+/* Row 2: Original Rich Walnut Brown Header with Vivid Color Accents */
+body.home-wf .wf-header {
+  background: linear-gradient(90deg, #21140C 0%, #331F14 52%, #24160D 100%) !important;
+  border-bottom: 1px solid rgba(212, 170, 99, 0.38) !important;
+  box-shadow: 0 10px 26px rgba(20, 12, 6, 0.28) !important;
+}
+body.home-wf .wf-brand .brand__mark {
+  background: linear-gradient(145deg, #F7DF9E 0%, #C89646 65%, #9B6B27 100%) !important;
+  color: #24150C !important;
+}
+body.home-wf .wf-brand .brand__name {
+  color: #FCF4E6 !important;
+}
+body.home-wf .wf-nav--middle a {
+  color: rgba(252, 244, 230, 0.94) !important;
+}
+body.home-wf .wf-nav--middle a:hover {
+  color: #FFE097 !important;
+  background: rgba(232, 199, 133, 0.14) !important;
+}
+/* Emerald + Gold accent pill for Pay Now inside the walnut middle bar */
+body.home-wf .wf-nav--middle a.wf-nav-pay {
+  background: linear-gradient(135deg, #0E5C45 0%, #167A5B 100%) !important;
+  border: 1px solid rgba(242, 206, 122, 0.78) !important;
+  color: #FFF8E6 !important;
+  box-shadow: 0 3px 10px rgba(14, 92, 69, 0.35) !important;
+}
+body.home-wf .wf-nav--middle a.wf-nav-pay:hover {
+  background: linear-gradient(135deg, #137356 0%, #1C8F6A 100%) !important;
+  color: #FFFFFF !important;
+}
+/* Copper-Gold accent on search icon hover */
+body.home-wf .wf-icon-btn--search {
+  background: rgba(232, 199, 133, 0.14) !important;
+  border-color: rgba(232, 199, 133, 0.48) !important;
+  color: #F6DC97 !important;
+}
+body.home-wf .wf-icon-btn--search:hover,
+body.home-wf .wf-icon-btn--search.is-active {
+  background: linear-gradient(135deg, #C75223, #E08A24) !important;
+  border-color: #F7DF9E !important;
+  color: #FFFFFF !important;
+}
+/* Subtle Terracotta-Copper badge on wishlist */
+body.home-wf .wf-icon-badge {
+  background: #C2410C !important;
+  color: #FFFFFF !important;
+}
+/* Search Popover matches classic walnut */
+body.home-wf .wf-search-popover {
+  background: linear-gradient(180deg, #24160E 0%, #1B110A 100%) !important;
+  border-top-color: rgba(212, 170, 99, 0.25) !important;
+  border-bottom-color: rgba(212, 170, 99, 0.42) !important;
+}
+body.home-wf .wf-search-pop-go {
+  background: linear-gradient(135deg, #2A1B12, #4A2E1D) !important;
+  color: #F4D28A !important;
+}
+@media (max-width: 820px) {
+  body.home-wf .wf-nav--middle {
+    background: #23150D !important;
+    border-bottom: 2px solid #C89646 !important;
+  }
+}
+
+/* Row 3: Filters Only — Warm Ivory with Walnut + Emerald & Terracotta Accents */
+body.home-wf .wf-catbar--filters-only {
+  background: linear-gradient(90deg, #FAF4EA 0%, #FFFDF8 50%, #F4EFE6 100%) !important;
+  border-top: 1px solid rgba(196, 149, 72, 0.45) !important;
+  border-bottom: 1.5px solid #DFCCA8 !important;
+}
+body.home-wf .wf-cat-links--full button,
+body.home-wf .wf-cat-links--full a {
+  color: #2A1B12 !important;
+}
+body.home-wf .wf-cat-links--full button:hover,
+body.home-wf .wf-cat-links--full a:hover {
+  background: #F4E9D6 !important;
+  border-color: #D2B27A !important;
+  color: #1F120A !important;
+}
+body.home-wf .wf-cat-links--full button.is-active,
+body.home-wf .wf-cat-links--full button[aria-pressed="true"],
+body.home-wf .wf-cat-links--full a.is-active {
+  background: linear-gradient(135deg, #2A1B12 0%, #0E5C45 100%) !important;
+  color: #FFE8A8 !important;
+  border-color: #C89646 !important;
+  box-shadow: 0 3px 10px rgba(42, 27, 18, 0.24) !important;
+}
+
+/* Hero Section: Warm Walnut-Espresso Base + Layered Emerald & Saffron-Gold Accents */
+body.home-wf .wf-hero {
+  background: #24160E !important;
+}
+body.home-wf .wf-slide-shade {
+  background:
+    linear-gradient(
+      95deg,
+      rgba(29, 17, 10, 0.88) 0%,
+      rgba(42, 25, 14, 0.68) 38%,
+      rgba(16, 56, 44, 0.20) 70%,
+      rgba(24, 15, 9, 0.42) 100%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(24, 14, 8, 0.62) 0%,
+      rgba(24, 14, 8, 0.08) 45%,
+      rgba(24, 14, 8, 0.20) 100%
+    ) !important;
+}
+body.home-wf .wf-slide-copy .tag {
+  background: linear-gradient(135deg, rgba(14, 92, 69, 0.88), rgba(19, 110, 82, 0.78)) !important;
+  border: 1px solid rgba(244, 206, 116, 0.82) !important;
+  color: #FFF4D2 !important;
+}
+body.home-wf .wf-slide-btn {
+  background: linear-gradient(135deg, #FFE28E 0%, #EBA930 55%, #C75D1A 100%) !important;
+  color: #1B1007 !important;
+  border: 1px solid rgba(255, 243, 205, 0.9) !important;
+  box-shadow: 0 8px 24px rgba(199, 93, 26, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+}
+body.home-wf .wf-slide-btn:hover {
+  box-shadow: 0 12px 28px rgba(199, 93, 26, 0.48) !important;
+}
+body.home-wf .wf-hero-arrow {
+  background: rgba(34, 21, 13, 0.64) !important;
+  border-color: rgba(232, 199, 133, 0.6) !important;
+  color: #F6DC97 !important;
+}
+body.home-wf .wf-hero-arrow:hover {
+  background: linear-gradient(135deg, #E8C06A, #C75D1A) !important;
+  color: #FFFFFF !important;
+}
+body.home-wf .wf-launch-dots {
+  background: rgba(30, 18, 11, 0.62) !important;
+  border-color: rgba(232, 199, 133, 0.42) !important;
+}
+
+/* Below-Hero Compact Strip: Warm Ivory Base + Multi-Color Accent Medallions */
+body.home-wf .wf-info-strip {
+  background: linear-gradient(180deg, #F5EFE4 0%, #FAF7F2 100%) !important;
+  border-bottom: 1px solid #E5D6BE !important;
+}
+body.home-wf .wf-promo-card {
+  background: linear-gradient(135deg, #FFFBF3 0%, #FFF4E6 60%, #F2F9F6 100%) !important;
+  border: 1px solid #E3CDA9 !important;
+}
+body.home-wf .wf-promo-badge {
+  background: linear-gradient(135deg, #B84214 0%, #D97706 100%) !important;
+  color: #FFFDF7 !important;
+  border: 1px solid rgba(255, 232, 186, 0.6) !important;
+}
+body.home-wf .wf-cd-box b {
+  color: #2A1B12 !important;
+}
+body.home-wf .wf-cd-sep {
+  color: #B84214 !important;
+}
+body.home-wf .wf-promo-offer-text {
+  color: #0E6245 !important;
+}
+body.home-wf .wf-why-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FCF8F0 100%) !important;
+  border: 1px solid #E2D1B5 !important;
+}
+body.home-wf .wf-why-card__title {
+  color: #2A1B12 !important;
+}
+
+/* Subtle 4-color trust icon medallions (Gold, Terracotta-Copper, Royal Sapphire, Forest Emerald) */
+body.home-wf .wf-why-item:nth-child(1) .wf-why-icon {
+  background: #FEF3C7 !important;
+  border-color: #E5B95C !important;
+  color: #9A6700 !important;
+}
+body.home-wf .wf-why-item:nth-child(2) .wf-why-icon {
+  background: #FFEDD5 !important;
+  border-color: #E79B67 !important;
+  color: #B84214 !important;
+}
+body.home-wf .wf-why-item:nth-child(3) .wf-why-icon {
+  background: #E0F2FE !important;
+  border-color: #7DB8E3 !important;
+  color: #0F4C81 !important;
+}
+body.home-wf .wf-why-item:nth-child(4) .wf-why-icon {
+  background: #DCFCE7 !important;
+  border-color: #6CC48E !important;
+  color: #0E5C45 !important;
+}
+body.home-wf .wf-why-item {
+  background: #FFFFFF !important;
+  border-color: #EDE1CD !important;
+}
+
+
+
+
 
 
