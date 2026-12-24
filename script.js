@@ -1,6 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 import { renderProductDetailPage } from './pdp.js?v=7';
-const supabase = createClient('https://txueuktoagvcidwdxjxe.supabase.co','sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI',{auth:{storageKey:'rfm-auth-customer',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const SB_URL='https://txueuktoagvcidwdxjxe.supabase.co';
+const SB_KEY='sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
+const supabase = createClient(SB_URL,SB_KEY,{auth:{storageKey:'rfm-auth-customer',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 function safeUrl(raw,fallback='#'){
  const s=String(raw??'').trim();
  if(!s)return fallback;
@@ -84,11 +86,95 @@ const VIEW_CATALOGUE=new URLSearchParams(location.search).get('view')==='catalog
 const isCatalogue=()=>(VIEW_CATALOGUE&&STORE.catalogue_enabled!==false)||STORE.home_mode==='catalogue';
 const showPrices=()=>!isCatalogue()&&STORE.show_prices!==false;
 const cartOn=()=>!isCatalogue()&&STORE.cart_enabled!==false;
-async function loadStorefront(){
- try{const {data}=await supabase.from('site_settings').select('value').eq('key','storefront').maybeSingle();
-  let v=data?.value;if(typeof v==='string'){try{v=JSON.parse(v);}catch{v=null;}}if(v&&typeof v==='object')Object.assign(STORE,v);}catch(e){}
+const PUBLIC_PRODUCTS_SELECT='id,category_id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,stock_qty,categories(name),product_images(url,alt,sort_order)';
+const PUBLIC_SETTINGS_KEYS=['storefront','website_banners','website_rooms','website_nav_menu','website_product_order','website_sections','website_product_reviews','website_product_thumbnails','website_product_merch','website_announcement','website_promo_strip'];
+let publicCataloguePromise=null;
+async function fetchPublicCatalogue(){
+ if(publicCataloguePromise)return publicCataloguePromise;
+ publicCataloguePromise=(async()=>{
+  // 1) Try same-origin Express proxy or direct Supabase REST (no auth Web Lock contention)
+  const restHeaders={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY};
+  const inList=PUBLIC_SETTINGS_KEYS.map(k=>`"${k}"`).join(',');
+  const prodUrl=`${SB_URL}/rest/v1/products?select=${encodeURIComponent(PUBLIC_PRODUCTS_SELECT)}&is_active=eq.true&order=is_featured.desc,created_at.desc`;
+  const setUrl=`${SB_URL}/rest/v1/site_settings?select=key,value&key=in.(${encodeURIComponent(inList)})`;
+  try{
+   const [pRes,sRes]=await Promise.all([
+    fetch(prodUrl,{headers:restHeaders,cache:'no-store'}),
+    fetch(setUrl,{headers:restHeaders,cache:'no-store'})
+   ]);
+   if(pRes.ok){
+    const products=await pRes.json();
+    const settings=sRes.ok?await sRes.json():[];
+    if(Array.isArray(products))return {products,settings:Array.isArray(settings)?settings:[]};
+   }
+  }catch{}
+  // 2) Fallback: server-side /api/catalogue proxy
+  try{
+   const r=await fetch('/api/catalogue',{cache:'no-store'});
+   if(r.ok){
+    const j=await r.json();
+    if(j&&Array.isArray(j.products))return {products:j.products,settings:Array.isArray(j.settings)?j.settings:[]};
+   }
+  }catch{}
+  // 3) Final fallback: supabase-js client
+  const [pOut,sOut]=await Promise.all([
+   supabase.from('products').select(PUBLIC_PRODUCTS_SELECT).eq('is_active',true).order('is_featured',{ascending:false}).order('created_at',{ascending:false}),
+   supabase.from('site_settings').select('key,value').in('key',PUBLIC_SETTINGS_KEYS)
+  ]);
+  if(pOut.error)throw pOut.error;
+  return {products:Array.isArray(pOut.data)?pOut.data:[],settings:Array.isArray(sOut.data)?sOut.data:[]};
+ })();
+ publicCataloguePromise.catch(()=>{publicCataloguePromise=null;});
+ return publicCataloguePromise;
+}
+function applyStorefrontSetting(rawVal){
+ let v=rawVal;
+ if(typeof v==='string'){try{v=JSON.parse(v);}catch{v=null;}}
+ if(v&&typeof v==='object'&&!Array.isArray(v))Object.assign(STORE,v);
  document.documentElement.classList.toggle('is-catalogue',isCatalogue());
  const po=document.getElementById('pay-online-opt');if(po)po.hidden=!cartOn();
+}
+function normalizeLiveProduct(p){
+ const rawPrice=p.price;
+ const parsed=(rawPrice!==null&&rawPrice!==undefined&&rawPrice!==''&&Number.isFinite(Number(rawPrice))&&Number(rawPrice)>0)?Number(rawPrice):null;
+ const isQuote=p.price_type==='quote';
+ const finalPrice=isQuote?null:parsed;
+ const finalType=isQuote?'quote':(finalPrice!=null?'fixed':(p.price_type||'quote'));
+ const imgs=Array.isArray(p.product_images)?p.product_images.slice().sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0)):[];
+ const catName=p.categories?.name||p.category||'Furniture';
+ return {
+  id:p.id,
+  category_id:p.category_id,
+  name:String(p.name||'Furniture'),
+  slug:p.slug,
+  room:resolveProductRoom(catName,p.category_id),
+  category:catName,
+  space_type:p.space_type||'indoor',
+  detail:p.short_description||p.description||'Contact us for product details',
+  description:p.description||p.short_description||'Contact our showroom for complete product details.',
+  material:p.material||'Please enquire',
+  dimensions:p.dimensions||'Made to suit your space',
+  colors:Array.isArray(p.colors)?p.colors:[],
+  customization:p.customization||'Please enquire about customisation.',
+  delivery_estimate:p.delivery_estimate||'To be confirmed by showroom',
+  price_type:finalType,
+  price:finalPrice,
+  sales_mode:p.sales_mode||'enquiry',
+  size_options:Array.isArray(p.size_options)?p.size_options:[],
+  stock_qty:p.stock_qty==null?null:Number(p.stock_qty),
+  image:imgs[0]?.url||DEMO_PRODUCT_IMAGES[p.slug]||null,
+  images:imgs,
+  badge:p.is_bestseller?'Bestseller':p.is_featured?'Featured':''
+ };
+}
+async function loadStorefront(){
+ try{
+  const {settings}=await fetchPublicCatalogue();
+  const row=settings.find(x=>x.key==='storefront');
+  applyStorefrontSetting(row?.value);
+ }catch(e){
+  document.documentElement.classList.toggle('is-catalogue',isCatalogue());
+ }
 }
 const ROOM_HI={All:'सभी',Living:'बैठक',Bedroom:'बेडरूम',Dining:'डाइनिंग',Office:'ऑफिस',Kids:'बच्चों का',Doors:'दरवाज़े'};
 const ROOM_EN={All:'All',Living:'Living',Bedroom:'Bedroom',Dining:'Dining',Office:'Office',Kids:'Kids',Doors:'Doors'};
@@ -435,8 +521,8 @@ function getProductMerchData(product){
 }
 async function loadWebsiteMedia(){
  try{
-  const {data,error}=await supabase.from('site_settings').select('key,value').in('key',['website_banners','website_rooms','website_nav_menu','website_product_order','website_sections','website_product_reviews','website_product_thumbnails','website_product_merch','website_announcement','website_promo_strip']);
-  if(error||!data?.length)return;
+  const {settings:data}=await fetchPublicCatalogue();
+  if(!Array.isArray(data)||!data.length)return;
   const map=Object.fromEntries(data.map(x=>[x.key,parseSiteSetting(x.value)]));
   if(map.website_announcement&&typeof map.website_announcement==='object'){
    applyAnnouncementBar(map.website_announcement);
@@ -1158,11 +1244,11 @@ function initCatalogueControls(){
 }
 async function loadStoreProducts(){
  try{
-  await loadStorefront();
-  const {data,error}=await supabase.from('products').select('id,category_id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,stock_qty,categories(name),product_images(url,alt,sort_order)').eq('is_active',true).order('is_featured',{ascending:false}).order('created_at',{ascending:false});
-  if(error)throw error;
+  const {products:data,settings}=await fetchPublicCatalogue();
+  const sfRow=(settings||[]).find(x=>x.key==='storefront');
+  applyStorefrontSetting(sfRow?.value);
   if(!data?.length){PRODUCTS.splice(0,PRODUCTS.length);renderProducts();return;}
-  const live=data.map(p=>({id:p.id,category_id:p.category_id,name:p.name,slug:p.slug,room:resolveProductRoom(p.categories?.name,p.category_id),category:p.categories?.name||'Furniture',space_type:p.space_type||'indoor',detail:p.short_description||p.description||'Contact us for product details',description:p.description||p.short_description||'Contact our showroom for complete product details.',material:p.material||'Please enquire',dimensions:p.dimensions||'Made to suit your space',colors:Array.isArray(p.colors)?p.colors:[],customization:p.customization||'Please enquire about customisation.',delivery_estimate:p.delivery_estimate||'To be confirmed by showroom',price_type:p.price_type,price:p.price_type==='quote'?null:p.price,sales_mode:p.sales_mode||'enquiry',size_options:Array.isArray(p.size_options)?p.size_options:[],stock_qty:p.stock_qty==null?null:Number(p.stock_qty),image:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))[0]?.url||DEMO_PRODUCT_IMAGES[p.slug]||null,images:p.product_images?.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))||[],badge:p.is_bestseller?'Bestseller':p.is_featured?'Featured':''}));
+  const live=data.map(normalizeLiveProduct);
   PRODUCTS.splice(0,PRODUCTS.length,...live);
   applyProductOrder();
   renderProducts();

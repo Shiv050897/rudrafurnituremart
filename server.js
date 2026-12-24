@@ -260,6 +260,57 @@ app.patch('/api/referral-leads/:code', (req, res) => {
   return res.json({ ok: true });
 });
 
+// Public catalogue proxy fallback (anon publishable key only; bypasses client-side auth lock/network issues)
+const CATALOGUE_SETTINGS_KEYS = [
+  'storefront',
+  'website_banners',
+  'website_rooms',
+  'website_nav_menu',
+  'website_product_order',
+  'website_sections',
+  'website_product_reviews',
+  'website_product_thumbnails',
+  'website_product_merch',
+  'website_announcement',
+  'website_promo_strip',
+];
+const CATALOGUE_SELECT = 'id,category_id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,stock_qty,categories(name),product_images(url,alt,sort_order)';
+let catalogueCache = { ts: 0, payload: null };
+
+app.get('/api/catalogue', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const fresh = req.query.fresh === '1';
+  if (!fresh && catalogueCache.payload && Date.now() - catalogueCache.ts < 5000) {
+    return res.json(catalogueCache.payload);
+  }
+  try {
+    const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
+    const inList = CATALOGUE_SETTINGS_KEYS.map((k) => `"${k}"`).join(',');
+    const prodUrl = `${SUPABASE_URL}/rest/v1/products?select=${encodeURIComponent(CATALOGUE_SELECT)}&is_active=eq.true&order=is_featured.desc,created_at.desc`;
+    const setUrl = `${SUPABASE_URL}/rest/v1/site_settings?select=key,value&key=in.(${encodeURIComponent(inList)})`;
+    const [pRes, sRes] = await Promise.all([
+      fetch(prodUrl, { headers, signal: AbortSignal.timeout(8000) }),
+      fetch(setUrl, { headers, signal: AbortSignal.timeout(8000) }),
+    ]);
+    if (!pRes.ok) throw new Error(`Supabase products HTTP ${pRes.status}`);
+    const products = await pRes.json();
+    const settings = sRes.ok ? await sRes.json() : [];
+    const payload = {
+      ok: true,
+      products: Array.isArray(products) ? products : [],
+      settings: Array.isArray(settings) ? settings : [],
+    };
+    catalogueCache = { ts: Date.now(), payload };
+    return res.json(payload);
+  } catch (err) {
+    console.error('/api/catalogue error:', err?.message || err);
+    if (catalogueCache.payload) {
+      return res.json({ ...catalogueCache.payload, stale: true });
+    }
+    return res.status(502).json({ ok: false, error: 'Could not reach live catalogue.' });
+  }
+});
+
 app.use(
   express.static(__dirname, {
     extensions: ['html'],

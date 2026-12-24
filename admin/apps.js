@@ -2,10 +2,10 @@
 const T = (en, hi) => `<span class="L-en">${en}</span><span class="L-hi">${hi}</span>`;
 const SITE = window.location.origin;
 const APPS = [
-  { key: 'works', url: `${SITE}/works/`, icon: '../works/icon-192.png?v=3', name: ['🟢 RUDRA WORKS (Carpenter)', '🟢 रुद्र वर्क्स (केवल सीनियर कारीगर)'],
-    who: ['For the Senior Carpenter only — Green logo, separate app & separate login.', 'केवल सीनियर कारीगर के लिए — हरा लोगो, अलग ऐप और अलग लॉगिन।'],
+  { key: 'works', url: `${SITE}/works/`, icon: '../works/icon-192.png?v=3', name: ['🟢 RUDRA WORKS (Rudra Chief)', '🟢 रुद्र वर्क्स (केवल Rudra Chief)'],
+    who: ['For Rudra Chief only — Green logo, separate app & separate login.', 'केवल Rudra Chief के लिए — हरा लोगो, अलग ऐप और अलग लॉगिन।'],
     does: ['Money In, Money Out, Attendance & Wages, 12 Expense Categories, 10 Ledgers & 10 Reports', 'पैसा आया, पैसा गया, हाजिरी-मजदूरी, 12 खर्च श्रेणियाँ, 10 खाते और 10 रिपोर्ट'],
-    share: 'RUDRA WORKS ऐप (हरा लोगो · केवल सीनियर कारीगर · रुद्र फ़र्नीचर मार्ट) खोलें और Chrome में “ऐप इंस्टॉल करें” दबाएँ: ' },
+    share: 'RUDRA WORKS ऐप (हरा लोगो · केवल Rudra Chief · रुद्र फ़र्नीचर मार्ट) खोलें और Chrome में “ऐप इंस्टॉल करें” दबाएँ: ' },
   { key: 'mgmt', url: `${SITE}/app/`, icon: '../app/icon-192.png?v=3', name: ['🔵 Rudra MD (Management)', '🔵 रुद्र MD ऐप (MD व एडमिन)'],
     who: ['For MD and Owner only — Royal Blue logo, separate app & separate login with live approvals.', 'केवल MD और एडमिन के लिए — नीला लोगो, अलग ऐप और अलग लॉगिन (मंज़ूरी यहीं)।'],
     does: ['Attendance, cash book, orders, payments, wages, workshop, GST, team', 'हाज़िरी, हिसाब, ऑर्डर, भुगतान, मज़दूरी, वर्कशॉप, GST, टीम'],

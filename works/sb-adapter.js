@@ -150,14 +150,14 @@ async function resolveTeamUser(sb) {
       ok: false,
       _status: 403,
       wrong_app: 'management',
-      error: 'यह ऐप केवल सीनियर कारीगर के लिए है। MD अपने अलग Rudra Management ऐप (/app/) से लॉग इन करें। · This app is only for the Senior Carpenter. Please use the Rudra Management app (/app/).',
+      error: 'यह ऐप केवल Rudra Chief के लिए है। MD अपने अलग Rudra Management ऐप (/app/) से लॉग इन करें। · This app is only for Rudra Chief. Please use the Rudra Management app (/app/).',
     };
   }
   if (!['admin', 'senior_carpenter'].includes(role)) {
     return {
       ok: false,
       _status: 403,
-      error: 'यह ऐप सिर्फ़ रुद्र फ़र्नीचर मार्ट के सीनियर कारीगर के लिए है · Senior carpenter access required',
+      error: 'यह ऐप सिर्फ़ रुद्र फ़र्नीचर मार्ट के Rudra Chief के लिए है · Rudra Chief access required',
     };
   }
 

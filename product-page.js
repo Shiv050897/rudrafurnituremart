@@ -1,6 +1,6 @@
 // Standalone Product Detail Page bootstrap (/product.html?product=...)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=6';
+import { renderProductDetailPage } from './pdp.js?v=7';
 
 const supabase = createClient(
   'https://txueuktoagvcidwdxjxe.supabase.co',
@@ -437,13 +437,42 @@ async function initProductPage() {
   applyCatalogueChrome();
 
   try {
+    const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
+    const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
+    const prodSelect = 'id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,stock_qty,categories(name),product_images(url,alt,sort_order)';
+    const headers = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY };
+    let prodRows = null;
+    let setRows = null;
+
+    try {
+      const [pRes, sRes] = await Promise.all([
+        fetch(`${SB_URL}/rest/v1/products?select=${encodeURIComponent(prodSelect)}&is_active=eq.true&order=is_featured.desc,created_at.desc`, { headers, cache: 'no-store' }),
+        fetch(`${SB_URL}/rest/v1/site_settings?select=key,value&key=in.(%22website_product_reviews%22,%22website_product_thumbnails%22,%22website_product_merch%22)`, { headers, cache: 'no-store' })
+      ]);
+      if (pRes.ok) prodRows = await pRes.json();
+      if (sRes.ok) setRows = await sRes.json();
+    } catch {}
+
+    if (!Array.isArray(prodRows)) {
+      try {
+        const apiRes = await fetch('/api/catalogue', { cache: 'no-store' });
+        if (apiRes.ok) {
+          const j = await apiRes.json();
+          if (j && Array.isArray(j.products)) prodRows = j.products;
+          if (!Array.isArray(setRows) && j && Array.isArray(j.settings)) setRows = j.settings;
+        }
+      } catch {}
+    }
+
     const [prodRes, revRes, setRes] = await Promise.all([
-      supabase
-        .from('products')
-        .select('id,name,slug,short_description,description,material,dimensions,colors,customization,delivery_estimate,price,price_type,price_tier,sales_mode,size_options,space_type,is_featured,is_bestseller,stock_qty,categories(name),product_images(url,alt,sort_order)')
-        .eq('is_active', true)
-        .order('is_featured', { ascending: false })
-        .order('created_at', { ascending: false }),
+      Array.isArray(prodRows)
+        ? Promise.resolve({ data: prodRows, error: null })
+        : supabase
+            .from('products')
+            .select(prodSelect)
+            .eq('is_active', true)
+            .order('is_featured', { ascending: false })
+            .order('created_at', { ascending: false }),
       supabase
         .from('customer_reviews')
         .select('customer_name,overall_rating,product_quality,design_variety,value_for_money,communication,delivery_experience,comment,created_at')
@@ -451,10 +480,12 @@ async function initProductPage() {
         .eq('consent_to_publish', true)
         .order('created_at', { ascending: false })
         .limit(60),
-      supabase
-        .from('site_settings')
-        .select('key,value')
-        .in('key', ['website_product_reviews', 'website_product_thumbnails', 'website_product_merch'])
+      Array.isArray(setRows)
+        ? Promise.resolve({ data: setRows, error: null })
+        : supabase
+            .from('site_settings')
+            .select('key,value')
+            .in('key', ['website_product_reviews', 'website_product_thumbnails', 'website_product_merch'])
     ]);
 
     if (!setRes.error && Array.isArray(setRes.data)) {
@@ -478,9 +509,13 @@ async function initProductPage() {
 
     if (!prodRes.error && Array.isArray(prodRes.data)) {
       allProducts = prodRes.data.map((p) => {
-        const imgs = (p.product_images || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+        const imgs = Array.isArray(p.product_images) ? p.product_images.slice().sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0)) : [];
         const thEntry = productThumbnailsMap[p.id] || (p.slug && productThumbnailsMap[p.slug]) || null;
         const chosenThumbUrl = (thEntry && typeof thEntry.url === 'string' && thEntry.url.trim()) ? thEntry.url.trim() : '';
+        const parsedPrice = (p.price !== null && p.price !== undefined && p.price !== '' && Number.isFinite(Number(p.price)) && Number(p.price) > 0) ? Number(p.price) : null;
+        const isQuote = p.price_type === 'quote';
+        const finalPrice = isQuote ? null : parsedPrice;
+        const finalType = isQuote ? 'quote' : (finalPrice != null ? 'fixed' : (p.price_type || 'quote'));
         return {
           id: p.id,
           name: p.name,
@@ -495,8 +530,8 @@ async function initProductPage() {
           colors: Array.isArray(p.colors) ? p.colors : [],
           customization: p.customization || 'Please enquire about customisation.',
           delivery_estimate: p.delivery_estimate || 'To be confirmed by showroom',
-          price_type: p.price_type,
-          price: p.price_type === 'quote' ? null : p.price,
+          price_type: finalType,
+          price: finalPrice,
           sales_mode: p.sales_mode || 'enquiry',
           size_options: Array.isArray(p.size_options) ? p.size_options : [],
           stock_qty: p.stock_qty == null ? null : Number(p.stock_qty),

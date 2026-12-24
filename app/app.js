@@ -73,7 +73,7 @@ function friendly(error) {
 // ---------- login ----------
 let started = false;
 let myRole = 'staff', myEmail = '';
-const ROLE_NAME = { admin: '👑 एडमिन / Admin', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर / Senior carpenter' };
+const ROLE_NAME = { admin: '👑 एडमिन / Admin', staff: '👔 MD', senior_carpenter: '🔨 Rudra Chief' };
 const isOwner = () => myRole === 'admin';
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
@@ -84,7 +84,7 @@ async function start() {
     try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
     try { localStorage.removeItem(MGMT_AUTH_KEY); } catch { /* ignore */ }
     return lock(
-      'यह केवल MD और एडमिन का Rudra Management ऐप है। सीनियर कारीगर अपने अलग RUDRA WORKS ऐप से लॉग इन करें। / This app is only for MD & Admin. Senior Carpenter must use the separate RUDRA WORKS app.',
+      'यह केवल MD और एडमिन का Rudra Management ऐप है। Rudra Chief अपने अलग RUDRA WORKS ऐप से लॉग इन करें। / This app is only for MD & Admin. Rudra Chief must use the separate RUDRA WORKS app.',
       { wrongAppUrl: '/works/', wrongAppLabel: '🛠️ RUDRA WORKS ऐप खोलें (/works/)' }
     );
   }
@@ -479,7 +479,7 @@ const STEP = Object.fromEntries(ORDER_STEPS.map((s) => [s[0], s]));
 const ENQ = { new: ['🆕', 'नई', 'New'], contacted: ['📞', 'बात हुई', 'Called'], quoted: ['💬', 'दाम बताया', 'Price told'], in_progress: ['🔨', 'काम चल रहा', 'In progress'], completed: ['✅', 'पूरा', 'Done'], closed: ['🔒', 'बंद', 'Closed'] };
 const PAYST = { pending: '⏳ पैसे बाक़ी', paid: '✅ पैसे मिले', partial: '🌗 आधे पैसे', refunded: '↩️ लौटाए' };
 const SEG_HINT = {
-  pay: '👆 ग्राहक (वेबसाइट से) या सीनियर कारीगर ने जो पैसे दर्ज किए हैं, वे यहाँ हैं। फ़ोन/बैंक या हाथ में पैसे देखकर ✅ या ❌ दबाएँ। फिर “✅ पक्के हुए” में बिल बनाएँ। <span class="en">Payments sent by customers or collected by the senior carpenter. Check the money, tap ✅ or ❌, then make the bill under Verified.</span>',
+  pay: '👆 ग्राहक (वेबसाइट से) या Rudra Chief ने जो पैसे दर्ज किए हैं, वे यहाँ हैं। फ़ोन/बैंक या हाथ में पैसे देखकर ✅ या ❌ दबाएँ। फिर “✅ पक्के हुए” में बिल बनाएँ। <span class="en">Payments sent by customers or collected by Rudra Chief. Check the money, tap ✅ or ❌, then make the bill under Verified.</span>',
   enq: '👆 ग्राहक को कॉल या WhatsApp करें, फिर बटन से बताएँ क्या हुआ। <span class="en">Call or WhatsApp, then tap what happened.</span>',
   ord: '👆 किसी भी ऑर्डर पर टैप करें — सारी जानकारी और बटन खुलेंगे। <span class="en">Tap any order to open full details &amp; actions.</span>',
 };
@@ -959,7 +959,7 @@ async function renderPayments(q = '') {
   const allRows = data || [];
   const rows = q ? allRows.filter((p) => [p.order_number, p.customer_name, p.phone, p.ref, p.invoice].some((v) => String(v || '').toLowerCase().includes(q))) : allRows;
   await upiId();
-  const WHO = { admin: 'एडमिन', staff: 'MD', senior_carpenter: 'सीनियर कारीगर' };
+  const WHO = { admin: 'एडमिन', staff: 'MD', senior_carpenter: 'Rudra Chief' };
   const by = (p) => p.collected_by_role ? `🏢 कंपनी को मिला · Received by the company <small>(${esc(p.collected_by_email)})</small>` : '🌐 ग्राहक ने वेबसाइट से भेजा · sent by customer';
   box.innerHTML = tabs + (rows.map((p, pIdx) => {
     const after = paySub === 'pending' ? Number(p.paid) + Number(p.amount) : Number(p.paid); const bal = Math.max(0, Number(p.total) - after);
@@ -4142,7 +4142,7 @@ $('#watt-day').querySelectorAll('[data-d]').forEach((b) => b.addEventListener('c
 // ---------- owner: change history ----------
 const TABLE_HI = { orders: '🛒 ऑर्डर', order_items: '🛋️ ऑर्डर का सामान', customer_payment_submissions: '💳 भुगतान', shop_cashbook: '💰 हिसाब', shop_workers: '👥 कारीगर', shop_worker_payments: '👷 मज़दूरी', shop_attendance: '✅ हाज़िरी', products: '🛋️ सामान', categories: '📂 श्रेणी', bill_requests: '🧾 बिल', admin_users: '🔑 टीम', staff_invites: '🔑 टीम न्योता', site_settings: '⚙️ सेटिंग', coupons: '🎟️ कूपन', banners: '🖼️ बैनर', custom_inquiries: '📝 पूछताछ', customer_reviews: '⭐ राय', testimonials: '💬 ग्राहक बोले', gallery_items: '📷 गैलरी' };
 const ACT_HI = { INSERT: ['➕', 'जोड़ा', 'Added'], UPDATE: ['✏️', 'बदला', 'Changed'], DELETE: ['🗑️', 'हटाया', 'Deleted'] };
-const WHO_HI = { admin: '👑 एडमिन', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
+const WHO_HI = { admin: '👑 एडमिन', staff: '👔 MD', senior_carpenter: '🔨 Rudra Chief', customer: '🙋 ग्राहक', website: '🌐 वेबसाइट', system: '⚙️ सिस्टम' };
 const HIDE_KEYS = new Set(['id', 'created_at', 'updated_at', 'created_by', 'marked_by', 'user_id', 'search_vector']);
 let histBefore = null;
 const short = (v) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return esc(String(t ?? '—').slice(0, 80)); };
@@ -7321,7 +7321,7 @@ async function loadPlanTeam() {
   ]);
   if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const by = {}; (data || []).filter((r) => !isTaggedRwPlan(r.title)).forEach((r) => { (by[r.user_id] = by[r.user_id] || []).push(r); });
-  const WHO = { admin: '👑 एडमिन', staff: '👔 MD', senior_carpenter: '🔨 सीनियर कारीगर' };
+  const WHO = { admin: '👑 एडमिन', staff: '👔 MD', senior_carpenter: '🔨 Rudra Chief' };
   const ppl = (people || []).filter((p) => by[p.id]).concat(Object.keys(by).filter((id) => !(people || []).some((p) => p.id === id)).map((id) => ({ id, email: '', role: '' })));
   box.innerHTML = ppl.length ? `<div class="list">${ppl.map((p) => { const rs = by[p.id]; const dn = rs.filter((r) => r.status === 'done').length;
       return `<div class="item"><div class="item-top"><div><div class="item-name">${esc(p.name || (p.email || '').split('@')[0] || 'टीम')}</div><div class="item-sub">${WHO[p.role] || ''}</div></div><span class="pill ${dn === rs.length ? 'ok' : 'warn'}">✅ ${dn} / ${rs.length}</span></div>

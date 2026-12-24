@@ -541,7 +541,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
           ok: false,
           status: 403,
           wrong_app: 'management',
-          error: 'यह ऐप केवल सीनियर कारीगर के लिए है। MD अपने अलग Rudra Management ऐप (/app/) से लॉग इन करें। · This app is only for the Senior Carpenter. Please use the Rudra Management app (/app/).',
+          error: 'यह ऐप केवल Rudra Chief के लिए है। MD अपने अलग Rudra Management ऐप (/app/) से लॉग इन करें। · This app is only for Rudra Chief. Please use the Rudra Management app (/app/).',
         };
       }
       const nameFromEmail = String(user.user_metadata?.full_name || user.user_metadata?.name || (user.email || '').split('@')[0] || 'Worker').trim();

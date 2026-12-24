@@ -5,7 +5,7 @@ const FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/team-admin';
 const PROD_PROXY_FN = 'https://rudrafurnituremart.com/api/team-admin';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
 const PROXY_FN = '/api/team-admin';
-const ROLE = { staff: ['👔', 'MD', 'MD'], senior_carpenter: ['🔨', 'सीनियर कारीगर', 'Senior carpenter'], admin: ['👑', 'एडमिन', 'Admin'] };
+const ROLE = { staff: ['👔', 'MD', 'MD'], senior_carpenter: ['🔨', 'Rudra Chief', 'Rudra Chief'], admin: ['👑', 'एडमिन', 'Admin'] };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (t) => t ? new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 

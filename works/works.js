@@ -1321,7 +1321,7 @@ function renderTopbar() {
         <img class="rw-brand-img" src="icon-192.png?v=3" alt="RW">
         <div class="rw-brand-text">
           <strong>RUDRA WORKS</strong>
-          <span>सीनियर कारीगर ऐप</span>
+          <span>Rudra Chief ऐप</span>
         </div>
       </a>
       <a class="rw-web-btn" href="/?view=catalogue" target="_blank" rel="noopener" aria-label="वेबसाइट खोलें" title="वेबसाइट खोलें">
@@ -1405,9 +1405,9 @@ function renderLogin(root) {
       <div style="width:100%;max-width:420px;display:grid;gap:14px">
         <form class="rw-auth-card" id="rw-login-form">
           <div class="rw-login-logo"><img src="icon-192.png?v=3" alt="RUDRA WORKS" width="84" height="84"></div>
-          <div class="rw-role-pill">🛠️ सीनियर कारीगर ऐप · Green Edition</div>
+          <div class="rw-role-pill">🛠️ Rudra Chief ऐप · Green Edition</div>
           <h1>RUDRA WORKS</h1>
-          <p>🔨 सीनियर कारीगर लॉगिन · Senior Carpenter App Only</p>
+          <p>🔨 Rudra Chief लॉगिन · Rudra Chief App Only</p>
           <div class="rw-field">
             <label>ईमेल (Email)</label>
             <input type="email" id="rw-email" autocomplete="username" required placeholder="carpenter@rudrafurniture.com">
@@ -1416,7 +1416,7 @@ function renderLogin(root) {
             <label>पासवर्ड (Password)</label>
             <input type="password" id="rw-pass" autocomplete="current-password" required placeholder="••••••••">
           </div>
-          <button type="submit" class="rw-btn primary full" id="rw-login-go">🔓 कारीगर लॉग इन करें</button>
+          <button type="submit" class="rw-btn primary full" id="rw-login-go">🔓 Rudra Chief लॉग इन करें</button>
           <p class="rw-hint" id="rw-login-err" style="color:var(--danger);font-weight:700;margin-top:10px">${esc(state.loginError || '')}</p>
           ${state.wrongAppUrl ? `<a class="rw-btn soft full" href="${esc(state.wrongAppUrl)}" style="margin-top:8px;text-decoration:none;text-align:center">${esc(state.wrongAppLabel || 'सही ऐप खोलें')}</a>` : ''}
           <p class="rw-hint" style="margin:12px 0 0;text-align:center;border-top:1px dashed var(--line-strong);padding-top:10px">
