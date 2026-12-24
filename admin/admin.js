@@ -209,7 +209,7 @@ async function loadCustomerPayments(){
  const receipt=['*RUDRA FURNITURE MART · रुद्र फ़र्नीचर मार्ट*','✅ *भुगतान प्राप्त हुआ / Payment received*','', 'नमस्ते '+(p.orders?.customer_name||'')+' जी,','Order: '+(p.orders?.order_number||''),'Installment received: '+money(p.amount,'fixed'),'Payment date: '+new Date(p.submitted_at||Date.now()).toLocaleDateString('en-IN'),'Total order value: '+money(total,'fixed'),'Total paid so far: '+money(paid,'fixed'),'Remaining balance: '+money(balance,'fixed'),'','आपके भुगतान के लिए धन्यवाद!','Rudra Furniture Mart · Jaunpur · Since 1999'].join('\\n');
  addWhatsAppAction(controls,p.phone||p.orders?.phone,receipt,'💬 Send payment receipt on WhatsApp');
  alert(vr.payment_status==='paid'?'✅ पूरा भुगतान वेरिफ़ाई हो गया — अब एडमिन बिल बना सकते हैं / Full payment verified — Admin can now generate bill.':'✅ वेरिफ़ाई — बाक़ी / Partial payment verified — Balance: ₹'+vr.balance);
- }loadCustomerPayments();loadOrders?.();loadBillRequests?.();});controls.append(btn);});row.append(info,controls);root.append(row);});
+ }else{loadCustomerPayments();}loadOrders?.();loadBillRequests?.();});controls.append(btn);});row.append(info,controls);root.append(row);});
 }
 $('#refresh-customer-payments')?.addEventListener('click',loadCustomerPayments);
 
