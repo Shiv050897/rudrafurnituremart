@@ -1,6 +1,6 @@
 // Standalone Product Detail Page bootstrap (/product.html?product=...)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { renderProductDetailPage } from './pdp.js?v=9';
+import { renderProductDetailPage } from './pdp.js?v=6';
 
 const supabase = createClient(
   'https://txueuktoagvcidwdxjxe.supabase.co',

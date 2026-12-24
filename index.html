@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Mukta:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=wf37">
+  <link rel="stylesheet" href="styles.css?v=wf35">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="रुद्र फ़र्नीचर मार्ट"></head>
 <body class="home-wf">
 
@@ -682,12 +682,12 @@
   <button type="button" class="floating-cart" id="floating-cart" hidden aria-label="Open shopping cart">🛒 <span>Cart</span> <b id="floating-cart-count">0</b></button>
 
   <div class="commerce-overlay commerce-overlay--pdp" id="product-modal" hidden><div class="commerce-panel product-detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div id="product-detail-content"></div></div></div>
-  <div class="commerce-overlay" id="cart-modal" hidden><div class="commerce-panel cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-title"><button class="commerce-close" type="button" data-close="cart-modal" aria-label="Close">×</button><div class="eyebrow">आपकी पसंद · YOUR CART</div><h2 id="cart-title">शॉपिंग कार्ट · Shopping Cart</h2><div id="cart-items"></div><div id="cart-summary"></div><button class="btn btn--green btn--lg cart-checkout-btn" id="checkout-start" type="button">आगे बढ़ें — चेकआउट करें · Checkout →</button><p class="muted cart-hint">आगे बढ़कर अपना नाम, पता लिखें और ऑनलाइन भुगतान (Pay Now) या कैश ऑन डिलीवरी से ऑर्डर बुक करें।</p></div></div>
+  <div class="commerce-overlay" id="cart-modal" hidden><div class="commerce-panel cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-title"><button class="commerce-close" type="button" data-close="cart-modal" aria-label="Close">×</button><div class="eyebrow">YOUR SELECTION</div><h2 id="cart-title">Shopping cart</h2><div id="cart-items"></div><div id="cart-summary"></div><button class="btn btn--green btn--lg" id="checkout-start" type="button">💳 अभी भुगतान करें व विवरण भरें · Proceed to Pay Now</button><p class="muted cart-hint">कार्ट में जोड़ने के बाद विवरण भरकर तुरंत ऑनलाइन भुगतान (Pay Now) या कैश ऑन डिलीवरी चुनें।</p></div></div>
   <div class="commerce-overlay" id="checkout-modal" hidden>
     <div class="commerce-panel checkout-panel co-wizard-panel" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
       <button class="commerce-close" type="button" data-close="checkout-modal" aria-label="बंद करें">×</button>
       <div class="eyebrow">सुरक्षित चेकआउट · FAST CHECKOUT</div>
-      <h2 id="checkout-title">आसान 3 चरणों में ऑर्डर बुक करें</h2>
+      <h2 id="checkout-title">आसान 3 चरणों में ऑर्डर पूरा करें</h2>
 
       <!-- Compact live cart summary bar (expandable to edit qty) -->
       <div class="co-mini-summary" id="co-mini-summary">
@@ -698,12 +698,6 @@
         <button type="button" class="co-mini-toggle" id="co-toggle-items" aria-expanded="false">सामान देखें / बदलें ▾</button>
       </div>
       <div id="checkout-items" class="checkout-items co-items-drawer" hidden></div>
-
-      <!-- One-tap shortcut when saved / logged-in details are already filled -->
-      <div class="co-saved-hint" id="co-saved-hint" hidden>
-        <span>✓ आपकी जानकारी पहले से भरी है</span>
-        <button type="button" id="co-jump-pay">सीधे भुगतान पर जाएँ →</button>
-      </div>
 
       <!-- Clear, Bold, Distraction-Free 3-Step Checkout -->
       <div class="co-stepper" id="co-stepper" role="tablist" aria-label="चेकआउट चरण">
@@ -726,72 +720,55 @@
       <form id="checkout-form" class="form checkout-form co-wizard-form co-clean-form" novalidate>
         <!-- Step 1: Contact Details -->
         <div class="co-pane" data-co-pane="1">
-          <div class="co-pane__head">
-            <h3>1. अपना नाम व मोबाइल नंबर</h3>
-            <p>ऑर्डर पुष्टि और बिल के लिए</p>
-          </div>
-          <label class="co-field-lbl">पूरा नाम *
-            <input name="full_name" required maxlength="120" autocomplete="name" enterkeyhint="next" placeholder="जैसे: रमेश यादव">
+          <label class="co-field-lbl">पूरा नाम
+            <input name="full_name" required maxlength="120" autocomplete="name" placeholder="अपना नाम लिखें">
           </label>
-          <label class="co-field-lbl">मोबाइल नंबर (10 अंक) *
-            <input name="phone" type="tel" required maxlength="16" inputmode="numeric" enterkeyhint="next" placeholder="9876543210" autocomplete="tel">
+          <label class="co-field-lbl">मोबाइल नंबर (10 अंक)
+            <input name="phone" type="tel" required maxlength="16" inputmode="numeric" placeholder="9876543210" autocomplete="tel">
           </label>
-          <label class="co-field-lbl">ईमेल *
-            <input name="email" type="email" required inputmode="email" maxlength="254" autocomplete="email" enterkeyhint="done" placeholder="naam@gmail.com">
+          <label class="co-field-lbl">ईमेल
+            <input name="email" type="email" required inputmode="email" maxlength="254" autocomplete="email" placeholder="naam@gmail.com">
           </label>
-          <p class="message co-msg co-step-msg" data-co-msg="1" role="alert" hidden></p>
           <div class="co-nav-row">
-            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="2">आगे बढ़ें — पता भरें →</button>
+            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="2">आगे बढ़ें →</button>
           </div>
         </div>
 
         <!-- Step 2: Delivery Address -->
         <div class="co-pane" data-co-pane="2" hidden>
-          <div class="co-pane__head">
-            <h3>2. डिलीवरी का पता</h3>
-            <p>जहाँ फ़र्नीचर पहुँचाना है</p>
-          </div>
-          <label class="co-field-lbl">पूरा डिलीवरी पता *
+          <label class="co-field-lbl">पूरा डिलीवरी पता
             <textarea name="address_line" rows="2" required minlength="5" maxlength="300" autocomplete="street-address" placeholder="मकान नं., गली, गाँव / मोहल्ला"></textarea>
           </label>
           <div class="form__row">
-            <label class="co-field-lbl">शहर *
-              <input name="city" required maxlength="80" value="Jaunpur" autocomplete="address-level2" enterkeyhint="next">
+            <label class="co-field-lbl">शहर
+              <input name="city" required maxlength="80" value="Jaunpur" autocomplete="address-level2">
             </label>
-            <label class="co-field-lbl">पिन कोड (6 अंक) *
-              <input name="pincode" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" required autocomplete="postal-code" enterkeyhint="done" placeholder="222125">
+            <label class="co-field-lbl">पिन कोड (6 अंक)
+              <input name="pincode" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" required autocomplete="postal-code" placeholder="222125">
             </label>
           </div>
           <input name="state" type="hidden" value="Uttar Pradesh">
           <input name="notes" type="hidden" value="">
-          <p class="message co-msg co-step-msg" data-co-msg="2" role="alert" hidden></p>
           <div class="co-nav-row co-nav-row--split">
             <button type="button" class="btn btn--outline co-back-btn" data-co-back="1">← पीछे</button>
-            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="3">आगे बढ़ें — भुगतान →</button>
+            <button type="button" class="btn btn--green btn--lg co-next-btn" data-co-next="3">भुगतान पर जाएँ →</button>
           </div>
         </div>
 
-        <!-- Step 3: Payment & Confirm (Pay Now default!) -->
+        <!-- Step 3: Payment & Confirm -->
         <div class="co-pane" data-co-pane="3" hidden>
           <div class="co-review-chip" id="co-review-chip"></div>
           <div class="payment-choice pay-cards co-pay-cards co-pay-bold">
-            <label class="pay-card pay-card--default" id="pay-online-opt">
-              <input type="radio" name="payment_method" value="online" checked>
-              <span>
-                <b>💳 अभी भुगतान करें (Pay Now) <em class="co-rec-tag">सबसे तेज़</em></b>
-                <small id="pay-online-note">UPI, PhonePe, Google Pay, Card या NetBanking से सुरक्षित भुगतान</small>
-              </span>
-            </label>
+            <label class="pay-card" id="pay-online-opt"><input type="radio" name="payment_method" value="online" checked><span><b>💳 ऑनलाइन भुगतान (Pay Now)</b><small id="pay-online-note">UPI / Card / NetBanking</small></span></label>
+            <label class="pay-card"><input type="radio" name="payment_method" value="upi_full"><span><b>📱 पूरा UPI भुगतान</b><small id="pay-full-note">सीधे UPI QR से</small></span></label>
             <label class="pay-card"><input type="radio" name="payment_method" value="upi_advance"><span><b>⚡ <span data-adv-pct>10</span>% एडवांस देकर बुक करें</b><small id="pay-adv-note">बाक़ी डिलीवरी पर</small></span></label>
-            <label class="pay-card"><input type="radio" name="payment_method" value="upi_full"><span><b>📱 पूरा UPI QR भुगतान</b><small id="pay-full-note">सीधे दुकान के UPI QR से</small></span></label>
             <label class="pay-card"><input type="radio" name="payment_method" value="cod"><span><b>💵 कैश ऑन डिलीवरी (COD)</b><small id="pay-cod-note">सामान मिलने पर भुगतान</small></span></label>
           </div>
           <div id="checkout-total" class="checkout-total co-total-box"></div>
           <div class="co-trust-mii">🇮🇳 Made in India · 100% सुरक्षित भारतीय भुगतान</div>
-          <p class="message co-msg co-step-msg" data-co-msg="3" role="alert" hidden></p>
           <div class="co-nav-row co-nav-row--split">
             <button type="button" class="btn btn--outline co-back-btn" data-co-back="2">← पीछे</button>
-            <button class="btn btn--green btn--lg co-submit-btn" type="submit" id="checkout-submit">💳 Pay Now व ऑर्डर बुक करें</button>
+            <button class="btn btn--green btn--lg co-submit-btn" type="submit" id="checkout-submit">भुगतान करें व ऑर्डर पक्का करें</button>
           </div>
         </div>
 
@@ -843,7 +820,7 @@
     </div>
   </footer>
 
-  <script type="module" src="script.js?v=wf18"></script>
+  <script type="module" src="script.js?v=wf16"></script>
 <div class="app-banner" id="app-banner" hidden role="region" aria-label="रुद्र फ़र्नीचर मार्ट ऐप डाउनलोड">
   <img class="app-banner__icon" src="/icons/rudra-192.png" alt="रुद्र फ़र्नीचर मार्ट" width="44" height="44">
   <div class="app-banner__copy">
