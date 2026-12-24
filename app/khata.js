@@ -1083,7 +1083,7 @@ export function createKhataModule(ctx) {
           '',
           'आपके भुगतान के लिए धन्यवाद!',
           'Rudra Furniture Mart · Jaunpur · Since 1999 · 94517 13626'
-        ].filter(Boolean).join('\\n');
+        ].filter(Boolean).join('\n');
         const wa = document.createElement('a');
         wa.className = 'btn btn-main small';
         wa.href = 'https://wa.me/91' + person.phone + '?text=' + encodeURIComponent(receipt);
