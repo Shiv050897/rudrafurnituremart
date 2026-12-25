@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=3';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=5';
 import {
  createSessionKeeper,
  recordLoginAt,
@@ -79,11 +79,18 @@ function startAdminLiveSync() {
      adminSessionKeeper?.verifyNow?.();
      return;
     }
+    if (ev?.type === 'rw:capital' || ev?.type === 'db_capital') {
+     window.dispatchEvent(new CustomEvent('rfm:capital-remote', { detail: ev }));
+     return;
+    }
     scheduleAdminLiveRefresh(ev);
    },
   });
  }
  if (!adminListenersBound) {
+  window.addEventListener('rfm:capital-changed', (e) => {
+   try { adminLiveChannel?.broadcast?.({ type: 'rw:capital', source: 'admin', current_capital: e?.detail?.current_capital }); } catch {}
+  });
   adminListenersBound = true;
   document.addEventListener('visibilitychange', () => {
    if (document.visibilityState === 'visible' && !$('#dashboard')?.hidden) {

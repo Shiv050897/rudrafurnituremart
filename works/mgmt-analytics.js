@@ -5,6 +5,7 @@
 //   3. Monthly Summary      (महीने का हिसाब)
 //   4. Workers KPI          (कारीगर KPI)
 //   5. Work Report          (रोज़ का काम)
+import { buildCapitalBannerHtml } from '../shared/capital.js?v=1';
 
 const ORDER_STEPS = [
   ['received', '📥', 'मिला', 'Received'],
@@ -270,7 +271,16 @@ function renderOrderAnalyticsBody(an, data, state, esc, money, fmtDate) {
     .filter((k) => (payStatusCounts[k] || 0) > 0)
     .map((k) => ({ key: k, label: PAY_ST[k], count: payStatusCounts[k], val: payStatusValues[k] }));
 
+  const capBannerHtml = buildCapitalBannerHtml(state?.capital, {
+    mode: 'orders',
+    orderValue: totalValue,
+    collected: totalCollected,
+    receivables: totalPending,
+    isAdmin: Boolean(state?.user?.isAdmin),
+  });
+
   return `
+    ${capBannerHtml}
     <section class="rw-analytics-grid">
       <div class="rw-kpi-card">
         <div class="rw-kpi-lbl">🛒 कुल ऑर्डर</div>
@@ -528,7 +538,7 @@ function renderWageAnalyticsBody(an, data, state, esc, money, fmtDate) {
   `;
 }
 
-function renderMonthSummaryBody(an, data, esc, money) {
+function renderMonthSummaryBody(an, data, state, esc, money) {
   const s = data?.month_summary || {};
   const wages = Array.isArray(data?.wage_summary) ? data.wage_summary : [];
   const moneyIn = n(s.money_in);
@@ -547,7 +557,16 @@ function renderMonthSummaryBody(an, data, esc, money) {
       : `<tr><td colspan="2" style="color:var(--ink-soft)">कोई एंट्री नहीं</td></tr>`;
   };
 
+  const capBannerHtml = buildCapitalBannerHtml(state?.capital || null, {
+    netProfit: saving,
+    totalIn: moneyIn,
+    totalOut: moneyOut,
+    periodLabel: 'इस माह बचत (Saving)',
+    isAdmin: Boolean(state?.user?.isAdmin),
+  });
+
   return `
+    ${capBannerHtml}
     <section class="rw-analytics-grid">
       <div class="rw-kpi-card ok">
         <div class="rw-kpi-lbl">⬇️ कुल पैसा आया</div>
@@ -762,7 +781,7 @@ export function renderMgmtAnalyticsView(ctx) {
   } else if (an.data) {
     if (an.subTab === 'orders') bodyHtml = renderOrderAnalyticsBody(an, an.data, state, esc, money, fmtDate);
     else if (an.subTab === 'wages') bodyHtml = renderWageAnalyticsBody(an, an.data, state, esc, money, fmtDate);
-    else if (an.subTab === 'month') bodyHtml = renderMonthSummaryBody(an, an.data, esc, money);
+    else if (an.subTab === 'month') bodyHtml = renderMonthSummaryBody(an, an.data, state, esc, money);
     else if (an.subTab === 'kpi') bodyHtml = renderKpiBody(an.data, esc);
     else bodyHtml = renderWorkReportBody(an, an.data, esc, fmtDate);
   } else {

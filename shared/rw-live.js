@@ -4,6 +4,8 @@
 
 export const RW_CHANNEL_NAME = 'rudra-works-live';
 export const RW_APPROVALS_KEY = 'rw_approvals_v1';
+export const RW_ORDERS_MIRROR_KEY = 'rw_orders_mirror_v1';
+export const RW_CAPITAL_KEY = 'rfm_capital_v1';
 export const RW_SUB_PREFIX = '⚡RW|';
 export const RW_WORK_PREFIX = '⚡RWW|';
 export const RW_ORD_PREFIX = '⚡RWO|';
@@ -292,6 +294,158 @@ export async function saveApprovalDecision(sb, subId, decision, extraKeys = []) 
   return { ok: !error, error };
 }
 
+// ---------- Shared Live Orders Mirror in site_settings (rw_orders_mirror_v1) ----------
+// Keeps Rudra Chief (/works/) in sync with exact Rudra Management (/app/) order amounts,
+// item prices, payments, notes, and invoice numbers even when direct RLS on orders blocks reads.
+function _calcOrderItemsFallbackTotal(items, delivery, discount) {
+  const sum = (Array.isArray(items) ? items : []).reduce((acc, it) => {
+    const q = Math.max(1, Number(it?.qty ?? it?.quantity) || 1);
+    const rate = cleanNum(it?.rate ?? it?.unit_price);
+    const amt = cleanNum(it?.amount ?? it?.line_total) || Math.round(q * rate * 100) / 100;
+    return acc + amt;
+  }, 0);
+  if (!(sum > 0)) return 0;
+  return Math.max(0, Math.round((sum + cleanNum(delivery) - cleanNum(discount)) * 100) / 100);
+}
+
+export async function fetchOrdersMirror(sb) {
+  try {
+    const { data, error } = await sb
+      .from('site_settings')
+      .select('value')
+      .eq('key', RW_ORDERS_MIRROR_KEY)
+      .maybeSingle();
+    if (error || !data?.value || typeof data.value !== 'object') {
+      return { orders: [], updated_at: '' };
+    }
+    const orders = Array.isArray(data.value.orders) ? data.value.orders : [];
+    return {
+      orders,
+      updated_at: String(data.value.updated_at || ''),
+    };
+  } catch {
+    return { orders: [], updated_at: '' };
+  }
+}
+
+export async function publishOrdersMirror(sb, { limit = 500 } = {}) {
+  try {
+    const [ordRes, billRes] = await Promise.all([
+      sb
+        .from('orders')
+        .select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,payment_plan,advance_amount,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size),customer_payment_submissions(id,amount,status,mode,submitted_at,verified_at,transaction_reference)')
+        .order('created_at', { ascending: false })
+        .limit(limit),
+      sb
+        .from('bill_requests')
+        .select('order_id,invoice_number,request_status,approved_at')
+        .eq('request_status', 'approved')
+        .order('approved_at', { ascending: false })
+        .limit(limit),
+    ]);
+    if (ordRes?.error || !Array.isArray(ordRes?.data)) {
+      return { ok: false, error: ordRes?.error || new Error('Orders fetch failed') };
+    }
+    const invoiceByOrder = new Map();
+    if (!billRes?.error && Array.isArray(billRes?.data)) {
+      for (const b of billRes.data) {
+        if (b?.order_id && b.invoice_number && !invoiceByOrder.has(b.order_id)) {
+          invoiceByOrder.set(b.order_id, cleanStr(b.invoice_number, 60));
+        }
+      }
+    }
+
+    const compactOrders = ordRes.data.map((o) => {
+      const items = (Array.isArray(o.order_items) ? o.order_items : []).map((it) => {
+        const qty = Math.max(1, Number(it.quantity) || 1);
+        const rate = cleanNum(it.unit_price);
+        const amount = it.line_total != null ? cleanNum(it.line_total) : Math.round(qty * rate * 100) / 100;
+        const row = {
+          name: cleanStr(it.product_name, 100),
+          qty,
+        };
+        if (rate > 0) row.rate = rate;
+        if (amount > 0) row.amount = amount;
+        if (it.selected_size) row.size = cleanStr(it.selected_size, 48);
+        return row;
+      }).filter((it) => it.name);
+
+      const payments = (Array.isArray(o.customer_payment_submissions) ? o.customer_payment_submissions : [])
+        .filter((p) => p && String(p.status || '').toLowerCase() !== 'rejected')
+        .sort((a, b) => String(a.verified_at || a.submitted_at || '').localeCompare(String(b.verified_at || b.submitted_at || '')))
+        .map((p) => {
+          const pr = {
+            id: p.id,
+            amount: cleanNum(p.amount),
+            mode: cleanMode(p.mode),
+            status: cleanStr(p.status, 24),
+            date: p.verified_at || p.submitted_at || '',
+          };
+          if (p.transaction_reference) pr.ref = cleanStr(p.transaction_reference, 60);
+          return pr;
+        });
+
+      const paid = Math.round(
+        payments
+          .filter((p) => p.status === 'verified')
+          .reduce((acc, p) => acc + cleanNum(p.amount), 0) * 100
+      ) / 100;
+      const delivery = cleanNum(o.delivery_charge);
+      const discount = cleanNum(o.discount);
+      let total = cleanNum(o.total);
+      if (!(total > 0)) {
+        const fallback = _calcOrderItemsFallbackTotal(items, delivery, discount);
+        if (fallback > 0) total = fallback;
+      }
+      const subtotal = cleanNum(o.subtotal) || total;
+      const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+
+      const entry = {
+        id: o.id,
+        order_number: cleanStr(o.order_number, 60),
+        customer_name: cleanStr(o.customer_name, 120) || 'ग्राहक',
+        status: cleanStr(o.status || 'received', 40),
+        total,
+        paid,
+        due,
+        created_at: o.created_at || '',
+      };
+      if (o.phone) entry.phone = cleanStr(o.phone, 24);
+      if (o.email) entry.email = cleanStr(o.email, 120);
+      if (o.address_line) entry.address_line = cleanStr(o.address_line, 200);
+      if (o.city) entry.city = cleanStr(o.city, 80);
+      if (o.state) entry.state = cleanStr(o.state, 60);
+      if (o.pincode) entry.pincode = cleanStr(o.pincode, 16);
+      if (o.payment_status) entry.payment_status = cleanStr(o.payment_status, 32);
+      if (o.payment_method) entry.payment_method = cleanStr(o.payment_method, 32);
+      if (o.payment_plan) entry.payment_plan = cleanStr(o.payment_plan, 32);
+      if (cleanNum(o.advance_amount) > 0) entry.advance_amount = cleanNum(o.advance_amount);
+      if (subtotal !== total) entry.subtotal = subtotal;
+      if (delivery > 0) entry.delivery_charge = delivery;
+      if (discount > 0) entry.discount = discount;
+      const inv = invoiceByOrder.get(o.id);
+      if (inv) entry.invoice_number = inv;
+      if (o.notes) entry.notes = cleanStr(o.notes, 400);
+      if (o.internal_notes) entry.internal_notes = cleanStr(o.internal_notes, 600);
+      if (items.length) entry.items = items;
+      if (payments.length) entry.payments = payments;
+      return entry;
+    });
+
+    const payload = {
+      orders: compactOrders,
+      count: compactOrders.length,
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await sb
+      .from('site_settings')
+      .upsert({ key: RW_ORDERS_MIRROR_KEY, value: payload }, { onConflict: 'key' });
+    return { ok: !error, count: compactOrders.length, error };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 // Post an approved RUDRA WORKS submission into official Manager App Supabase tables
 export async function postSubmissionToSupabaseTables(sb, sub) {
   const dt = sub.entry_date || todayIST();
@@ -527,6 +681,10 @@ export function createRwLiveChannel(sb, { onEvent, onStatus, source = '' } = {})
       const key = payload?.new?.key || payload?.old?.key;
       if (key === RW_APPROVALS_KEY || key === 'rudra_works_store_v1') {
         emit({ type: 'db_approvals', key });
+      } else if (key === RW_ORDERS_MIRROR_KEY) {
+        emit({ type: 'db_orders', key });
+      } else if (key === RW_CAPITAL_KEY) {
+        emit({ type: 'db_capital', key });
       } else if (key === 'rfm_force_logout_v1') {
         emit({ type: 'db_force_logout', key });
       } else if (key && /^website_product_/i.test(key)) {

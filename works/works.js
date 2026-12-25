@@ -2,8 +2,8 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=19';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=3';
+import { directSupabaseApi } from './sb-adapter.js?v=21';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=5';
 import {
   createSessionKeeper,
   recordLoginAt,
@@ -27,8 +27,8 @@ import {
   bindProfitLossView,
   renderMarketingView,
   bindMarketingView,
-} from './orders-analytics.js?v=5';
-import { renderMgmtAnalyticsView, bindMgmtAnalyticsView, ensureMgmtAnalyticsData } from './mgmt-analytics.js?v=3';
+} from './orders-analytics.js?v=7';
+import { renderMgmtAnalyticsView, bindMgmtAnalyticsView, ensureMgmtAnalyticsData } from './mgmt-analytics.js?v=4';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -268,6 +268,7 @@ const state = {
   submissions: [],
   attendance_taken: [],
   notifications: [],
+  capital: null,
   daily_plans: [],
   work_logs: [],
   payment_settings: {
@@ -645,11 +646,13 @@ function ensureLiveChannel() {
         tEv === 'rw:plan_delete' ||
         tEv === 'rw:work' ||
         tEv === 'rw:work_delete' ||
+        tEv === 'rw:capital' ||
         tEv === 'refresh' ||
         tEv.startsWith('db_')
       ) {
         const analyticsRelevant =
           tEv === 'rw:data' ||
+          tEv === 'rw:capital' ||
           tEv === 'refresh' ||
           tEv === 'db_orders' ||
           tEv === 'db_order_items' ||
@@ -661,7 +664,8 @@ function ensureLiveChannel() {
           tEv === 'db_cashbook' ||
           tEv === 'db_dues' ||
           tEv === 'db_bills' ||
-          tEv === 'db_approvals';
+          tEv === 'db_approvals' ||
+          tEv === 'db_capital';
         scheduleLiveSync(450, { refreshAnalytics: analyticsRelevant });
       }
     },
@@ -756,6 +760,7 @@ async function bootstrap({ skipRender = false } = {}) {
   state.notifications = res.notifications || [];
   state.daily_plans = res.daily_plans || [];
   state.work_logs = res.work_logs || [];
+  if (res.capital !== undefined) state.capital = res.capital;
   if (res.payment_settings) {
     state.payment_settings = { ...state.payment_settings, ...res.payment_settings };
   }
@@ -2371,6 +2376,8 @@ function getRwCtx() {
     openModal,
     closeModal,
     broadcastLive,
+    sb,
+    onCapitalUpdated: (nextCap) => { state.capital = nextCap; },
   };
 }
 

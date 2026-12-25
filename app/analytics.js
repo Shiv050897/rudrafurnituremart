@@ -1,10 +1,12 @@
 // Rudra Management — Wage Analytics & Order Analytics modal sheets.
 // Used from Attendance (right top corner + Check Wages Paid) and Orders (right top corner).
+import { buildCapitalBannerHtml } from '../shared/capital.js?v=1';
 
 export function createAnalyticsModule(ctx) {
   const {
     supabase, $, esc, rupee, toast, friendly,
     getWorkers, editOrder, showTab,
+    getCapital, isAdmin,
     todayISO, monthISO, monthStart, monthEnd, hiDate,
     DAY_HI, MODE, MODE_ICON, KIND, STEP, ORDER_STEPS, PAYST,
     wageForAtt, workerWageForAtt, isContractWorker, baseWorkType, parseContractJob, isStatusLog,
@@ -558,7 +560,16 @@ export function createAnalyticsModule(ctx) {
       { key: 'refunded', label: PAYST?.refunded || '↩️ वापस', cls: '' },
     ].filter((x) => (payStatusCounts[x.key] || 0) > 0);
 
+    const capBannerHtml = buildCapitalBannerHtml(typeof getCapital === 'function' ? getCapital() : null, {
+      mode: 'orders',
+      orderValue: totalValue,
+      collected: totalCollected,
+      receivables: totalPending,
+      isAdmin: typeof isAdmin === 'function' ? Boolean(isAdmin()) : false,
+    });
+
     body.innerHTML = `
+      ${capBannerHtml}
       <div class="an-kpis">
         <div class="an-kpi">
           <small>🛒 कुल ऑर्डर · Total Orders</small>

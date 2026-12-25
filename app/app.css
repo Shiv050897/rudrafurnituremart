@@ -2108,3 +2108,75 @@ input,select,textarea{font-size:18px!important}
 .side-head button{color:#FFF7E4!important}
 .bar .mark-img{border-radius:9px!important;box-shadow:0 2px 8px rgba(0,0,0,.25)!important}
 
+/* --- Business Capital Base Banner & Admin Manager (MD Sapphire Theme) --- */
+.cap-home-row{background:#EFF6FF;border-radius:9px;padding:7px 9px!important;margin-bottom:4px;border:1px solid #BFDBFE}
+.cap-banner{background:linear-gradient(135deg,#F0F7FF 0%,#FFFFFF 65%,#FEF9EC 100%);border:1.5px solid #93C5FD;border-radius:14px;padding:12px 13px;margin:0 0 12px;color:#0F2740;box-shadow:0 3px 10px rgba(15,76,129,.08)}
+.cap-banner.is-neg{background:linear-gradient(135deg,#FEF2F2 0%,#FFFFFF 70%,#FFF7ED 100%);border-color:#FCA5A5}
+.cap-banner.is-empty{border-style:dashed;border-color:#93C5FD;background:#F8FAFC}
+.cap-banner-main{display:flex;align-items:center;gap:10px}
+.cap-banner-ic{font-size:24px;line-height:1}
+.cap-banner-main strong{display:block;font-size:14px;color:#0A3358}
+.cap-banner-main small{display:block;font-size:12px;color:#4B637A}
+.cap-banner-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.cap-banner-title{font-weight:800;font-size:14px;color:#0A3358}
+.cap-banner-lock{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:#DBEAFE;color:#0A3358;border:1px solid #93C5FD}
+.cap-banner-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cap-cell{background:#FFFFFF;border:1px solid #D6E4F2;border-radius:10px;padding:8px 10px;min-width:0}
+.cap-cell small{display:block;font-size:11px;font-weight:700;color:#4B637A;line-height:1.25}
+.cap-cell b{display:block;font-size:15px;font-weight:800;color:#0F2740;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cap-cell b em{font-style:normal;font-size:11.5px;font-weight:700;color:#4B637A}
+.cap-cell.is-ok b{color:#15803D}
+.cap-cell.is-bad b{color:#B91C1C}
+.cap-cell.is-warn b{color:#B45309}
+.cap-cell.is-hero{border-color:#60A5FA;background:#EFF6FF}
+.cap-banner-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:8px;padding-top:7px;border-top:1px dashed #CBD9E8;font-size:11.5px;color:#4B637A;font-weight:600}
+.cap-mgr-fold{margin:0 0 12px}
+.cap-mgr{background:#FFFFFF;border:1px solid #CBD9E8;border-radius:12px;padding:12px;color:#0F2740}
+.cap-mgr-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.cap-mgr-kicker{font-size:10px;font-weight:800;letter-spacing:.06em;color:#0F4C81}
+.cap-mgr-title{margin:2px 0 0;font-size:15px;font-weight:800;color:#0F2740}
+.cap-mgr-role{font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:#DBEAFE;color:#0A3358;border:1px solid #93C5FD}
+.cap-mgr-role.is-ro{background:#F1F5F9;color:#475569;border-color:#CBD5E1}
+.cap-mgr-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.cap-mkpi{background:#F8FAFC;border:1px solid #CBD9E8;border-radius:10px;padding:8px 10px}
+.cap-mkpi small{display:block;font-size:11px;color:#4B637A;font-weight:700}
+.cap-mkpi strong{display:block;font-size:16px;font-weight:800;color:#0F2740;margin-top:1px;font-variant-numeric:tabular-nums}
+.cap-mkpi span{display:block;font-size:11px;color:#64748B}
+.cap-mkpi.is-inc strong,.cap-mkpi.is-ok strong{color:#15803D}
+.cap-mkpi.is-dec strong,.cap-mkpi.is-bad strong{color:#B91C1C}
+.cap-mgr-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.cap-mgr-tabs button{min-height:40px;border-radius:10px;border:1.5px solid #CBD9E8;background:#F8FAFC;color:#0F2740;font:800 13px inherit;cursor:pointer}
+.cap-mgr-tabs button.is-on.is-inc{background:#DCFCE7;border-color:#16A34A;color:#14532D}
+.cap-mgr-tabs button.is-on.is-dec{background:#FEE2E2;border-color:#DC2626;color:#7F1D1D}
+.cap-mgr-tabs button.is-on.is-set{background:#DBEAFE;border-color:#0F4C81;color:#0A3358}
+.cap-mgr-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cap-mgr-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#2B4560}
+.cap-mgr-form input{min-height:42px;padding:8px 10px;border-radius:10px;border:1.5px solid #CBD9E8;background:#fff;font:700 14px inherit;color:#0F2740}
+.cap-mgr-form .cap-mgr-wide{grid-column:1 / -1}
+.cap-mgr-submit{grid-column:1 / -1;min-height:44px;border:0;border-radius:11px;font:800 15px inherit;color:#fff;cursor:pointer;background:#0F4C81}
+.cap-mgr-submit.is-inc{background:#15803D}
+.cap-mgr-submit.is-dec{background:#B91C1C}
+.cap-mgr-submit.is-set{background:#0F4C81}
+.cap-mgr-submit:disabled{opacity:.6}
+.cap-mgr-ro-note{padding:9px 11px;border-radius:10px;background:#F1F5F9;border:1px solid #CBD5E1;font-size:12.5px;color:#334155;font-weight:600}
+.cap-mgr-msg{margin:8px 0 0;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:700}
+.cap-mgr-msg.is-ok{background:#DCFCE7;color:#14532D}
+.cap-mgr-msg.is-err{background:#FEE2E2;color:#991B1B}
+.cap-mgr-hist{margin-top:10px;border-top:1px dashed #CBD9E8;padding-top:8px}
+.cap-mgr-hist summary{cursor:pointer;font-weight:800;font-size:13px;color:#0A3358;padding:4px 0}
+.cap-h-list{display:flex;flex-direction:column;gap:6px;margin-top:6px;max-height:260px;overflow:auto}
+.cap-h-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:9px;background:#F8FAFC;border:1px solid #E2E8F0}
+.cap-h-left{min-width:0;font-size:12.5px;color:#0F2740}
+.cap-h-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:800;margin-right:4px}
+.cap-h-badge.is-set{background:#DBEAFE;color:#0A3358}
+.cap-h-badge.is-inc{background:#DCFCE7;color:#14532D}
+.cap-h-badge.is-dec{background:#FEE2E2;color:#991B1B}
+.cap-h-flow{display:inline-block;margin-left:4px;font-size:11.5px;color:#475569}
+.cap-h-meta{font-size:11px;color:#64748B;margin-top:2px;overflow-wrap:anywhere}
+.cap-h-del{border:1px solid #E2E8F0;background:#fff;border-radius:8px;min-width:34px;min-height:34px;cursor:pointer}
+.cap-h-acts{display:flex;gap:4px}
+.cap-h-del-ok{background:#DC2626;color:#fff;border:0;border-radius:8px;padding:5px 8px;font:800 11.5px inherit}
+.cap-h-del-no{background:#E2E8F0;color:#0F2740;border:0;border-radius:8px;padding:5px 8px;font:700 11.5px inherit}
+@media(min-width:560px){.cap-banner-grid,.cap-mgr-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+

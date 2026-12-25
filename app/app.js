@@ -7,11 +7,18 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 import { toCSV, toXLSX, saveFile } from './export.js?v=1';
 import { createProjectModule } from './projects.js?v=3';
 import { createInventoryPlus } from './inventory-plus.js?v=1';
-import { createAnalyticsModule } from './analytics.js?v=1';
+import { createAnalyticsModule } from './analytics.js?v=2';
 import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
-import { createRwApprovalsModule } from './rw-approvals.js?v=3';
-import { isTaggedRwPlan } from '../shared/rw-live.js?v=3';
+import { createRwApprovalsModule } from './rw-approvals.js?v=5';
+import { isTaggedRwPlan, publishOrdersMirror, broadcastRwCrossTab } from '../shared/rw-live.js?v=5';
+import {
+  fetchCapital,
+  normalizeCapital,
+  computeCapitalMetrics,
+  buildCapitalBannerHtml,
+  mountCapitalManager,
+} from '../shared/capital.js?v=1';
 import {
   createSessionKeeper,
   recordLoginAt,
@@ -224,9 +231,18 @@ async function start() {
   $('#who').textContent = '👤 ' + session.user.email + ' · ' + ROLE_NAME[myRole];
   $('#team-card').hidden = myRole !== 'admin';
   if (!started) { started = true; setupForms(); }
-  if (myRole !== 'senior_carpenter') await loadWorkers();
+  if (myRole !== 'senior_carpenter') {
+    await loadWorkers();
+    fetchCapital(supabase).then((c) => {
+      capitalState = c;
+      if (currentTab === 'month') loadMonth();
+    }).catch(() => {});
+  }
   $('#bell').hidden = false; startReminderWatch();
-  if (myRole !== 'senior_carpenter') getRwApprovalsMod().startLive();
+  if (myRole !== 'senior_carpenter') {
+    getRwApprovalsMod().startLive();
+    scheduleOrdersMirrorSync(true, 1200);
+  }
   const initialTab = (location.hash || (myRole === 'senior_carpenter' ? '#work' : '#home')).slice(1);
   initBackTrap(initialTab);
   showTab(initialTab);
@@ -336,11 +352,16 @@ function openWagesFor({ mode = 'month', date = null, from = null, to = null, wor
   if ($('#wage-worker-filter')) $('#wage-worker-filter').value = workerId || '';
   showTab('wage');
 }
+let capitalState = normalizeCapital(null);
+let capitalMgr = null;
+
 function getAnalyticsMod() {
   if (!_analyticsMod) {
     _analyticsMod = createAnalyticsModule({
       supabase, $, esc, rupee, toast, friendly,
       getWorkers: () => workers,
+      getCapital: () => capitalState,
+      isAdmin: () => myRole === 'admin',
       editOrder, showTab,
       todayISO, monthISO, monthStart, monthEnd, hiDate,
       DAY_HI, MODE, MODE_ICON, KIND, STEP, ORDER_STEPS, PAYST,
@@ -367,6 +388,30 @@ let _rwPendingCount = 0;
 let _liveTabTimer = null;
 let _liveTabBusy = false;
 
+let _mirrorSyncTimer = null;
+let _mirrorSyncBusy = false;
+let _mirrorLastAt = 0;
+
+function scheduleOrdersMirrorSync(force = false, delayMs = 900) {
+  if (myRole === 'senior_carpenter' || !['admin', 'staff'].includes(myRole)) return;
+  if (!navigator.onLine) return;
+  clearTimeout(_mirrorSyncTimer);
+  _mirrorSyncTimer = setTimeout(async () => {
+    if (_mirrorSyncBusy) return;
+    if (!force && Date.now() - _mirrorLastAt < 12000) return;
+    _mirrorSyncBusy = true;
+    try {
+      const res = await publishOrdersMirror(supabase, { limit: 500 });
+      if (res?.ok) {
+        _mirrorLastAt = Date.now();
+      }
+    } catch { /* non-blocking background mirror sync */ }
+    finally {
+      _mirrorSyncBusy = false;
+    }
+  }, delayMs);
+}
+
 function broadcastMgmtLive(entity, extra = {}) {
   try {
     _rwApprovalsMod?.broadcast?.({
@@ -376,6 +421,9 @@ function broadcastMgmtLive(entity, extra = {}) {
       ...extra,
     });
   } catch { /* non-blocking */ }
+  if (['orders', 'payments', 'bills', 'all'].includes(entity)) {
+    scheduleOrdersMirrorSync(true, 500);
+  }
 }
 
 function isMgmtBusyEditing() {
@@ -396,6 +444,15 @@ function scheduleMgmtLiveRefresh(ev) {
     mgmtSessionKeeper?.verifyNow?.();
     return;
   }
+  if (tEv === 'rw:capital' || tEv === 'db_capital') {
+    fetchCapital(supabase).then((c) => {
+      capitalState = c;
+      if (capitalMgr) capitalMgr.setCapital(c);
+      if (currentTab === 'month') loadMonth();
+      else if (currentTab === 'home') loadHome();
+    }).catch(() => {});
+    return;
+  }
   const ent = ev?.entity || '';
   const isPoll = Boolean(ev?.poll);
   const allMatch = tEv === 'refresh' || ent === 'all';
@@ -410,6 +467,9 @@ function scheduleMgmtLiveRefresh(ev) {
         if (currentTab === 'orders') await loadOrders();
         else if (currentTab === 'bills') await loadBills();
         else if (!isPoll) loadOrdersBadges();
+        if (!isPoll && match('db_orders', 'db_order_items', 'db_payments', 'db_bills')) {
+          scheduleOrdersMirrorSync(false, 1200);
+        }
       }
       if (match('db_cashbook', 'db_orders', 'db_payments', 'cashbook', 'orders', 'payments', 'rw:decision')) {
         if (currentTab === 'cash') await loadCash();
@@ -688,8 +748,10 @@ async function loadHome() {
   const hm = $('#home-money'); const wasOpen = hm.querySelector('details')?.open;
   const { data: du } = await supabase.rpc('dues_list');
   const nOpen = (k) => (du?.rows || []).filter((r) => r.kind === k && !r.settled_at).length;
+  const cm = computeCapitalMetrics(capitalState, { netProfit: tin - tout });
   hm.innerHTML = `<details class="hm-fold" ${wasOpen ? 'open' : ''}><summary><span>💰 आज का हिसाब और बकाया<small>Today's money &amp; dues — tap to see</small></span></summary>
     <div class="hm-body">
+      ${cm.configured ? `<div class="hm-row cap-home-row"><span>🏦 आधार पूँजी → आज के बाद<small>Base Capital → After today (${cm.roiPct >= 0 ? '+' : ''}${cm.roiPct}%)</small></span><b>${rupee(cm.baseCapital)} → ${rupee(cm.closingCapital)}</b></div>` : ''}
       <div class="hm-row"><span>⬇️ आज आया<small>Money in today</small></span><b class="in">${rupee(tin)}</b></div>
       <div class="hm-row"><span>⬆️ आज गया<small>Money out today</small></span><b class="out">${rupee(tout)}</b></div>
       <div class="hm-row tot"><span>= आज की बचत<small>Net today</small></span><b>${rupee(tin - tout)}</b></div>
@@ -1155,6 +1217,7 @@ async function loadOrders() {
   const badge = (id, n) => { $(id).textContent = n || ''; $(id).hidden = !n; };
   badge('#c-pay', pay.data.length); badge('#c-enq', enqOpen.filter((e) => e.status === 'new').length); badge('#c-ord', ordOpen.length);
   syncBulkDeadlineBar();
+  scheduleOrdersMirrorSync(false, 1000);
   await applyOrdersView();
 }
 
@@ -3828,21 +3891,42 @@ function setPayKind(k) { payKind = k; document.querySelectorAll('#pay-form [data
 // ---------- month summary ----------
 async function loadMonth() {
   const m = $('#sum-month').value;
-  const [{ data, error }, wages] = await Promise.all([
+  const wasCapOpen = Boolean($('#cap-mgr-month')?.open);
+  const [{ data, error }, wages, latestCap] = await Promise.all([
     supabase.rpc('shop_month_summary', { p_month: monthStart(m) }),
     supabase.rpc('shop_wage_summary', { p_month: monthStart(m) }),
+    fetchCapital(supabase),
   ]);
+  if (latestCap) capitalState = latestCap;
   if (error) { $('#sum-box').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const s = data; const w = wages.data || [];
+  const moneyIn = Number(s.money_in) || 0;
+  const moneyOut = Number(s.money_out) || 0;
+  const saving = moneyIn - moneyOut;
   const earned = w.reduce((a, x) => a + Number(x.earned), 0);
   const paid = w.reduce((a, x) => a + Number(x.wage_paid || 0) + Number(x.advance || 0), 0);
   const due = w.reduce((a, x) => a + Math.max(0, Number(x.due)), 0);
   const cat = (dir) => (s.by_category || []).filter((c) => c.direction === dir).map((c) => `<tr><td>${esc(c.category)}</td><td>${rupee(c.total)}</td></tr>`).join('') || '<tr><td>—</td><td></td></tr>';
+  const capBanner = buildCapitalBannerHtml(capitalState, {
+    netProfit: saving,
+    totalIn: moneyIn,
+    totalOut: moneyOut,
+    periodLabel: 'इस माह बचत · Saving',
+    isAdmin: myRole === 'admin',
+  });
+  const capAdminBox = myRole === 'admin'
+    ? `<details class="hm-fold cap-mgr-fold" id="cap-mgr-month" ${wasCapOpen ? 'open' : ''}>
+        <summary><span>👑 पूँजी सेट / बढ़ाएँ / घटाएँ <small>Admin only — Manage Base Capital</small></span></summary>
+        <div id="cap-mgr-month-host" style="padding:10px 6px 4px"></div>
+      </details>`
+    : '';
   $('#sum-box').innerHTML = `
+    ${capBanner}
+    ${capAdminBox}
     <div class="sum-big">
-      <div class="tot in"><span>⬇️ कुल पैसा आया · Money in</span><b>${rupee(s.money_in)}</b></div>
-      <div class="tot out"><span>⬆️ कुल पैसा गया · Money out</span><b>${rupee(s.money_out)}</b></div>
-      <div class="tot"><span>💰 बचत · Saving</span><b>${rupee(s.money_in - s.money_out)}</b></div>
+      <div class="tot in"><span>⬇️ कुल पैसा आया · Money in</span><b>${rupee(moneyIn)}</b></div>
+      <div class="tot out"><span>⬆️ कुल पैसा गया · Money out</span><b>${rupee(moneyOut)}</b></div>
+      <div class="tot"><span>💰 बचत · Saving</span><b>${rupee(saving)}</b></div>
       <div class="tot"><span>💵 नकद में बदलाव · Cash change</span><b>${rupee(s.cash_change)}</b></div>
     </div>
     <h2>⬇️ कहाँ से आया <small class="en">Money in by type</small></h2><table class="cat">${cat('in')}</table>
@@ -3857,6 +3941,27 @@ async function loadMonth() {
     <h2>🛒 ऑर्डर <small class="en">Orders</small></h2>
     <div class="sum-big"><div class="tot"><span>इस महीने ऑर्डर · Orders</span><b>${s.orders_count}</b></div><div class="tot"><span>ऑर्डर की रक़म · Order value</span><b>${rupee(s.orders_value)}</b></div><div class="tot out"><span>ग्राहकों से लेना बाक़ी · To collect</span><b>${rupee(s.unpaid_orders_value)}</b></div></div>
     <p class="hint">“बचत” सिर्फ़ यहाँ लिखे हिसाब से बनती है। <span class="en">Saving counts only entries written here.</span></p>`;
+  if (myRole === 'admin') {
+    const host = $('#cap-mgr-month-host');
+    if (host) {
+      capitalMgr = mountCapitalManager(host, supabase, {
+        isAdmin: true,
+        actorEmail: myEmail,
+        initialCapital: capitalState,
+        compact: true,
+        getStats: () => ({ netProfit: saving, totalIn: moneyIn, totalOut: moneyOut }),
+        onUpdated: (nextCap) => {
+          capitalState = nextCap;
+          const ev = { type: 'rw:capital', source: 'app', current_capital: nextCap.current_capital };
+          try { _rwApprovalsMod?.broadcast?.(ev); } catch {}
+          try { broadcastRwCrossTab(ev); } catch {}
+          loadMonth();
+        },
+      });
+    }
+  } else {
+    capitalMgr = null;
+  }
 }
 
 // ---------- forms ----------

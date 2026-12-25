@@ -2,7 +2,7 @@
 // mountTeam(element, supabaseClient, { myEmail }) — add / remove logins, set passwords, change roles.
 // Everything goes through the "team-admin" function, which checks the caller is the owner.
 import { issueForceLogout, fetchForceLogoutPolicy } from './session-guard.js?v=1';
-import { broadcastRwCrossTab } from './rw-live.js?v=3';
+import { broadcastRwCrossTab } from './rw-live.js?v=5';
 
 const FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/team-admin';
 const PROD_PROXY_FN = 'https://rudrafurnituremart.com/api/team-admin';

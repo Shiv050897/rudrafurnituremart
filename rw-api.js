@@ -647,6 +647,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       sbBills,
       sbRwOrdersDp,
       sbEnquiries,
+      sbOrdersMirrorRows,
+      sbCapitalRows,
     ] = await Promise.all([
       safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,phone,work_type,daily_wage,is_active&order=name.asc`),
       safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,payment_plan,advance_amount,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)&order=created_at.desc&limit=500`),
@@ -662,7 +664,15 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       safeFetch(`${SUPABASE_URL}/rest/v1/bill_requests?select=order_id,invoice_number,request_status,approved_at&request_status=eq.approved&order=approved_at.desc&limit=500`),
       safeFetch(`${SUPABASE_URL}/rest/v1/day_plans?select=id,plan_date,title,note,created_at&title=like.%E2%9A%A1RWO%7C*&order=created_at.desc&limit=200`),
       safeFetch(`${SUPABASE_URL}/rest/v1/custom_inquiries?select=id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at&order=created_at.desc&limit=80`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/site_settings?select=value&key=eq.rw_orders_mirror_v1&limit=1`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/site_settings?select=value&key=eq.rfm_capital_v1&limit=1`),
     ]);
+    const capital = (Array.isArray(sbCapitalRows) && sbCapitalRows[0]?.value && typeof sbCapitalRows[0].value === 'object')
+      ? sbCapitalRows[0].value
+      : null;
+    const mirroredOrders = (Array.isArray(sbOrdersMirrorRows) && sbOrdersMirrorRows[0]?.value?.orders && Array.isArray(sbOrdersMirrorRows[0].value.orders))
+      ? sbOrdersMirrorRows[0].value.orders
+      : [];
 
     // Merge workers: cached Manager sync + live Supabase shop_workers + carpenter workshop_attendance RPC + store.workers overrides
     const workerMap = new Map();
@@ -970,15 +980,64 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
 
     // Unified Orders list for RUDRA WORKS Orders, History, P&L & Marketing
     const orderMap = new Map();
+    const calcItemSum = (list) => (Array.isArray(list) ? list : []).reduce((acc, it) => {
+      const q = Math.max(1, Number(it?.qty ?? it?.quantity) || 1);
+      const r = num(it?.rate ?? it?.unit_price);
+      const a = num(it?.amount ?? it?.line_total) || Math.round(q * r * 100) / 100;
+      return acc + a;
+    }, 0);
+    const hasItemPrices = (list) => Array.isArray(list) && list.some((it) => num(it?.rate ?? it?.unit_price) > 0 || num(it?.amount ?? it?.line_total) > 0);
     const putOrder = (ord) => {
       if (!ord?.id) return;
       const key = String(ord.id);
       const prev = orderMap.get(key) || {};
-      const items = (Array.isArray(ord.items) && ord.items.length ? ord.items : prev.items) || [];
-      const payments = (Array.isArray(ord.payments) && ord.payments.length ? ord.payments : prev.payments) || [];
-      const total = ord.total != null ? num(ord.total) : num(prev.total);
-      const paid = ord.paid != null ? num(ord.paid) : num(prev.paid);
-      const due = ord.due != null ? num(ord.due) : Math.max(0, Math.round((total - paid) * 100) / 100);
+      const auth = Boolean(ord._authoritative);
+      const incomingItems = Array.isArray(ord.items) ? ord.items : [];
+      const prevItems = Array.isArray(prev.items) ? prev.items : [];
+      const items = (incomingItems.length && (auth || hasItemPrices(incomingItems) || !hasItemPrices(prevItems)))
+        ? incomingItems
+        : (prevItems.length ? prevItems : incomingItems);
+      const incomingPays = Array.isArray(ord.payments) ? ord.payments : [];
+      const prevPays = Array.isArray(prev.payments) ? prev.payments : [];
+      const payments = (incomingPays.length && (auth || incomingPays.length >= prevPays.length))
+        ? incomingPays
+        : (prevPays.length ? prevPays : incomingPays);
+
+      const delivery_charge = ord.delivery_charge != null && (auth || num(ord.delivery_charge) > 0 || !(num(prev.delivery_charge) > 0))
+        ? num(ord.delivery_charge)
+        : num(prev.delivery_charge);
+      const discount = ord.discount != null && (auth || num(ord.discount) > 0 || !(num(prev.discount) > 0))
+        ? num(ord.discount)
+        : num(prev.discount);
+
+      const rawTotal = ord.total != null ? num(ord.total) : null;
+      const prevTotal = num(prev.total);
+      let total = prevTotal;
+      if (auth && rawTotal != null) {
+        total = rawTotal;
+      } else if (rawTotal != null && (rawTotal > 0 || !(prevTotal > 0))) {
+        total = rawTotal;
+      }
+      if (!(total > 0)) {
+        const itemSum = calcItemSum(items);
+        if (itemSum > 0) {
+          total = Math.max(0, Math.round((itemSum + delivery_charge - discount) * 100) / 100);
+        }
+      }
+
+      const rawPaid = ord.paid != null ? num(ord.paid) : null;
+      const prevPaid = num(prev.paid);
+      let paid = prevPaid;
+      if (auth && rawPaid != null) {
+        paid = rawPaid;
+      } else if (rawPaid != null && (rawPaid > 0 || !(prevPaid > 0))) {
+        paid = rawPaid;
+      }
+      const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+      const subtotal = (ord.subtotal != null && (auth || num(ord.subtotal) > 0))
+        ? num(ord.subtotal)
+        : (num(prev.subtotal) > 0 ? num(prev.subtotal) : (calcItemSum(items) || total));
+
       orderMap.set(key, {
         id: key,
         order_number: cleanStr(ord.order_number || prev.order_number || key.slice(0, 8), 60),
@@ -993,10 +1052,10 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         payment_status: cleanStr(ord.payment_status || prev.payment_status, 40),
         payment_method: cleanStr(ord.payment_method || prev.payment_method, 40),
         payment_plan: cleanStr(ord.payment_plan || prev.payment_plan, 40),
-        advance_amount: ord.advance_amount != null ? num(ord.advance_amount) : num(prev.advance_amount),
-        subtotal: ord.subtotal != null ? num(ord.subtotal) : num(prev.subtotal || total),
-        delivery_charge: ord.delivery_charge != null ? num(ord.delivery_charge) : num(prev.delivery_charge),
-        discount: ord.discount != null ? num(ord.discount) : num(prev.discount),
+        advance_amount: ord.advance_amount != null && (auth || num(ord.advance_amount) > 0) ? num(ord.advance_amount) : num(prev.advance_amount),
+        subtotal,
+        delivery_charge,
+        discount,
         total,
         paid,
         due,
@@ -1009,6 +1068,60 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         order_date: String(ord.order_date || ord.created_at || prev.order_date || prev.created_at || todayIST()).slice(0, 10),
       });
     };
+    for (const cc of Array.isArray(store.synced_customers) ? store.synced_customers : []) {
+      for (const ord of Array.isArray(cc.orders) ? cc.orders : []) {
+        if (!ord?.id) continue;
+        putOrder({
+          id: ord.id,
+          order_number: ord.order_number,
+          customer_name: cc.name,
+          phone: cc.phone,
+          total: ord.total,
+          paid: ord.paid,
+          due: ord.due,
+          status: ord.status,
+          items: ord.items,
+          created_at: ord.created_at,
+        });
+      }
+    }
+    for (const wo of Array.isArray(rpcWorkshopOrders) ? rpcWorkshopOrders : []) {
+      if (!wo?.id) continue;
+      const items = (Array.isArray(wo.items) ? wo.items : []).map((it) => ({
+        name: cleanStr(it.name || it.product_name, 120),
+        qty: Math.max(1, Number(it.qty || it.quantity) || 1),
+        rate: num(it.rate || it.unit_price),
+        amount: num(it.amount || it.line_total),
+        size: cleanStr(it.size || it.dims || it.selected_size, 60),
+      })).filter((it) => it.name);
+      putOrder({
+        id: wo.id,
+        order_number: wo.order_number,
+        customer_name: wo.customer || wo.customer_name,
+        phone: wo.phone,
+        city: wo.city,
+        status: wo.status,
+        total: wo.total != null ? num(wo.total) : undefined,
+        notes: wo.notes,
+        items,
+        created_at: wo.created_at,
+      });
+    }
+    for (const mo of mirroredOrders) {
+      if (!mo?.id) continue;
+      putOrder({
+        ...mo,
+        items: (Array.isArray(mo.items) ? mo.items : []).map((it) => ({
+          name: cleanStr(it.name || it.product_name, 120),
+          qty: Math.max(1, Number(it.qty || it.quantity) || 1),
+          rate: num(it.rate || it.unit_price),
+          amount: num(it.amount || it.line_total),
+          size: cleanStr(it.size || it.selected_size, 60),
+        })).filter((it) => it.name),
+        payments: Array.isArray(mo.payments) ? mo.payments : [],
+        _authoritative: true,
+      });
+    }
     for (const o of Array.isArray(sbOrders) ? sbOrders : []) {
       const paid = (paidByOrder.get(o.id) || 0) + (rwRecoveredByOrder.get(o.id) || 0);
       const total = num(o.total);
@@ -1052,46 +1165,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         items,
         payments: paymentsByOrder.get(o.id) || [],
         created_at: o.created_at,
+        _authoritative: true,
       });
-    }
-    for (const wo of Array.isArray(rpcWorkshopOrders) ? rpcWorkshopOrders : []) {
-      if (!wo?.id) continue;
-      const items = (Array.isArray(wo.items) ? wo.items : []).map((it) => ({
-        name: cleanStr(it.name || it.product_name, 120),
-        qty: Math.max(1, Number(it.qty || it.quantity) || 1),
-        rate: num(it.rate || it.unit_price),
-        amount: num(it.amount || it.line_total),
-        size: cleanStr(it.size || it.dims || it.selected_size, 60),
-      })).filter((it) => it.name);
-      putOrder({
-        id: wo.id,
-        order_number: wo.order_number,
-        customer_name: wo.customer || wo.customer_name,
-        phone: wo.phone,
-        city: wo.city,
-        status: wo.status,
-        total: wo.total != null ? num(wo.total) : undefined,
-        notes: wo.notes,
-        items,
-        created_at: wo.created_at,
-      });
-    }
-    for (const cc of Array.isArray(store.synced_customers) ? store.synced_customers : []) {
-      for (const ord of Array.isArray(cc.orders) ? cc.orders : []) {
-        if (!ord?.id) continue;
-        putOrder({
-          id: ord.id,
-          order_number: ord.order_number,
-          customer_name: cc.name,
-          phone: cc.phone,
-          total: ord.total,
-          paid: ord.paid,
-          due: ord.due,
-          status: ord.status,
-          items: ord.items,
-          created_at: ord.created_at,
-        });
-      }
     }
     for (const lo of Array.isArray(store.orders) ? store.orders : []) {
       if (lo?.id) putOrder(lo);
@@ -1134,7 +1209,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       created_at: e.created_at || '',
     }));
 
-    return { workers, customers, creditors, projects, products, orders, enquiries, payment_settings };
+    return { workers, customers, creditors, projects, products, orders, enquiries, payment_settings, capital };
   }
 
   async function syncApprovedToLegacySupabase(sub, token) {
@@ -1599,6 +1674,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         attendance_taken: attendanceTaken,
         notifications: myNotifications,
         payment_settings: lookups.payment_settings,
+        capital: lookups.capital || null,
         daily_plans: [...(store.daily_plans || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 150),
         work_logs: [...(store.work_logs || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 300),
       });
@@ -1634,6 +1710,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       attendance_taken: attendanceTaken,
       notifications: myNotifications,
       payment_settings: lookups.payment_settings,
+      capital: lookups.capital || null,
       daily_plans: [...(store.daily_plans || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 150),
       work_logs: [...(store.work_logs || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 300),
     });

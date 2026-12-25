@@ -1,6 +1,8 @@
 // Admin overview: today's work, money, orders pipeline, sales chart, things that need attention.
 // Reads with the signed-in owner's own permissions (database policies apply).
 import { sb } from './sb.js?v=1';
+import { fetchCapital, mountCapitalManager, computeCapitalMetrics } from '../shared/capital.js?v=1';
+import { broadcastRwCrossTab } from '../shared/rw-live.js?v=5';
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,6 +35,7 @@ function skeleton() {
       <button class="qa ghost" type="button" id="ov-refresh">🔄 ${T('Refresh', 'ताज़ा करें')}</button>
     </div>
   </div>
+  <div class="ov-capital-slot card" id="ov-capital-card"></div>
   <div class="kpis" id="ov-kpis">${'<div class="kpi skel"></div>'.repeat(8)}</div>
   <div class="ov-grid">
     <article class="card ov-chart"><div class="card-h"><h3>${T('Money received · last 14 days', 'मिला पैसा · पिछले 14 दिन')}</h3><span class="chip" id="ov-14"></span></div><div class="bars" id="ov-bars"></div></article>
@@ -45,6 +48,9 @@ function skeleton() {
   $('#ov-refresh').addEventListener('click', load);
 }
 
+let capMgr = null;
+let lastCapStats = {};
+
 async function load() {
   const now = new Date(); const h = now.getHours();
   $('#ov-hello').innerHTML = h < 12 ? T('Good morning', 'सुप्रभात') + ' 🌅' : h < 17 ? T('Good afternoon', 'नमस्ते') + ' 🙏' : T('Good evening', 'शुभ संध्या') + ' 🌇';
@@ -52,7 +58,7 @@ async function load() {
   const today = iso(now), monthStart = iso(new Date(now.getFullYear(), now.getMonth(), 1));
   const yearAgoStart = iso(new Date(now.getFullYear(), now.getMonth() - 11, 1));
   const since = new Date(now); since.setDate(since.getDate() - 13); since.setHours(0, 0, 0, 0);
-  const [ord, pays, pend, enq, bills, cash, wages, att, wk, rev] = await Promise.all([
+  const [ord, pays, pend, enq, bills, cash, wages, att, wk, rev, capitalState, sessRes] = await Promise.all([
     sb.from('orders').select('id,order_number,customer_name,city,total,status,payment_status,created_at').order('created_at', { ascending: false }).limit(2000),
     sb.from('customer_payment_submissions').select('amount,verified_at').eq('status', 'verified').gte('verified_at', new Date(Math.min(since, new Date(now.getFullYear(), now.getMonth(), 1))).toISOString()),
     sb.from('customer_payment_submissions').select('amount').eq('status', 'pending'),
@@ -63,9 +69,12 @@ async function load() {
     sb.from('shop_attendance').select('worker_id', { count: 'exact', head: true }).eq('work_date', today),
     sb.from('shop_workers').select('id', { count: 'exact', head: true }).eq('is_active', true),
     sb.from('customer_reviews').select('id', { count: 'exact', head: true }).eq('is_approved', false),
+    fetchCapital(sb),
+    sb.auth.getSession(),
   ]);
   if (ord.error) { $('#ov-kpis').innerHTML = `<p class="message">${esc(ord.error.message)}</p>`; return; }
   const orders = ord.data || [], verified = pays.data || [], pending = pend.data || [], cbAll = cash.data || [], wageAll = wages.data || [];
+  const actorEmail = sessRes?.data?.session?.user?.email || '';
   const cb = cbAll.filter((r) => r.entry_date && r.entry_date.slice(0, 10) >= monthStart);
   const inMonth = (d) => d && d.slice(0, 10) >= monthStart;
   const recvMonth = verified.filter((p) => inMonth(new Date(p.verified_at).toISOString())).reduce((s, p) => s + Number(p.amount), 0);
@@ -100,15 +109,46 @@ async function load() {
   $('#ov-14').textContent = rupee(total14);
   $('#ov-bars').innerHTML = days.map((d) => { const v = byDay[d]; const dt = new Date(d + 'T00:00'); return `<div class="bar${d === today ? ' today' : ''}" title="${dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}: ${rupee(v)}"><i style="height:${Math.max(v ? 4 : 1, Math.round((v / max) * 100))}%"></i><span>${dt.getDate()}</span></div>`; }).join('');
 
+  const mWages = wageAll.filter((r) => inMonth(r.paid_on)).reduce((s, r) => s + Number(r.amount || 0), 0);
+  const mNetWithWages = mIn - mOut - mWages;
+  const capMetrics = computeCapitalMetrics(capitalState, {
+    netProfit: mNetWithWages,
+    totalIn: mIn,
+    totalOut: mOut + mWages,
+    orderValue: ordMonth.reduce((s, o) => s + Number(o.total || 0), 0),
+    collected: recvMonth,
+  });
+  lastCapStats = { netProfit: mNetWithWages };
+
+  const capHost = $('#ov-capital-card');
+  if (capHost) {
+    if (!capMgr) {
+      capMgr = mountCapitalManager(capHost, sb, {
+        isAdmin: true,
+        actorEmail,
+        initialCapital: capitalState,
+        getStats: () => lastCapStats,
+        onUpdated: (nextCap) => {
+          broadcastRwCrossTab({ type: 'rw:capital', source: 'admin', current_capital: nextCap.current_capital });
+          window.dispatchEvent(new CustomEvent('rfm:capital-changed', { detail: nextCap }));
+          load();
+        },
+      });
+    } else {
+      capMgr.setCapital(capitalState);
+    }
+  }
+
   // Recharts Monthly Profit & Loss Chart
   const pnlMount = $('#ov-pnl-mount');
   if (pnlMount) {
-    import('./pnl-chart.js?v=1')
+    import('./pnl-chart.js?v=2')
       .then((mod) => {
         mod.renderMonthlyPnlChart(pnlMount, {
           cashbookRows: cbAll,
           wageRows: wageAll,
           orderRows: orders,
+          capital: capitalState,
           error: cash.error?.message || '',
         });
       })
@@ -138,7 +178,10 @@ async function load() {
 
   // cash
   const net = mIn - mOut; const pct = mIn ? Math.min(100, Math.round((mOut / mIn) * 100)) : 0;
-  $('#ov-cash').innerHTML = `<div class="cash-row"><div><span>${T('Money in', 'आया')}</span><strong class="pos">${rupee(mIn)}</strong></div><div><span>${T('Money out', 'गया')}</span><strong class="neg">${rupee(mOut)}</strong></div><div><span>${T('Balance', 'बचा')}</span><strong>${rupee(net)}</strong></div></div>
+  const capLine = capMetrics.configured
+    ? `<div class="cap-inline-note">🏦 ${T(`Base Capital ${rupee(capMetrics.baseCapital)} → Now ${rupee(capMetrics.closingCapital)} (${capMetrics.roiPct > 0 ? '+' : ''}${capMetrics.roiPct}% ROI)`, `आधार पूँजी ${rupee(capMetrics.baseCapital)} → अब ${rupee(capMetrics.closingCapital)} (${capMetrics.roiPct > 0 ? '+' : ''}${capMetrics.roiPct}% ROI)`)}</div>`
+    : '';
+  $('#ov-cash').innerHTML = `${capLine}<div class="cash-row"><div><span>${T('Money in', 'आया')}</span><strong class="pos">${rupee(mIn)}</strong></div><div><span>${T('Money out', 'गया')}</span><strong class="neg">${rupee(mOut)}</strong></div><div><span>${T('Balance', 'बचा')}</span><strong>${rupee(net)}</strong></div></div>
     <div class="meter"><i style="width:${pct}%"></i></div><p class="subtle small">${T(`Spent ${pct}% of money received this month`, `इस महीने आए पैसे का ${pct}% ख़र्च हुआ`)}</p>
     <a class="link" href="${APP}#month" target="_blank" rel="noopener">${T('Full monthly summary →', 'पूरा महीने का हिसाब →')}</a>`;
 
@@ -148,11 +191,14 @@ async function load() {
 }
 
 let started = false;
+let lastLoadSkip = false;
+window.addEventListener('rfm:capital-remote', () => { if (started && !$('#dashboard').hidden) load(); });
+document.addEventListener('langchange', () => { if (capMgr) capMgr.rerender(); });
 async function check() {
   const dash = $('#dashboard'); if (dash.hidden) return;
   const { data: { session } } = await sb.auth.getSession(); if (!session) return;
   if (!started) { started = true; skeleton(); }
-  load();
+  if (!lastLoadSkip) load();
 }
 new MutationObserver(check).observe($('#dashboard'), { attributes: true, attributeFilter: ['hidden'] });
 check();

@@ -108,7 +108,7 @@ function aggregateMonthlyPnl({ cashbookRows, wageRows, orderRows, monthsCount, i
   });
 }
 
-function CustomPnlTooltip({ active, payload, isHi, includeWages }) {
+function CustomPnlTooltip({ active, payload, isHi, includeWages, baseCapital }) {
   if (!active || !payload || !payload.length) return null;
   const d = payload[0]?.payload;
   if (!d) return null;
@@ -149,8 +149,9 @@ function CustomPnlTooltip({ active, payload, isHi, includeWages }) {
         `${d.netProfit > 0 ? '+' : ''}${inr(d.netProfit)}`
       ),
     ]),
-    d.income > 0 || d.bookedSales > 0
+    d.income > 0 || d.bookedSales > 0 || baseCapital > 0
       ? h('div', { key: 'r5', className: 'pnl-tt-foot' }, [
+          baseCapital > 0 && d.capitalAfter != null ? `${isHi ? 'पूँजी अब' : 'Capital'}: ${inr(d.capitalAfter)} · ` : '',
           d.income > 0 ? `${isHi ? 'मार्जिन' : 'Margin'}: ${d.marginPct}%` : '',
           d.income > 0 && d.bookedSales > 0 ? ' · ' : '',
           d.bookedSales > 0 ? `${isHi ? 'ऑर्डर बुकिंग' : 'Booked'}: ${inr(d.bookedSales)} (${d.orderCount})` : '',
@@ -173,7 +174,7 @@ function ProfitLossDot(props) {
   });
 }
 
-function MonthlyPnlChartApp({ cashbookRows, wageRows, orderRows, error }) {
+function MonthlyPnlChartApp({ cashbookRows, wageRows, orderRows, capital, error }) {
   const [monthsCount, setMonthsCount] = useState(6);
   const [viewMode, setViewMode] = useState('combined'); // 'combined' | 'net'
   const [includeWages, setIncludeWages] = useState(true);
@@ -186,11 +187,16 @@ function MonthlyPnlChartApp({ cashbookRows, wageRows, orderRows, error }) {
   }, []);
 
   const isHi = lang === 'hi';
+  const baseCapital = Math.max(0, Number(capital?.current_capital) || 0);
 
-  const series = useMemo(
-    () => aggregateMonthlyPnl({ cashbookRows, wageRows, orderRows, monthsCount, includeWages }),
-    [cashbookRows, wageRows, orderRows, monthsCount, includeWages]
-  );
+  const series = useMemo(() => {
+    const raw = aggregateMonthlyPnl({ cashbookRows, wageRows, orderRows, monthsCount, includeWages });
+    let running = baseCapital;
+    return raw.map((row) => {
+      running = Math.round(running + row.netProfit);
+      return { ...row, capitalAfter: running };
+    });
+  }, [cashbookRows, wageRows, orderRows, monthsCount, includeWages, baseCapital]);
 
   const summary = useMemo(() => {
     let totalIn = 0;
@@ -209,10 +215,12 @@ function MonthlyPnlChartApp({ cashbookRows, wageRows, orderRows, error }) {
 
     const net = totalIn - totalOut;
     const margin = totalIn > 0 ? Math.round((net / totalIn) * 1000) / 10 : 0;
+    const closingCapital = Math.round(baseCapital + net);
+    const roiPct = baseCapital > 0 ? Math.round((net / baseCapital) * 1000) / 10 : 0;
     const profitMonths = series.filter((m) => m.netProfit > 0).length;
     const lossMonths = series.filter((m) => m.netProfit < 0).length;
-    return { totalIn, totalOut, net, margin, bestMonth, worstMonth, profitMonths, lossMonths, anyData };
-  }, [series]);
+    return { totalIn, totalOut, net, margin, closingCapital, roiPct, bestMonth, worstMonth, profitMonths, lossMonths, anyData };
+  }, [series, baseCapital]);
 
   if (error) {
     return h('div', { className: 'pnl-empty' }, isHi ? `चार्ट लोड नहीं हो सका: ${error}` : `Could not load chart data: ${error}`);
@@ -283,6 +291,16 @@ function MonthlyPnlChartApp({ cashbookRows, wageRows, orderRows, error }) {
         ]),
       ]),
     ]),
+
+    baseCapital > 0
+      ? h('div', { key: 'cap-strip', className: `pnl-cap-strip ${netPositive ? 'is-pos' : 'is-neg'}` }, [
+          h('span', { key: 'l' }, isHi ? '🏦 आधार पूँजी (Base): ' : '🏦 Base Capital: '),
+          h('strong', { key: 'bv' }, inr(baseCapital)),
+          h('span', { key: 'op' }, `  ${summary.net >= 0 ? '+' : '−'} ${inr(Math.abs(summary.net))}  =  `),
+          h('strong', { key: 'cv', className: netPositive ? 'is-up' : 'is-dn' }, `${isHi ? 'अब पूँजी ' : 'Now '}${inr(summary.closingCapital)}`),
+          h('span', { key: 'roi', className: `pnl-cap-roi ${netPositive ? 'is-up' : 'is-dn'}` }, `${summary.roiPct > 0 ? '+' : ''}${summary.roiPct}% ROI`),
+        ])
+      : null,
 
     h('div', { key: 'kpis', className: 'pnl-kpis' }, [
       h('div', { key: 'k1', className: 'pnl-kpi is-in' }, [
@@ -420,7 +438,7 @@ function MonthlyPnlChartApp({ cashbookRows, wageRows, orderRows, error }) {
                     h(Tooltip, {
                       key: 'tt',
                       cursor: { fill: 'rgba(200,163,90,0.10)' },
-                      content: h(CustomPnlTooltip, { isHi, includeWages }),
+                      content: h(CustomPnlTooltip, { isHi, includeWages, baseCapital }),
                     }),
                     h(ReferenceLine, { key: 'ref', y: 0, stroke: '#64748B', strokeWidth: 1.5 }),
                     h(
@@ -456,6 +474,7 @@ export function renderMonthlyPnlChart(container, data) {
       cashbookRows: data?.cashbookRows || [],
       wageRows: data?.wageRows || [],
       orderRows: data?.orderRows || [],
+      capital: data?.capital || null,
       error: data?.error || '',
     })
   );

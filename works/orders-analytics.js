@@ -4,6 +4,7 @@
 import { buildReceipt } from '../app/receipt.js';
 import { extractCustomerId, stripCustomerIdTag } from '../app/khata.js?v=2';
 import { RAZORPAY_QUICK_PAY_URL as PAY_LINK_URL, openWhatsAppPayShare } from '../shared/pay-share.js?v=2';
+import { buildCapitalBannerHtml, mountCapitalManager } from '../shared/capital.js?v=1';
 
 const SHOP_INFO = {
   shopPhone: '+91 94517 13626',
@@ -316,16 +317,23 @@ function openOrderSummaryModal(order, ctx, linkedPrj) {
   const { tag, orderNumber } = formatOrderTag(order, state.orders);
   const normSt = normalizeOrderStatus(order.status);
   const st = STEP_MAP[normSt] || STEP_MAP.received;
-  const total = num(order.total);
-  const paid = num(order.paid);
-  const due = Math.max(0, Math.round((total - paid) * 100) / 100);
-  const subtotal = num(order.subtotal) || total;
+  const items = Array.isArray(order.items) ? order.items : [];
+  const itemSum = items.reduce((acc, it) => {
+    const q = Math.max(1, Number(it?.qty ?? it?.quantity) || 1);
+    const r = num(it?.rate ?? it?.unit_price);
+    return acc + (num(it?.amount ?? it?.line_total) || Math.round(q * r * 100) / 100);
+  }, 0);
   const delivery = num(order.delivery_charge);
   const discount = num(order.discount);
+  const rawTotal = num(order.total);
+  const total = rawTotal > 0 ? rawTotal : (itemSum > 0 ? Math.max(0, Math.round((itemSum + delivery - discount) * 100) / 100) : 0);
+  const paid = num(order.paid);
+  const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+  const isAmountMissing = normSt !== 'cancelled' && total <= 0.01 && paid <= 0.01;
+  const subtotal = num(order.subtotal) || itemSum || total;
   const cid = extractCustomerId(order);
   const dlVal = extractOrderDeadline(order);
   const dlInfo = deadlineMeta(dlVal, normSt, state.today, fmtDate);
-  const items = Array.isArray(order.items) ? order.items : [];
   const payments = Array.isArray(order.payments) ? order.payments : [];
   const dateStr = String(order.order_date || order.created_at || '').slice(0, 10);
   const addrFull = [order.address_line, order.city, order.state, order.pincode].filter(Boolean).join(', ');
@@ -375,7 +383,8 @@ function openOrderSummaryModal(order, ctx, linkedPrj) {
           ${discount > 0 ? `<div class="rw-bill-row"><span>🎟️ छूट (Discount)</span><strong class="num" style="color:var(--in-dark)">-${money(discount)}</strong></div>` : ''}
           <div class="rw-bill-row" style="border-top:1px solid var(--line);padding-top:6px;margin-top:4px"><span>कुल ऑर्डर</span><strong class="num">${money(total)}</strong></div>
           <div class="rw-bill-row"><span>कुल जमा (Paid)</span><strong class="num" style="color:var(--in-dark)">${money(paid)}</strong></div>
-          <div class="rw-bill-row"><span>बाक़ी (Balance)</span><strong class="num" style="color:${due > 0.01 ? 'var(--out-dark)' : 'var(--in-dark)'}">${due > 0.01 ? money(due) : '₹0 (पूरा जमा)'}</strong></div>
+          <div class="rw-bill-row"><span>बाक़ी (Balance)</span><strong class="num" style="color:${isAmountMissing ? '#B45309' : (due > 0.01 ? 'var(--out-dark)' : 'var(--in-dark)')}">${isAmountMissing ? '⏳ रक़म सिंक बाकी' : (due > 0.01 ? money(due) : '₹0 (पूरा जमा)')}</strong></div>
+          ${isAmountMissing ? `<div class="rw-ord-sync-hint">⏳ ऑर्डर की रक़म अभी सिंक नहीं हुई है — Rudra Management (Admin/MD) ऐप खोलते ही सही बिल अपने-आप दिखेगा।</div>` : ''}
           ${order.invoice_number ? `<div class="rw-bill-row"><span>🧾 बिल नं.</span><strong>${esc(order.invoice_number)}</strong></div>` : ''}
           ${order.payment_method ? `<div class="rw-bill-row"><span>भुगतान माध्यम</span><strong>${esc(String(order.payment_method).toUpperCase())}</strong></div>` : ''}
           ${order.payment_plan === 'advance' && num(order.advance_amount) > 0 ? `<div class="rw-bill-row"><span>तय एडवांस</span><strong>${money(order.advance_amount)}</strong></div>` : ''}
@@ -953,19 +962,26 @@ export function renderOrdersView(ctx) {
         const st = STEP_MAP[normSt] || STEP_MAP.received;
         const activeIdx = ACTIVE_ORDER_STATUSES.indexOf(normSt);
         const isCancelled = normSt === 'cancelled';
-        const total = num(o.total);
-        const paid = num(o.paid);
-        const due = Math.max(0, Math.round((total - paid) * 100) / 100);
-        const hasDue = !isCancelled && due > 0.01;
-        const subtotal = num(o.subtotal) || total;
+        const items = Array.isArray(o.items) ? o.items : [];
+        const itemSum = items.reduce((acc, it) => {
+          const q = Math.max(1, Number(it?.qty ?? it?.quantity) || 1);
+          const r = num(it?.rate ?? it?.unit_price);
+          return acc + (num(it?.amount ?? it?.line_total) || Math.round(q * r * 100) / 100);
+        }, 0);
         const delivery = num(o.delivery_charge);
         const discount = num(o.discount);
+        const rawTotal = num(o.total);
+        const total = rawTotal > 0 ? rawTotal : (itemSum > 0 ? Math.max(0, Math.round((itemSum + delivery - discount) * 100) / 100) : 0);
+        const paid = num(o.paid);
+        const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+        const isAmountMissing = !isCancelled && total <= 0.01 && paid <= 0.01;
+        const hasDue = !isCancelled && due > 0.01;
+        const subtotal = num(o.subtotal) || itemSum || total;
         const { tag, orderNumber } = formatOrderTag(o, state.orders);
         const cid = extractCustomerId(o);
         const dlVal = extractOrderDeadline(o);
         const dlInfo = deadlineMeta(dlVal, normSt, state.today, fmtDate);
         const draft = getOrderPayDraft(state, idStr);
-        const items = Array.isArray(o.items) ? o.items : [];
         const itemsShort = items.map((it) => `${esc(it.name || 'फ़र्नीचर')} × ${esc(it.qty || 1)}`).join(', ');
         const payments = Array.isArray(o.payments) ? o.payments : [];
         const dateStr = String(o.order_date || o.created_at || '').slice(0, 10);
@@ -974,8 +990,10 @@ export function renderOrdersView(ctx) {
         const cleanInternal = cleanInternalNotes(o.internal_notes);
         const linkedPrj = projectByOrder.get(idStr) || (orderNumber ? projectByOrder.get(`no:${orderNumber}`) : null);
         const waStatusMsg = `नमस्ते ${o.customer_name || 'जी'}, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${orderNumber}: ${st[2]}`;
-        const payStatusKey = o.payment_status || (due <= 0.01 && total > 0 ? 'paid' : (paid > 0.01 ? 'partial' : 'pending'));
-        const payStatusLabel = PAYST_LABELS[payStatusKey] || PAYST_LABELS.pending;
+        const payStatusKey = isAmountMissing
+          ? 'pending'
+          : (o.payment_status || (due <= 0.01 && total > 0 ? 'paid' : (paid > 0.01 ? 'partial' : 'pending')));
+        const payStatusLabel = isAmountMissing ? '⏳ रक़म सिंक बाकी' : (PAYST_LABELS[payStatusKey] || PAYST_LABELS.pending);
         const progressPct = normSt === 'delivered' ? 100 : (activeIdx >= 0 ? Math.round(((activeIdx + 1) / 8) * 100) : 0);
 
         return `
@@ -984,7 +1002,7 @@ export function renderOrdersView(ctx) {
               <div class="rw-ord-top-row">
                 <span class="rw-ord-rf-title">${esc(tag)}</span>
                 <span class="rw-ord-tot-wrap">
-                  <strong class="rw-ord-fullamt num">${money(total)}</strong>
+                  <strong class="rw-ord-fullamt num">${isAmountMissing ? '⏳ —' : money(total)}</strong>
                   <span class="rw-ord-chev" aria-hidden="true">${isOpen ? '▴' : '▾'}</span>
                 </span>
               </div>
@@ -994,9 +1012,9 @@ export function renderOrdersView(ctx) {
               <div class="rw-ord-ledger">
                 <span class="rw-ord-ldg-item is-paid"><em>मिला · Paid</em><b class="num">${money(paid)}</b></span>
                 <span class="rw-ord-ldg-sep" aria-hidden="true"></span>
-                <span class="rw-ord-ldg-item ${hasDue ? 'is-due' : 'is-clear'}">
-                  <em>${isCancelled ? 'स्थिति' : (hasDue ? 'बाक़ी · Due' : 'भुगतान · Paid')}</em>
-                  <b class="num">${isCancelled ? '❌ रद्द' : (hasDue ? money(due) : '✅ पूरा मिला')}</b>
+                <span class="rw-ord-ldg-item ${hasDue ? 'is-due' : (isAmountMissing ? 'is-pending' : 'is-clear')}">
+                  <em>${isCancelled ? 'स्थिति' : (isAmountMissing ? 'रक़म · Amount' : (hasDue ? 'बाक़ी · Due' : 'भुगतान · Paid'))}</em>
+                  <b class="num">${isCancelled ? '❌ रद्द' : (isAmountMissing ? '⏳ सिंक बाकी' : (hasDue ? money(due) : '✅ पूरा मिला'))}</b>
                 </span>
               </div>
             </button>
@@ -1041,10 +1059,11 @@ export function renderOrdersView(ctx) {
                   <div><span>उप-कुल</span><b class="num">${money(subtotal)}</b></div>
                   ${delivery > 0 ? `<div><span>डिलीवरी</span><b class="num">+${money(delivery)}</b></div>` : ''}
                   ${discount > 0 ? `<div><span>छूट</span><b class="num" style="color:var(--in-dark)">-${money(discount)}</b></div>` : ''}
-                  <div><span>कुल बिल</span><b class="num">${money(total)}</b></div>
+                  <div><span>कुल बिल</span><b class="num">${isAmountMissing ? '⏳ —' : money(total)}</b></div>
                   <div><span>जमा हुआ</span><b class="num" style="color:var(--in-dark)">${money(paid)}</b></div>
-                  <div><span>बाक़ी रक़म</span><b class="num" style="color:${hasDue ? 'var(--out-dark)' : 'var(--in-dark)'}">${hasDue ? money(due) : '₹0'}</b></div>
+                  <div><span>बाक़ी रक़म</span><b class="num" style="color:${isAmountMissing ? '#B45309' : (hasDue ? 'var(--out-dark)' : 'var(--in-dark)')}">${isAmountMissing ? '⏳ सिंक बाकी' : (hasDue ? money(due) : '₹0')}</b></div>
                 </div>
+                ${isAmountMissing ? `<div class="rw-ord-sync-hint">⏳ ऑर्डर की रक़म अभी सिंक नहीं हुई है — Rudra Management (Admin/MD) ऐप खोलें या कुछ क्षण बाद ताज़ा करें।</div>` : ''}
 
                 <div class="rw-ord-meta">
                   ${dPhone ? `<a class="rw-ord-tel" href="tel:${dPhone}">📞 ${dPhone}</a>` : ''}
@@ -1601,6 +1620,24 @@ export function renderProfitLossView(ctx) {
 
   const profitDelta = cur.accrualProfit - prev.accrualProfit;
 
+  const isAdmin = Boolean(state.user?.isAdmin);
+  const capBannerHtml = buildCapitalBannerHtml(state.capital, {
+    netProfit: cur.cashProfit,
+    totalIn: cur.cashInTotal,
+    totalOut: cur.businessExpense,
+    receivables: totalReceivables,
+    payables: allPayables,
+    periodLabel: 'इस माह नक़द शुद्ध',
+    showNetWorth: true,
+    isAdmin,
+  });
+  const capAdminDetails = isAdmin
+    ? `<details class="rw-card rw-cap-details" id="pnl-cap-details">
+        <summary>👑 पूँजी सेट / बढ़ाएँ / घटाएँ (Admin Only)</summary>
+        <div id="pnl-cap-mgr" style="margin-top:8px"></div>
+      </details>`
+    : '';
+
   return `
     <div class="rw-view-head">
       <h1 class="rw-view-title">📈 मासिक लाभ-हानि</h1>
@@ -1612,6 +1649,9 @@ export function renderProfitLossView(ctx) {
       <button type="button" class="rw-nav-step" id="pnl-m-now">इस माह</button>
       <button type="button" class="rw-nav-step" id="pnl-m-next">▶</button>
     </div>
+
+    ${capBannerHtml}
+    ${capAdminDetails}
 
     <!-- Executive Summary Grid -->
     <section class="rw-analytics-grid">
@@ -1770,6 +1810,30 @@ export function bindProfitLossView(root, ctx) {
   root.querySelector('#pnl-next-sales')?.addEventListener('input', updateNextPlan);
   root.querySelector('#pnl-next-mat')?.addEventListener('input', updateNextPlan);
   root.querySelector('#pnl-next-mkt')?.addEventListener('input', updateNextPlan);
+
+  if (state.user?.isAdmin && ctx.sb) {
+    const capHost = root.querySelector('#pnl-cap-mgr');
+    if (capHost) {
+      const cur = summarizeMonthFinancials(state, ym);
+      mountCapitalManager(capHost, ctx.sb, {
+        isAdmin: true,
+        actorEmail: state.user?.email || '',
+        initialCapital: state.capital,
+        compact: true,
+        getStats: () => ({
+          netProfit: cur.cashProfit,
+          totalIn: cur.cashInTotal,
+          totalOut: cur.businessExpense,
+        }),
+        onUpdated: (nextCap) => {
+          state.capital = nextCap;
+          try { ctx.broadcastLive?.({ type: 'rw:capital', source: 'works', current_capital: nextCap.current_capital }); } catch {}
+          if (typeof ctx.onCapitalUpdated === 'function') ctx.onCapitalUpdated(nextCap);
+          render();
+        },
+      });
+    }
+  }
 }
 
 // ============================================================================

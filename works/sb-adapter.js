@@ -11,13 +11,15 @@ import {
   decodeRwWorkRow,
   isTaggedRwPlan,
   fetchApprovalsState,
+  fetchOrdersMirror,
   saveApprovalDecision,
   cleanStr,
   cleanNum,
   cleanMode,
   todayIST,
   daysAgoIST,
-} from '../shared/rw-live.js?v=3';
+} from '../shared/rw-live.js?v=5';
+import { fetchCapital } from '../shared/capital.js?v=1';
 
 export const RW_CATEGORIES_FALLBACK = [
   { code: 'raw_material', icon: '🪵', hi: 'कच्चा माल', en: 'Raw Material', ledger: 'raw_material', isHousehold: false, subItems: [] },
@@ -281,9 +283,11 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       sbWorkLogs,
       sbStoreSetting,
       approvalsState,
+      ordersMirrorState,
       sbProducts,
       sbBills,
       sbEnquiries,
+      capitalState,
     ] = await Promise.all([
       safe(sb.from('shop_workers').select('id,name,phone,work_type,daily_wage,is_active').order('name'), []),
       safe(sb.rpc('workshop_attendance', { p_date: today }), null),
@@ -306,14 +310,17 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       safe(sb.from('daily_work_log').select('id,worker_id,work_date,work,qty,created_at').gte('work_date', daysAgoIST(60)).order('created_at', { ascending: false }).limit(300), []),
       safe(sb.from('site_settings').select('value').eq('key', 'rudra_works_store_v1').maybeSingle(), null),
       fetchApprovalsState(sb),
+      fetchOrdersMirror(sb),
       safe(sb.from('products').select('id,name,material,categories(name)').eq('is_active', true).order('name').limit(250), []),
       user.canViewAnalytics
         ? safe(sb.from('bill_requests').select('order_id,invoice_number,request_status,approved_at').eq('request_status', 'approved').order('approved_at', { ascending: false }).limit(500), [])
         : Promise.resolve([]),
       safe(sb.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(80), []),
+      fetchCapital(sb),
     ]);
 
     const mirror = sbStoreSetting?.value && typeof sbStoreSetting.value === 'object' ? sbStoreSetting.value : {};
+    const mirroredOrders = Array.isArray(ordersMirrorState?.orders) ? ordersMirrorState.orders : [];
     const decisionMap = approvalsState?.decisions || {};
 
     // Workers merge
@@ -427,6 +434,25 @@ export async function directSupabaseApi(sb, url, opts = {}) {
           upsertCust(d.party, d.phone, due);
         }
       }
+    } else if (mirroredOrders.length > 0) {
+      for (const o of mirroredOrders) {
+        if (String(o.status || '').toLowerCase() === 'cancelled') continue;
+        const total = num(o.total);
+        const paid = num(o.paid);
+        const due = o.due != null ? num(o.due) : Math.max(0, Math.round((total - paid) * 100) / 100);
+        upsertCust(o.customer_name, o.phone, due, {
+          id: o.id,
+          order_number: o.order_number || String(o.id).slice(0, 8),
+          total,
+          paid,
+          due,
+        });
+      }
+      for (const cc of Array.isArray(mirror.synced_customers) ? mirror.synced_customers : []) {
+        if (!custMap.has(cleanStr(cc.name, 120).toLowerCase())) {
+          upsertCust(cc.name, cc.phone, num(cc.outstanding));
+        }
+      }
     } else {
       for (const cc of Array.isArray(mirror.synced_customers) ? mirror.synced_customers : []) {
         upsertCust(cc.name, cc.phone, num(cc.outstanding));
@@ -485,15 +511,64 @@ export async function directSupabaseApi(sb, url, opts = {}) {
 
     // Unified Orders list for History, Orders, P&L & Marketing
     const orderMap = new Map();
+    const calcItemSum = (list) => (Array.isArray(list) ? list : []).reduce((acc, it) => {
+      const q = Math.max(1, Number(it?.qty ?? it?.quantity) || 1);
+      const r = num(it?.rate ?? it?.unit_price);
+      const a = num(it?.amount ?? it?.line_total) || Math.round(q * r * 100) / 100;
+      return acc + a;
+    }, 0);
+    const hasItemPrices = (list) => Array.isArray(list) && list.some((it) => num(it?.rate ?? it?.unit_price) > 0 || num(it?.amount ?? it?.line_total) > 0);
     const putOrder = (ord) => {
       if (!ord?.id) return;
       const key = String(ord.id);
       const prev = orderMap.get(key) || {};
-      const items = (Array.isArray(ord.items) && ord.items.length ? ord.items : prev.items) || [];
-      const payments = (Array.isArray(ord.payments) && ord.payments.length ? ord.payments : prev.payments) || [];
-      const total = ord.total != null ? num(ord.total) : num(prev.total);
-      const paid = ord.paid != null ? num(ord.paid) : num(prev.paid);
-      const due = ord.due != null ? num(ord.due) : Math.max(0, Math.round((total - paid) * 100) / 100);
+      const auth = Boolean(ord._authoritative);
+      const incomingItems = Array.isArray(ord.items) ? ord.items : [];
+      const prevItems = Array.isArray(prev.items) ? prev.items : [];
+      const items = (incomingItems.length && (auth || hasItemPrices(incomingItems) || !hasItemPrices(prevItems)))
+        ? incomingItems
+        : (prevItems.length ? prevItems : incomingItems);
+      const incomingPays = Array.isArray(ord.payments) ? ord.payments : [];
+      const prevPays = Array.isArray(prev.payments) ? prev.payments : [];
+      const payments = (incomingPays.length && (auth || incomingPays.length >= prevPays.length))
+        ? incomingPays
+        : (prevPays.length ? prevPays : incomingPays);
+
+      const delivery_charge = ord.delivery_charge != null && (auth || num(ord.delivery_charge) > 0 || !(num(prev.delivery_charge) > 0))
+        ? num(ord.delivery_charge)
+        : num(prev.delivery_charge);
+      const discount = ord.discount != null && (auth || num(ord.discount) > 0 || !(num(prev.discount) > 0))
+        ? num(ord.discount)
+        : num(prev.discount);
+
+      const rawTotal = ord.total != null ? num(ord.total) : null;
+      const prevTotal = num(prev.total);
+      let total = prevTotal;
+      if (auth && rawTotal != null) {
+        total = rawTotal;
+      } else if (rawTotal != null && (rawTotal > 0 || !(prevTotal > 0))) {
+        total = rawTotal;
+      }
+      if (!(total > 0)) {
+        const itemSum = calcItemSum(items);
+        if (itemSum > 0) {
+          total = Math.max(0, Math.round((itemSum + delivery_charge - discount) * 100) / 100);
+        }
+      }
+
+      const rawPaid = ord.paid != null ? num(ord.paid) : null;
+      const prevPaid = num(prev.paid);
+      let paid = prevPaid;
+      if (auth && rawPaid != null) {
+        paid = rawPaid;
+      } else if (rawPaid != null && (rawPaid > 0 || !(prevPaid > 0))) {
+        paid = rawPaid;
+      }
+      const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+      const subtotal = (ord.subtotal != null && (auth || num(ord.subtotal) > 0))
+        ? num(ord.subtotal)
+        : (num(prev.subtotal) > 0 ? num(prev.subtotal) : (calcItemSum(items) || total));
+
       orderMap.set(key, {
         id: key,
         order_number: cleanStr(ord.order_number || prev.order_number || key.slice(0, 8), 60),
@@ -508,10 +583,10 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         payment_status: cleanStr(ord.payment_status || prev.payment_status, 40),
         payment_method: cleanStr(ord.payment_method || prev.payment_method, 40),
         payment_plan: cleanStr(ord.payment_plan || prev.payment_plan, 40),
-        advance_amount: ord.advance_amount != null ? num(ord.advance_amount) : num(prev.advance_amount),
-        subtotal: ord.subtotal != null ? num(ord.subtotal) : num(prev.subtotal || total),
-        delivery_charge: ord.delivery_charge != null ? num(ord.delivery_charge) : num(prev.delivery_charge),
-        discount: ord.discount != null ? num(ord.discount) : num(prev.discount),
+        advance_amount: ord.advance_amount != null && (auth || num(ord.advance_amount) > 0) ? num(ord.advance_amount) : num(prev.advance_amount),
+        subtotal,
+        delivery_charge,
+        discount,
         total,
         paid,
         due,
@@ -525,6 +600,66 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       });
     };
 
+    // Priority (lowest -> highest):
+    // 1. Legacy Express mirror (synced_customers)
+    // 2. Live workshop_orders RPC (never clobbers positive amounts/item prices)
+    // 3. Live Rudra Management orders mirror (rw_orders_mirror_v1 — full amounts for Rudra Chief)
+    // 4. Direct live Supabase orders table (authoritative when RLS permits)
+    // 5. Offline local extras (only adds new orders / fills missing details)
+    for (const cc of Array.isArray(mirror.synced_customers) ? mirror.synced_customers : []) {
+      for (const ord of Array.isArray(cc.orders) ? cc.orders : []) {
+        if (!ord?.id) continue;
+        putOrder({
+          id: ord.id,
+          order_number: ord.order_number,
+          customer_name: cc.name,
+          phone: cc.phone,
+          total: ord.total,
+          paid: ord.paid,
+          due: ord.due,
+          status: ord.status,
+          items: ord.items,
+          created_at: ord.created_at,
+        });
+      }
+    }
+    for (const wo of Array.isArray(rpcWorkshopOrders) ? rpcWorkshopOrders : []) {
+      if (!wo?.id) continue;
+      const items = (Array.isArray(wo.items) ? wo.items : []).map((it) => ({
+        name: cleanStr(it.name || it.product_name, 120),
+        qty: Math.max(1, Number(it.qty || it.quantity) || 1),
+        rate: num(it.rate || it.unit_price),
+        amount: num(it.amount || it.line_total),
+        size: cleanStr(it.size || it.dims || it.selected_size, 60),
+      })).filter((it) => it.name);
+      putOrder({
+        id: wo.id,
+        order_number: wo.order_number,
+        customer_name: wo.customer || wo.customer_name,
+        phone: wo.phone,
+        city: wo.city,
+        status: wo.status,
+        total: wo.total != null ? num(wo.total) : undefined,
+        notes: wo.notes,
+        items,
+        created_at: wo.created_at,
+      });
+    }
+    for (const mo of mirroredOrders) {
+      if (!mo?.id) continue;
+      putOrder({
+        ...mo,
+        items: (Array.isArray(mo.items) ? mo.items : []).map((it) => ({
+          name: cleanStr(it.name || it.product_name, 120),
+          qty: Math.max(1, Number(it.qty || it.quantity) || 1),
+          rate: num(it.rate || it.unit_price),
+          amount: num(it.amount || it.line_total),
+          size: cleanStr(it.size || it.selected_size, 60),
+        })).filter((it) => it.name),
+        payments: Array.isArray(mo.payments) ? mo.payments : [],
+        _authoritative: true,
+      });
+    }
     for (const o of Array.isArray(sbOrders) ? sbOrders : []) {
       const paid = paidByOrder.get(o.id) || 0;
       const total = num(o.total);
@@ -568,46 +703,8 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         items,
         payments: paymentsByOrder.get(o.id) || [],
         created_at: o.created_at,
+        _authoritative: true,
       });
-    }
-    for (const wo of Array.isArray(rpcWorkshopOrders) ? rpcWorkshopOrders : []) {
-      if (!wo?.id) continue;
-      const items = (Array.isArray(wo.items) ? wo.items : []).map((it) => ({
-        name: cleanStr(it.name || it.product_name, 120),
-        qty: Math.max(1, Number(it.qty || it.quantity) || 1),
-        rate: num(it.rate || it.unit_price),
-        amount: num(it.amount || it.line_total),
-        size: cleanStr(it.size || it.dims || it.selected_size, 60),
-      })).filter((it) => it.name);
-      putOrder({
-        id: wo.id,
-        order_number: wo.order_number,
-        customer_name: wo.customer || wo.customer_name,
-        phone: wo.phone,
-        city: wo.city,
-        status: wo.status,
-        total: wo.total != null ? num(wo.total) : undefined,
-        notes: wo.notes,
-        items,
-        created_at: wo.created_at,
-      });
-    }
-    for (const cc of Array.isArray(mirror.synced_customers) ? mirror.synced_customers : []) {
-      for (const ord of Array.isArray(cc.orders) ? cc.orders : []) {
-        if (!ord?.id) continue;
-        putOrder({
-          id: ord.id,
-          order_number: ord.order_number,
-          customer_name: cc.name,
-          phone: cc.phone,
-          total: ord.total,
-          paid: ord.paid,
-          due: ord.due,
-          status: ord.status,
-          items: ord.items,
-          created_at: ord.created_at,
-        });
-      }
     }
     for (const lo of Array.isArray(local.orders) ? local.orders : []) {
       if (lo?.id) putOrder(lo);
@@ -736,6 +833,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         upi_qr_url: safeQrUrl,
         upi_mc: cleanStr(rpcPaySettings?.upi_mc, 30),
       },
+      capital: capitalState || null,
     };
   }
 
