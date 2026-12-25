@@ -649,6 +649,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       sbEnquiries,
       sbOrdersMirrorRows,
       sbCapitalRows,
+      sbGstRows,
     ] = await Promise.all([
       safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,phone,work_type,daily_wage,is_active&order=name.asc`),
       safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,payment_plan,advance_amount,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)&order=created_at.desc&limit=500`),
@@ -666,9 +667,13 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       safeFetch(`${SUPABASE_URL}/rest/v1/custom_inquiries?select=id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at&order=created_at.desc&limit=80`),
       safeFetch(`${SUPABASE_URL}/rest/v1/site_settings?select=value&key=eq.rw_orders_mirror_v1&limit=1`),
       safeFetch(`${SUPABASE_URL}/rest/v1/site_settings?select=value&key=eq.rfm_capital_v1&limit=1`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/site_settings?select=value&key=eq.rfm_gst_v1&limit=1`),
     ]);
     const capital = (Array.isArray(sbCapitalRows) && sbCapitalRows[0]?.value && typeof sbCapitalRows[0].value === 'object')
       ? sbCapitalRows[0].value
+      : null;
+    const gst_store = (Array.isArray(sbGstRows) && sbGstRows[0]?.value && typeof sbGstRows[0].value === 'object')
+      ? sbGstRows[0].value
       : null;
     const mirroredOrders = (Array.isArray(sbOrdersMirrorRows) && sbOrdersMirrorRows[0]?.value?.orders && Array.isArray(sbOrdersMirrorRows[0].value.orders))
       ? sbOrdersMirrorRows[0].value.orders
@@ -1209,7 +1214,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       created_at: e.created_at || '',
     }));
 
-    return { workers, customers, creditors, projects, products, orders, enquiries, payment_settings, capital };
+    return { workers, customers, creditors, projects, products, orders, enquiries, payment_settings, capital, gst_store };
   }
 
   async function syncApprovedToLegacySupabase(sub, token) {
@@ -1675,6 +1680,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         notifications: myNotifications,
         payment_settings: lookups.payment_settings,
         capital: lookups.capital || null,
+        gst_store: lookups.gst_store || null,
         daily_plans: [...(store.daily_plans || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 150),
         work_logs: [...(store.work_logs || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 300),
       });
@@ -1711,6 +1717,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       notifications: myNotifications,
       payment_settings: lookups.payment_settings,
       capital: lookups.capital || null,
+      gst_store: lookups.gst_store || null,
       daily_plans: [...(store.daily_plans || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 150),
       work_logs: [...(store.work_logs || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 300),
     });

@@ -2,8 +2,8 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=21';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=5';
+import { directSupabaseApi } from './sb-adapter.js?v=23';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=7';
 import {
   createSessionKeeper,
   recordLoginAt,
@@ -27,7 +27,7 @@ import {
   bindProfitLossView,
   renderMarketingView,
   bindMarketingView,
-} from './orders-analytics.js?v=7';
+} from './orders-analytics.js?v=8';
 import { renderMgmtAnalyticsView, bindMgmtAnalyticsView, ensureMgmtAnalyticsData } from './mgmt-analytics.js?v=4';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
@@ -647,12 +647,14 @@ function ensureLiveChannel() {
         tEv === 'rw:work' ||
         tEv === 'rw:work_delete' ||
         tEv === 'rw:capital' ||
+        tEv === 'rw:gst' ||
         tEv === 'refresh' ||
         tEv.startsWith('db_')
       ) {
         const analyticsRelevant =
           tEv === 'rw:data' ||
           tEv === 'rw:capital' ||
+          tEv === 'rw:gst' ||
           tEv === 'refresh' ||
           tEv === 'db_orders' ||
           tEv === 'db_order_items' ||
@@ -665,7 +667,8 @@ function ensureLiveChannel() {
           tEv === 'db_dues' ||
           tEv === 'db_bills' ||
           tEv === 'db_approvals' ||
-          tEv === 'db_capital';
+          tEv === 'db_capital' ||
+          tEv === 'db_gst';
         scheduleLiveSync(450, { refreshAnalytics: analyticsRelevant });
       }
     },
@@ -761,6 +764,7 @@ async function bootstrap({ skipRender = false } = {}) {
   state.daily_plans = res.daily_plans || [];
   state.work_logs = res.work_logs || [];
   if (res.capital !== undefined) state.capital = res.capital;
+  if (res.gst_store !== undefined) state.gst_store = res.gst_store;
   if (res.payment_settings) {
     state.payment_settings = { ...state.payment_settings, ...res.payment_settings };
   }

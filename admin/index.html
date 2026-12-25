@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0F1A2E"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Rudra Admin">
-<link rel="stylesheet" href="admin.css?v=pro10">
+<link rel="stylesheet" href="admin.css?v=pro12">
 <style>.en{font-weight:500;opacity:.7;font-size:.8em;margin-left:4px}h1 .en,h2 .en{display:block;margin-left:0;font-size:.55em}</style></head>
 <body>
 <button type="button" class="side-toggle" id="side-toggle" aria-controls="side-nav" aria-expanded="false">☰ <span>मेनू <small>Menu</small></span></button>
@@ -18,6 +18,8 @@
   <a href="#sec-overview"><span class="ic">🏠</span><span><b>एक नज़र में</b><small>Overview</small></span></a>
   <a href="#ov-capital-card"><span class="ic">🏦</span><span><b>दुकान की पूँजी</b><small>Business Capital</small></span></a>
   <a href="#ov-pnl-card"><span class="ic">📈</span><span><b>लाभ-हानि चार्ट</b><small>Monthly P&amp;L Chart</small></span></a>
+  <a href="#sec-gst"><span class="ic">🧾</span><span><b>GST, HSN व टैक्स</b><small>GST Compliance &amp; Returns</small></span></a>
+  <a href="#sec-accounting"><span class="ic">📚</span><span><b>लेखा व माइग्रेशन</b><small>Accounting &amp; Migration</small></span></a>
   <a href="#sec-projects"><span class="ic">🏗️</span><span><b>प्रोजेक्ट प्रबंधन</b><small>Project Management</small></span></a>
   <a href="#sec-apps"><span class="ic">📲</span><span><b>ऐप डाउनलोड करें</b><small>Download apps</small></span></a>
   <h3>🌐 वेबसाइट <small>Website</small></h3>
@@ -136,6 +138,66 @@
                 <button type="button" data-offer-preset="" class="is-clear">✖ ऑफ़र हटाएँ</button>
               </div>
             </div>
+            <details class="gst-ed-box" id="editor-gst-box">
+              <summary>🧾 GST, HSN, लागत व यूनिट विवरण <small class="en">GST, HSN Classification, Costing &amp; Unit (Tax Invoice Master)</small></summary>
+              <div class="two-col" style="margin-top:8px">
+                <label>उत्पाद प्रकार <small class="en">Product type</small>
+                  <select name="product_type">
+                    <option value="finished_goods">Finished Goods · तैयार माल</option>
+                    <option value="semi_finished">Semi-finished · अर्ध-निर्मित</option>
+                    <option value="raw_material">Raw Material · कच्चा माल</option>
+                    <option value="service">Service · सेवा</option>
+                  </select>
+                </label>
+                <label>इकाई <small class="en">Unit of measure</small>
+                  <select name="unit_of_measure">
+                    <option value="NOS">NOS</option><option value="PCS">PCS</option><option value="SET">SET</option>
+                    <option value="SQFT">SQFT</option><option value="SQM">SQM</option><option value="CFT">CFT</option>
+                    <option value="RFT">RFT</option><option value="KG">KG</option><option value="LTR">LTR</option>
+                    <option value="BOX">BOX</option><option value="JOB">JOB</option>
+                  </select>
+                </label>
+                <label>ख़रीद मूल्य ₹ <small class="en">Purchase price</small><input name="purchase_price" type="number" min="0" step="0.01" placeholder="0"></label>
+                <label>निर्माण लागत ₹ <small class="en">Manufacturing cost</small><input name="manufacturing_cost" type="number" min="0" step="0.01" placeholder="0"></label>
+                <label>HSN / SAC कोड <small class="en">4–8 digit HSN/SAC</small><input name="hsn_code" maxlength="8" inputmode="numeric" placeholder="e.g. 9403"></label>
+                <label>GST दर % <small class="en">GST rate %</small><input name="gst_rate" type="number" min="0" max="40" step="0.25" placeholder="e.g. 18"></label>
+                <label>दाम में टैक्स <small class="en">Tax mode</small>
+                  <select name="tax_mode">
+                    <option value="inclusive">Tax-inclusive · कर सहित</option>
+                    <option value="exclusive">Tax-exclusive · कर अलग</option>
+                  </select>
+                </label>
+                <label>ITC पात्रता <small class="en">ITC eligibility</small>
+                  <select name="itc_eligibility">
+                    <option value="pending">Pending Review · जाँच बाक़ी</option>
+                    <option value="eligible">Eligible · पात्र</option>
+                    <option value="ineligible">Ineligible · अपात्र</option>
+                    <option value="blocked">Blocked u/s 17(5) · अवरुद्ध</option>
+                  </select>
+                </label>
+                <label>छूट स्थिति <small class="en">Exemption / concession</small>
+                  <select name="gst_exemption_status">
+                    <option value="taxable">Taxable · कर योग्य</option>
+                    <option value="concessional">Concessional · रियायती</option>
+                    <option value="exempt">Exempt · कर मुक्त</option>
+                    <option value="nil_rated">Nil Rated (0%)</option>
+                    <option value="non_gst">Non-GST</option>
+                  </select>
+                </label>
+                <label>सत्यापन स्थिति <small class="en">Verification status</small>
+                  <select name="gst_verification_status">
+                    <option value="suggested">Suggested (Verify before billing)</option>
+                    <option value="pending_review">Pending Accountant Review</option>
+                    <option value="verified">Verified &amp; Approved</option>
+                  </select>
+                </label>
+              </div>
+              <label style="margin-top:6px">नोटिफ़िकेशन संदर्भ <small class="en">CBIC notification ref (dated)</small><input name="gst_notification_ref" maxlength="180" placeholder="e.g. Verify current CBIC notification before marking Verified"></label>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+                <button type="button" class="secondary-btn" id="ed-suggest-hsn">💡 Suggest HSN &amp; GST</button>
+                <small id="ed-gst-hint" class="subtle">Confirmation required before using on a Tax Invoice.</small>
+              </div>
+            </details>
             <div class="checks"><label><input name="is_featured" type="checkbox">ख़ास सामान <small class="en">Featured product</small></label><label><input name="is_bestseller" type="checkbox">सबसे ज़्यादा बिकने वाला <small class="en">Bestseller</small></label><label><input name="is_active" type="checkbox" checked>वेबसाइट पर दिखाएँ <small class="en">Visible on website (uncheck to hide)</small></label></div>
             <button class="primary-btn" id="save-product" type="submit">✔ सामान सेव करें <small class="en">Save product</small></button><p id="form-message" class="message" role="status"></p>
           </form>
@@ -221,11 +283,13 @@
         <section id="sec-pictures" class="panel inquiry-panel"></section>
         <section id="sec-layout" class="panel inquiry-panel"></section>
         <section id="sec-projects" class="panel inquiry-panel"></section>
+        <section id="sec-gst" class="panel inquiry-panel"></section>
+        <section id="sec-accounting" class="panel inquiry-panel"></section>
     </section>
   </main>
   <footer>© <span id="year"></span> Rudra Furniture Mart</footer>
 </div>
-<script type="module" src="admin.js?v=owner16"></script>
+<script type="module" src="admin.js?v=owner18"></script>
 <script>
 (function(){var nav=document.getElementById('side-nav'),scrim=document.getElementById('side-scrim'),tg=document.getElementById('side-toggle');
 function open(){nav.classList.add('open');scrim.hidden=false;tg.setAttribute('aria-expanded','true')}
@@ -274,8 +338,8 @@ document.querySelectorAll('[data-admin-share-pay]').forEach((b) => {
 });
 </script>
 <script type="module" src="i18n.js?v=5"></script>
-<script type="module" src="overview.js?v=5"></script>
-<script type="module" src="router.js?v=6"></script>
+<script type="module" src="overview.js?v=7"></script>
+<script type="module" src="router.js?v=8"></script>
 <script type="module" src="page-tools.js?v=1"></script>
 <script type="module" src="apps.js?v=4"></script>
 <script type="module" src="delete.js?v=3"></script>
@@ -286,4 +350,6 @@ document.querySelectorAll('[data-admin-share-pay]').forEach((b) => {
 <script type="module" src="pictures.js?v=4"></script>
 <script type="module" src="website-builder.js?v=5"></script>
 <script type="module" src="projects.js?v=1"></script>
+<script type="module" src="gst.js?v=2"></script>
+<script type="module" src="accounting.js?v=1"></script>
 </body></html>

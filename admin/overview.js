@@ -2,7 +2,9 @@
 // Reads with the signed-in owner's own permissions (database policies apply).
 import { sb } from './sb.js?v=1';
 import { fetchCapital, mountCapitalManager, computeCapitalMetrics } from '../shared/capital.js?v=1';
-import { broadcastRwCrossTab } from '../shared/rw-live.js?v=5';
+import { fetchGstStore, buildGstLiabilityBannerHtml } from '../shared/gst.js?v=1';
+import { fetchAccountingStore, buildAccountingBannerHtml } from '../shared/accounting.js?v=1';
+import { broadcastRwCrossTab } from '../shared/rw-live.js?v=7';
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,6 +38,8 @@ function skeleton() {
     </div>
   </div>
   <div class="ov-capital-slot card" id="ov-capital-card"></div>
+  <div class="ov-gst-slot" id="ov-gst-slot"></div>
+  <div class="ov-acct-slot" id="ov-acct-slot"></div>
   <div class="kpis" id="ov-kpis">${'<div class="kpi skel"></div>'.repeat(8)}</div>
   <div class="ov-grid">
     <article class="card ov-chart"><div class="card-h"><h3>${T('Money received · last 14 days', 'मिला पैसा · पिछले 14 दिन')}</h3><span class="chip" id="ov-14"></span></div><div class="bars" id="ov-bars"></div></article>
@@ -58,7 +62,7 @@ async function load() {
   const today = iso(now), monthStart = iso(new Date(now.getFullYear(), now.getMonth(), 1));
   const yearAgoStart = iso(new Date(now.getFullYear(), now.getMonth() - 11, 1));
   const since = new Date(now); since.setDate(since.getDate() - 13); since.setHours(0, 0, 0, 0);
-  const [ord, pays, pend, enq, bills, cash, wages, att, wk, rev, capitalState, sessRes] = await Promise.all([
+  const [ord, pays, pend, enq, bills, cash, wages, att, wk, rev, capitalState, gstState, acctState, sessRes] = await Promise.all([
     sb.from('orders').select('id,order_number,customer_name,city,total,status,payment_status,created_at').order('created_at', { ascending: false }).limit(2000),
     sb.from('customer_payment_submissions').select('amount,verified_at').eq('status', 'verified').gte('verified_at', new Date(Math.min(since, new Date(now.getFullYear(), now.getMonth(), 1))).toISOString()),
     sb.from('customer_payment_submissions').select('amount').eq('status', 'pending'),
@@ -70,6 +74,8 @@ async function load() {
     sb.from('shop_workers').select('id', { count: 'exact', head: true }).eq('is_active', true),
     sb.from('customer_reviews').select('id', { count: 'exact', head: true }).eq('is_approved', false),
     fetchCapital(sb),
+    fetchGstStore(sb),
+    fetchAccountingStore(sb),
     sb.auth.getSession(),
   ]);
   if (ord.error) { $('#ov-kpis').innerHTML = `<p class="message">${esc(ord.error.message)}</p>`; return; }
@@ -139,6 +145,20 @@ async function load() {
     }
   }
 
+  const gstSlot = $('#ov-gst-slot');
+  if (gstSlot && gstState) {
+    const lang = document.documentElement.dataset.lang || 'en';
+    gstSlot.innerHTML = buildGstLiabilityBannerHtml(gstState, { lang }) +
+      `<div style="padding:0 4px 6px"><a class="gst-strip-link" href="#sec-gst">🧾 ${T('Open GST, HSN & Returns Compliance Console →', 'GST, HSN व रिटर्न कंसोल खोलें →')}</a></div>`;
+  }
+
+  const acctSlot = $('#ov-acct-slot');
+  if (acctSlot && acctState) {
+    const lang = document.documentElement.dataset.lang || 'en';
+    acctSlot.innerHTML = buildAccountingBannerHtml(acctState, { lang }) +
+      `<div style="padding:0 4px 8px"><a class="gst-strip-link" href="#sec-accounting">📚 ${T('Open Sole Proprietorship Accounting, Migration & Reports →', 'एक्ल स्वामित्व लेखा, माइग्रेशन व रिपोर्ट खोलें →')}</a></div>`;
+  }
+
   // Recharts Monthly Profit & Loss Chart
   const pnlMount = $('#ov-pnl-mount');
   if (pnlMount) {
@@ -193,6 +213,10 @@ async function load() {
 let started = false;
 let lastLoadSkip = false;
 window.addEventListener('rfm:capital-remote', () => { if (started && !$('#dashboard').hidden) load(); });
+window.addEventListener('rfm:gst-remote', () => { if (started && !$('#dashboard').hidden) load(); });
+window.addEventListener('rfm:gst-changed', () => { if (started && !$('#dashboard').hidden) load(); });
+window.addEventListener('rfm:accounting-remote', () => { if (started && !$('#dashboard').hidden) load(); });
+window.addEventListener('rfm:accounting-changed', () => { if (started && !$('#dashboard').hidden) load(); });
 document.addEventListener('langchange', () => { if (capMgr) capMgr.rerender(); });
 async function check() {
   const dash = $('#dashboard'); if (dash.hidden) return;

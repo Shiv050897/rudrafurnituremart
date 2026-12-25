@@ -5,6 +5,7 @@ import { buildReceipt } from '../app/receipt.js';
 import { extractCustomerId, stripCustomerIdTag } from '../app/khata.js?v=2';
 import { RAZORPAY_QUICK_PAY_URL as PAY_LINK_URL, openWhatsAppPayShare } from '../shared/pay-share.js?v=2';
 import { buildCapitalBannerHtml, mountCapitalManager } from '../shared/capital.js?v=1';
+import { buildGstLiabilityBannerHtml } from '../shared/gst.js?v=1';
 
 const SHOP_INFO = {
   shopPhone: '+91 94517 13626',
@@ -1652,6 +1653,7 @@ export function renderProfitLossView(ctx) {
 
     ${capBannerHtml}
     ${capAdminDetails}
+    ${state.gst_store ? buildGstLiabilityBannerHtml(state.gst_store, { lang: 'hi', periodType: 'monthly', periodValue: ym }) : ''}
 
     <!-- Executive Summary Grid -->
     <section class="rw-analytics-grid">

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=5';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=7';
+import { fetchGstStore, saveGstStore, suggestHsnForProduct, normalizeGstStore, HSN_RE, r2 as gstR2 } from '../shared/gst.js?v=1';
 import {
  createSessionKeeper,
  recordLoginAt,
@@ -83,6 +84,14 @@ function startAdminLiveSync() {
      window.dispatchEvent(new CustomEvent('rfm:capital-remote', { detail: ev }));
      return;
     }
+    if (ev?.type === 'rw:gst' || ev?.type === 'db_gst') {
+     window.dispatchEvent(new CustomEvent('rfm:gst-remote', { detail: ev }));
+     return;
+    }
+    if (ev?.type === 'rw:accounting' || ev?.type === 'db_accounting') {
+     window.dispatchEvent(new CustomEvent('rfm:accounting-remote', { detail: ev }));
+     return;
+    }
     scheduleAdminLiveRefresh(ev);
    },
   });
@@ -90,6 +99,12 @@ function startAdminLiveSync() {
  if (!adminListenersBound) {
   window.addEventListener('rfm:capital-changed', (e) => {
    try { adminLiveChannel?.broadcast?.({ type: 'rw:capital', source: 'admin', current_capital: e?.detail?.current_capital }); } catch {}
+  });
+  window.addEventListener('rfm:gst-changed', () => {
+   try { adminLiveChannel?.broadcast?.({ type: 'rw:gst', source: 'admin' }); } catch {}
+  });
+  window.addEventListener('rfm:accounting-changed', () => {
+   try { adminLiveChannel?.broadcast?.({ type: 'rw:accounting', source: 'admin' }); } catch {}
   });
   adminListenersBound = true;
   document.addEventListener('visibilitychange', () => {
@@ -1588,6 +1603,21 @@ function editProduct(p){
  const merch=getProductMerch(p);
  if(form.elements.stock_status)form.elements.stock_status.value=merch.stock_status;
  if(form.elements.offer_text)form.elements.offer_text.value=merch.offer_text;
+ // Populate GST/HSN/Costing fields from shared GST master metadata
+ fetchGstStore(supabase).then(st=>{
+  const pm=st?.product_meta?.[p.id]||{};
+  if(form.elements.product_type)form.elements.product_type.value=pm.product_type||'finished_goods';
+  if(form.elements.unit_of_measure)form.elements.unit_of_measure.value=pm.unit_of_measure||'NOS';
+  if(form.elements.purchase_price)form.elements.purchase_price.value=pm.purchase_price??'';
+  if(form.elements.manufacturing_cost)form.elements.manufacturing_cost.value=pm.manufacturing_cost??'';
+  if(form.elements.hsn_code)form.elements.hsn_code.value=pm.hsn_code??p.hsn_code??'';
+  if(form.elements.gst_rate)form.elements.gst_rate.value=pm.gst_rate??p.gst_rate??'';
+  if(form.elements.tax_mode)form.elements.tax_mode.value=pm.tax_mode||'inclusive';
+  if(form.elements.itc_eligibility)form.elements.itc_eligibility.value=pm.itc_eligibility||'pending';
+  if(form.elements.gst_exemption_status)form.elements.gst_exemption_status.value=pm.exemption_status||'taxable';
+  if(form.elements.gst_verification_status)form.elements.gst_verification_status.value=pm.verification_status||'suggested';
+  if(form.elements.gst_notification_ref)form.elements.gst_notification_ref.value=pm.notification_ref||'';
+ }).catch(()=>{});
  form.elements.photo.value='';if(form.elements.thumbnail)form.elements.thumbnail.value='';if(form.elements.size_options)form.elements.size_options.value=(p.size_options||[]).join('\n');$('#editor-title').textContent='✏️ सामान बदलें / Edit product';$('#save-product').textContent='Update product';message('#form-message','Editing '+p.name,true);
  editorNewPhotoThumbIdx=0;
  renderEditorPhotos(p);
@@ -1595,6 +1625,18 @@ function editProduct(p){
  renderEditorNewPhotosPreview();
  form.scrollIntoView({behavior:'smooth',block:'start'});
 }
+$('#ed-suggest-hsn')?.addEventListener('click',async()=>{
+ const f=$('#product-form');if(!f)return;
+ const catName=f.elements.category_id?.selectedOptions?.[0]?.textContent||'';
+ const st=await fetchGstStore(supabase);
+ const sug=suggestHsnForProduct({name:f.elements.name?.value||'',category:catName,material:f.elements.material?.value||'',description:f.elements.description?.value||'',product_type:f.elements.product_type?.value||''},st.hsn_master);
+ if(sug.hsn_code&&f.elements.hsn_code)f.elements.hsn_code.value=sug.hsn_code;
+ if(sug.gst_rate!=null&&f.elements.gst_rate)f.elements.gst_rate.value=sug.gst_rate;
+ if(sug.exemption_status&&f.elements.gst_exemption_status)f.elements.gst_exemption_status.value=sug.exemption_status;
+ if(sug.itc_eligibility&&f.elements.itc_eligibility)f.elements.itc_eligibility.value=sug.itc_eligibility;
+ if(f.elements.gst_verification_status)f.elements.gst_verification_status.value=sug.verification_status;
+ const hint=$('#ed-gst-hint');if(hint)hint.textContent=sug.reason;
+});
 $('#product-form').addEventListener('submit',async event=>{
  event.preventDefault();const button=$('#save-product');button.disabled=true;button.textContent='Saving…';message('#form-message','');
  try{
@@ -1604,6 +1646,39 @@ $('#product-form').addEventListener('submit',async event=>{
   if(id){const {error}=await supabase.from('products').update(payload).eq('id',id);if(error)throw error;}
   else{const {data,error}=await supabase.from('products').insert(payload).select('id').single();if(error)throw error;payload.id=data.id;}
   const productId=id||payload.id;
+  // Save GST / HSN / Costing metadata directly linked to this product ID (no duplicate product master)
+  const rawHsn=String(form.get('hsn_code')||'').trim().replace(/\D/g,'');
+  const rawRate=form.get('gst_rate');
+  const gstRate=rawRate===''||rawRate==null?null:Math.max(0,Math.min(40,gstR2(rawRate)));
+  try{
+   const curGst=normalizeGstStore(await fetchGstStore(supabase));
+   const catName=event.currentTarget.elements.category_id?.selectedOptions?.[0]?.textContent||'';
+   curGst.product_meta[productId]={
+    ...(curGst.product_meta[productId]||{}),
+    product_name:name,
+    category:catName,
+    material_type:String(form.get('material')||'').trim(),
+    product_type:form.get('product_type')||'finished_goods',
+    unit_of_measure:form.get('unit_of_measure')||'NOS',
+    purchase_price:gstR2(form.get('purchase_price')||0),
+    manufacturing_cost:gstR2(form.get('manufacturing_cost')||0),
+    selling_price:payload.price==null?0:gstR2(payload.price),
+    hsn_code:HSN_RE.test(rawHsn)?rawHsn:'',
+    gst_rate:gstRate,
+    cgst_rate:gstRate==null?null:gstR2(gstRate/2),
+    sgst_rate:gstRate==null?null:gstR2(gstRate/2),
+    igst_rate:gstRate,
+    tax_mode:form.get('tax_mode')||'inclusive',
+    itc_eligibility:form.get('itc_eligibility')||'pending',
+    exemption_status:form.get('gst_exemption_status')||'taxable',
+    verification_status:form.get('gst_verification_status')||'suggested',
+    notification_ref:String(form.get('gst_notification_ref')||'').trim(),
+    active:payload.is_active,
+    updated_at:new Date().toISOString(),
+   };
+   await saveGstStore(supabase,curGst,{actorEmail:adminUserEmail,audit:{action:'product_gst_saved',entity:'product',entity_id:productId,summary:`${name}: HSN ${rawHsn||'—'}, GST ${gstRate??'—'}% [${curGst.product_meta[productId].verification_status}]`}});
+   window.dispatchEvent(new CustomEvent('rfm:gst-changed'));
+  }catch{}
   const thumbFile=form.get('thumbnail');
   const hasThumbFile=thumbFile&&thumbFile.size>0;
   let photos=Array.from(form.getAll('photo')).filter(file=>file&&file.size);

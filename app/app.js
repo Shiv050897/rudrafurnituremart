@@ -10,8 +10,8 @@ import { createInventoryPlus } from './inventory-plus.js?v=1';
 import { createAnalyticsModule } from './analytics.js?v=2';
 import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
-import { createRwApprovalsModule } from './rw-approvals.js?v=5';
-import { isTaggedRwPlan, publishOrdersMirror, broadcastRwCrossTab } from '../shared/rw-live.js?v=5';
+import { createRwApprovalsModule } from './rw-approvals.js?v=7';
+import { isTaggedRwPlan, publishOrdersMirror, broadcastRwCrossTab } from '../shared/rw-live.js?v=7';
 import {
   fetchCapital,
   normalizeCapital,
@@ -19,6 +19,7 @@ import {
   buildCapitalBannerHtml,
   mountCapitalManager,
 } from '../shared/capital.js?v=1';
+import { fetchGstStore, buildGstLiabilityBannerHtml } from '../shared/gst.js?v=1';
 import {
   createSessionKeeper,
   recordLoginAt,
@@ -237,6 +238,10 @@ async function start() {
       capitalState = c;
       if (currentTab === 'month') loadMonth();
     }).catch(() => {});
+    fetchGstStore(supabase).then((g) => {
+      gstComplianceState = g;
+      if (currentTab === 'month') loadMonth();
+    }).catch(() => {});
   }
   $('#bell').hidden = false; startReminderWatch();
   if (myRole !== 'senior_carpenter') {
@@ -353,6 +358,7 @@ function openWagesFor({ mode = 'month', date = null, from = null, to = null, wor
   showTab('wage');
 }
 let capitalState = normalizeCapital(null);
+let gstComplianceState = null;
 let capitalMgr = null;
 
 function getAnalyticsMod() {
@@ -450,6 +456,14 @@ function scheduleMgmtLiveRefresh(ev) {
       if (capitalMgr) capitalMgr.setCapital(c);
       if (currentTab === 'month') loadMonth();
       else if (currentTab === 'home') loadHome();
+    }).catch(() => {});
+    return;
+  }
+  if (tEv === 'rw:gst' || tEv === 'db_gst') {
+    fetchGstStore(supabase).then((g) => {
+      gstComplianceState = g;
+      if (currentTab === 'month') loadMonth();
+      else if (currentTab === 'gst') loadGst();
     }).catch(() => {});
     return;
   }
@@ -3892,12 +3906,14 @@ function setPayKind(k) { payKind = k; document.querySelectorAll('#pay-form [data
 async function loadMonth() {
   const m = $('#sum-month').value;
   const wasCapOpen = Boolean($('#cap-mgr-month')?.open);
-  const [{ data, error }, wages, latestCap] = await Promise.all([
+  const [{ data, error }, wages, latestCap, latestGst] = await Promise.all([
     supabase.rpc('shop_month_summary', { p_month: monthStart(m) }),
     supabase.rpc('shop_wage_summary', { p_month: monthStart(m) }),
     fetchCapital(supabase),
+    fetchGstStore(supabase),
   ]);
   if (latestCap) capitalState = latestCap;
+  if (latestGst) gstComplianceState = latestGst;
   if (error) { $('#sum-box').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
   const s = data; const w = wages.data || [];
   const moneyIn = Number(s.money_in) || 0;
@@ -3914,15 +3930,26 @@ async function loadMonth() {
     periodLabel: 'इस माह बचत · Saving',
     isAdmin: myRole === 'admin',
   });
+  const gstBanner = gstComplianceState
+    ? buildGstLiabilityBannerHtml(gstComplianceState, { lang: 'hi', periodType: 'monthly', periodValue: m })
+    : '';
   const capAdminBox = myRole === 'admin'
     ? `<details class="hm-fold cap-mgr-fold" id="cap-mgr-month" ${wasCapOpen ? 'open' : ''}>
         <summary><span>👑 पूँजी सेट / बढ़ाएँ / घटाएँ <small>Admin only — Manage Base Capital</small></span></summary>
         <div id="cap-mgr-month-host" style="padding:10px 6px 4px"></div>
       </details>`
     : '';
+  const acctAdminStrip = myRole === 'admin'
+    ? `<div class="cap-banner" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:8px 0;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:12px">
+        <div style="font-size:13px;color:#0F1A2E"><b>📚 एकल स्वामित्व लेखा व माइग्रेशन</b><br><small style="color:#475569">Sole Proprietorship · Double-Entry, Opening BS, Register Migration &amp; 17 Reports</small></div>
+        <a class="btn btn-main small" href="../admin/#sec-accounting" target="_blank" rel="noopener" style="text-decoration:none;white-space:nowrap">खोलें →</a>
+      </div>`
+    : '';
   $('#sum-box').innerHTML = `
     ${capBanner}
     ${capAdminBox}
+    ${gstBanner}
+    ${acctAdminStrip}
     <div class="sum-big">
       <div class="tot in"><span>⬇️ कुल पैसा आया · Money in</span><b>${rupee(moneyIn)}</b></div>
       <div class="tot out"><span>⬆️ कुल पैसा गया · Money out</span><b>${rupee(moneyOut)}</b></div>
@@ -4544,6 +4571,17 @@ const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 let gst = { gstin: null, enabled: false, default_rate: null, products: [] }, gstRate = null, gstOn = false;
 const rateTxt = (r) => (r == null ? '—' : Number(r) + '%');
 async function loadGst() {
+  const gstTab = $('#tab-gst');
+  if (gstTab && !$('#gst-console-banner')) {
+    const b = document.createElement('div');
+    b.id = 'gst-console-banner';
+    b.className = 'card';
+    b.style.cssText = 'background:#F0F7FF;border:1.5px solid #93C5FD;margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px';
+    b.innerHTML = `<div style="font-size:13.5px;color:#0F1A2E"><b>🧾 पूरा GST, HSN, Purchase ITC &amp; GSTR-1/3B/2B कंसोल</b><br><small style="color:#475569">17 शुरुआती HSN कोड, खरीद ITC पात्रता, Credit/Debit Note, ऑडिट लॉग व CSV रिपोर्ट</small></div><a class="btn btn-main small" href="../admin/#sec-gst" target="_blank" rel="noopener" style="text-decoration:none;white-space:nowrap">कंसोल खोलें →</a>`;
+    const head = gstTab.querySelector('.head');
+    if (head) head.insertAdjacentElement('afterend', b);
+    else gstTab.prepend(b);
+  }
   $('#gst-products').innerHTML = '<div class="empty">लोड हो रहा है… <small>Loading…</small></div>';
   const { data, error } = await supabase.rpc('gst_overview');
   if (error) { $('#gst-products').innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }

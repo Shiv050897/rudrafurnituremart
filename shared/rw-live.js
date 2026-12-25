@@ -6,6 +6,8 @@ export const RW_CHANNEL_NAME = 'rudra-works-live';
 export const RW_APPROVALS_KEY = 'rw_approvals_v1';
 export const RW_ORDERS_MIRROR_KEY = 'rw_orders_mirror_v1';
 export const RW_CAPITAL_KEY = 'rfm_capital_v1';
+export const RW_GST_KEY = 'rfm_gst_v1';
+export const RW_ACCT_KEY = 'rfm_accounting_v1';
 export const RW_SUB_PREFIX = '⚡RW|';
 export const RW_WORK_PREFIX = '⚡RWW|';
 export const RW_ORD_PREFIX = '⚡RWO|';
@@ -687,6 +689,10 @@ export function createRwLiveChannel(sb, { onEvent, onStatus, source = '' } = {})
         emit({ type: 'db_capital', key });
       } else if (key === 'rfm_force_logout_v1') {
         emit({ type: 'db_force_logout', key });
+      } else if (key === RW_GST_KEY) {
+        emit({ type: 'db_gst', key });
+      } else if (key === RW_ACCT_KEY) {
+        emit({ type: 'db_accounting', key });
       } else if (key && /^website_product_/i.test(key)) {
         emit({ type: 'db_products', key });
       }

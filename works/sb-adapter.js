@@ -18,8 +18,9 @@ import {
   cleanMode,
   todayIST,
   daysAgoIST,
-} from '../shared/rw-live.js?v=5';
+} from '../shared/rw-live.js?v=7';
 import { fetchCapital } from '../shared/capital.js?v=1';
+import { fetchGstStore } from '../shared/gst.js?v=1';
 
 export const RW_CATEGORIES_FALLBACK = [
   { code: 'raw_material', icon: '🪵', hi: 'कच्चा माल', en: 'Raw Material', ledger: 'raw_material', isHousehold: false, subItems: [] },
@@ -288,6 +289,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       sbBills,
       sbEnquiries,
       capitalState,
+      gstState,
     ] = await Promise.all([
       safe(sb.from('shop_workers').select('id,name,phone,work_type,daily_wage,is_active').order('name'), []),
       safe(sb.rpc('workshop_attendance', { p_date: today }), null),
@@ -317,6 +319,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         : Promise.resolve([]),
       safe(sb.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(80), []),
       fetchCapital(sb),
+      fetchGstStore(sb),
     ]);
 
     const mirror = sbStoreSetting?.value && typeof sbStoreSetting.value === 'object' ? sbStoreSetting.value : {};
@@ -834,6 +837,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         upi_mc: cleanStr(rpcPaySettings?.upi_mc, 30),
       },
       capital: capitalState || null,
+      gst_store: gstState || null,
     };
   }
 
