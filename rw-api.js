@@ -536,7 +536,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         return { ok: false, status: 403, error: 'आपका खाता टीम में शामिल नहीं है · Not an authorized team member' };
       }
       const role = rows[0].role;
-      if (String(appHeader || '').toLowerCase() === 'works' && role === 'staff') {
+      const appKey = String(appHeader || '').toLowerCase() === 'works' ? 'works' : 'app';
+      if (appKey === 'works' && role === 'staff') {
         return {
           ok: false,
           status: 403,
@@ -544,6 +545,47 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
           error: 'यह ऐप केवल Rudra Chief के लिए है। MD अपने अलग Rudra Management ऐप (/app/) से लॉग इन करें। · This app is only for Rudra Chief. Please use the Rudra Management app (/app/).',
         };
       }
+
+      // Server-side enforcement of Admin Force Logout (rfm_force_logout_v1)
+      try {
+        const parts = token.split('.');
+        const payloadJson = parts.length >= 2 ? Buffer.from(parts[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8') : '';
+        const jwtPayload = payloadJson ? JSON.parse(payloadJson) : null;
+        const tokenIatMs = jwtPayload?.iat ? Number(jwtPayload.iat) * 1000 : 0;
+        if (tokenIatMs > 0) {
+          const flRes = await fetch(
+            `${SUPABASE_URL}/rest/v1/site_settings?select=value&key=eq.rfm_force_logout_v1&limit=1`,
+            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` } }
+          );
+          if (flRes.ok) {
+            const flRows = await flRes.json();
+            const pol = Array.isArray(flRows) && flRows[0]?.value && typeof flRows[0].value === 'object' ? flRows[0].value : null;
+            if (pol) {
+              const em = String(user.email || '').trim().toLowerCase();
+              const cands = [
+                pol.users?.[user.id],
+                em ? pol.emails?.[em] : null,
+                pol.apps?.[appKey],
+                pol.apps?.[`role_${role}`],
+                pol.apps?.all,
+              ].filter((c) => c && Number(c.ms) > 0);
+              const hit = cands.find((c) => Number(c.ms) > tokenIatMs + 1000);
+              if (hit) {
+                return {
+                  ok: false,
+                  status: 401,
+                  code: 'FORCE_LOGOUT',
+                  reason: String(hit.reason || '').slice(0, 160),
+                  error: '🔒 एडमिन द्वारा लॉग आउट किया गया। कृपया फिर से लॉग इन करें। / Logged out by Admin.',
+                };
+              }
+            }
+          }
+        }
+      } catch {
+        // Fail open on transient lookup glitch so users are never auto-logged out unexpectedly.
+      }
+
       const nameFromEmail = String(user.user_metadata?.full_name || user.user_metadata?.name || (user.email || '').split('@')[0] || 'Worker').trim();
       return {
         ok: true,
@@ -604,10 +646,11 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       sbProducts,
       sbBills,
       sbRwOrdersDp,
+      sbEnquiries,
     ] = await Promise.all([
       safeFetch(`${SUPABASE_URL}/rest/v1/shop_workers?select=id,name,phone,work_type,daily_wage,is_active&order=name.asc`),
-      safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)&status=neq.cancelled&order=created_at.desc&limit=250`),
-      safeFetch(`${SUPABASE_URL}/rest/v1/customer_payment_submissions?select=id,order_id,amount,mode,status,transaction_reference,submitted_at,verified_at&status=neq.rejected&order=submitted_at.asc&limit=800`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/orders?select=id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,payment_plan,advance_amount,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)&order=created_at.desc&limit=500`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/customer_payment_submissions?select=id,order_id,amount,mode,status,transaction_reference,submitted_at,verified_at&status=neq.rejected&order=submitted_at.asc&limit=1000`),
       safeFetch(`${SUPABASE_URL}/rest/v1/projects?select=id,project_code,order_id,order_number,customer_name,project_name,status,approved_order_value&order=created_at.desc&limit=200`),
       isManager ? safeRpc('dues_list', {}) : Promise.resolve(null),
       isManager ? safeFetch(`${SUPABASE_URL}/rest/v1/shop_dues?select=id,kind,party,phone,amount,paid,note,settled_at&settled_at=is.null&limit=200`) : Promise.resolve([]),
@@ -616,8 +659,9 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       safeRpc('erp_projects_list', {}),
       safeRpc('get_public_payment_settings', {}),
       safeFetch(`${SUPABASE_URL}/rest/v1/products?select=id,name,material,categories(name)&is_active=eq.true&order=name.asc&limit=250`),
-      isManager ? safeFetch(`${SUPABASE_URL}/rest/v1/bill_requests?select=order_id,invoice_number,request_status,approved_at&request_status=eq.approved&order=approved_at.desc&limit=500`) : Promise.resolve([]),
+      safeFetch(`${SUPABASE_URL}/rest/v1/bill_requests?select=order_id,invoice_number,request_status,approved_at&request_status=eq.approved&order=approved_at.desc&limit=500`),
       safeFetch(`${SUPABASE_URL}/rest/v1/day_plans?select=id,plan_date,title,note,created_at&title=like.%E2%9A%A1RWO%7C*&order=created_at.desc&limit=200`),
+      safeFetch(`${SUPABASE_URL}/rest/v1/custom_inquiries?select=id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at&order=created_at.desc&limit=80`),
     ]);
 
     // Merge workers: cached Manager sync + live Supabase shop_workers + carpenter workshop_attendance RPC + store.workers overrides
@@ -690,6 +734,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         mode: cleanMode(p.mode),
         status: cleanStr(p.status, 24),
         ref: cleanStr(p.transaction_reference, 60),
+        submitted_at: p.submitted_at || '',
+        verified_at: p.verified_at || '',
         date: p.verified_at || p.submitted_at || '',
       });
       if (p.status === 'verified') {
@@ -735,6 +781,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
     const hasLiveManagerCusts = sbOrders.length > 0 || openDuesRows.some((d) => d.kind === 'they_owe');
     if (hasLiveManagerCusts) {
       for (const o of sbOrders) {
+        if (String(o.status || '').toLowerCase() === 'cancelled') continue;
         const paid = (paidByOrder.get(o.id) || 0) + (rwRecoveredByOrder.get(o.id) || 0);
         const due = Math.max(0, Math.round((num(o.total) - paid) * 100) / 100);
         upsertCust(o.customer_name, o.phone, due, {
@@ -940,8 +987,13 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         email: cleanStr(ord.email || prev.email, 120),
         address_line: cleanStr(ord.address_line || prev.address_line, 240),
         city: cleanStr(ord.city || prev.city, 80),
+        state: cleanStr(ord.state || prev.state, 80),
+        pincode: cleanStr(ord.pincode || prev.pincode, 20),
         status: cleanStr(ord.status || prev.status || 'received', 40),
         payment_status: cleanStr(ord.payment_status || prev.payment_status, 40),
+        payment_method: cleanStr(ord.payment_method || prev.payment_method, 40),
+        payment_plan: cleanStr(ord.payment_plan || prev.payment_plan, 40),
+        advance_amount: ord.advance_amount != null ? num(ord.advance_amount) : num(prev.advance_amount),
         subtotal: ord.subtotal != null ? num(ord.subtotal) : num(prev.subtotal || total),
         delivery_charge: ord.delivery_charge != null ? num(ord.delivery_charge) : num(prev.delivery_charge),
         discount: ord.discount != null ? num(ord.discount) : num(prev.discount),
@@ -949,7 +1001,8 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         paid,
         due,
         invoice_number: cleanStr(ord.invoice_number || prev.invoice_number, 60),
-        notes: cleanStr(ord.notes || prev.notes, 300),
+        notes: cleanStr(ord.notes || prev.notes, 600),
+        internal_notes: cleanStr(ord.internal_notes || prev.internal_notes, 1000),
         items,
         payments,
         created_at: ord.created_at || prev.created_at || '',
@@ -980,8 +1033,13 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         email: o.email,
         address_line: o.address_line,
         city: o.city,
+        state: o.state,
+        pincode: o.pincode,
         status: o.status,
         payment_status: o.payment_status,
+        payment_method: o.payment_method,
+        payment_plan: o.payment_plan,
+        advance_amount: o.advance_amount,
         subtotal: o.subtotal != null ? num(o.subtotal) : total,
         delivery_charge: num(o.delivery_charge),
         discount: num(o.discount),
@@ -990,6 +1048,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         due,
         invoice_number: invoiceByOrder.get(o.id) || '',
         notes: o.notes,
+        internal_notes: o.internal_notes,
         items,
         payments: paymentsByOrder.get(o.id) || [],
         created_at: o.created_at,
@@ -1062,7 +1121,20 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       material: cleanStr(pr.material, 80),
     })).filter((pr) => pr.name);
 
-    return { workers, customers, creditors, projects, products, orders, payment_settings };
+    const enquiries = (Array.isArray(sbEnquiries) ? sbEnquiries : []).map((e) => ({
+      id: e.id,
+      name: cleanStr(e.name, 120),
+      phone: cleanPhone(e.phone),
+      furniture_type: cleanStr(e.furniture_type, 120),
+      dimensions: cleanStr(e.dimensions, 120),
+      material: cleanStr(e.material, 120),
+      budget: cleanStr(e.budget, 80),
+      requirements: cleanStr(e.requirements, 600),
+      status: cleanStr(e.status || 'new', 30),
+      created_at: e.created_at || '',
+    }));
+
+    return { workers, customers, creditors, projects, products, orders, enquiries, payment_settings };
   }
 
   async function syncApprovedToLegacySupabase(sub, token) {
@@ -1508,9 +1580,19 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
         workers: lookups.workers.filter((w) => w.active),
         customers: lookups.customers.map((c) => ({ id: c.id, name: c.name, phone: c.phone, outstanding: c.outstanding, orders: c.orders })),
         creditors: lookups.creditors.map((c) => ({ id: c.id, name: c.name, creditor_type: c.creditor_type, remaining_due: c.remaining_due })),
-        projects: lookups.projects.map((p) => ({ id: p.id, project_code: p.project_code, customer_name: p.customer_name, project_name: p.project_name })),
+        projects: lookups.projects.map((p) => ({
+          id: p.id,
+          project_code: p.project_code,
+          order_id: p.order_id || '',
+          order_number: p.order_number || '',
+          customer_name: p.customer_name,
+          project_name: p.project_name,
+          status: p.status || '',
+          approved_order_value: num(p.approved_order_value),
+        })),
         products: lookups.products || [],
         orders: lookups.orders || [],
+        enquiries: lookups.enquiries || [],
         submissions: mySubmissions,
         ledgers: store.ledgers,
         kpis: computeManagerKpis(store, lookups),
@@ -1544,6 +1626,7 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
       projects: lookups.projects,
       products: lookups.products || [],
       orders: lookups.orders || [],
+      enquiries: lookups.enquiries || [],
       submissions: allSubmissions,
       ledgers: store.ledgers,
       audit_logs: [...store.audit_logs].reverse().slice(0, 300),

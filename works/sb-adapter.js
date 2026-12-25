@@ -17,7 +17,7 @@ import {
   cleanMode,
   todayIST,
   daysAgoIST,
-} from '../shared/rw-live.js?v=2';
+} from '../shared/rw-live.js?v=3';
 
 export const RW_CATEGORIES_FALLBACK = [
   { code: 'raw_material', icon: '🪵', hi: 'कच्चा माल', en: 'Raw Material', ledger: 'raw_material', isHousehold: false, subItems: [] },
@@ -283,11 +283,12 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       approvalsState,
       sbProducts,
       sbBills,
+      sbEnquiries,
     ] = await Promise.all([
       safe(sb.from('shop_workers').select('id,name,phone,work_type,daily_wage,is_active').order('name'), []),
       safe(sb.rpc('workshop_attendance', { p_date: today }), null),
       user.canViewAnalytics
-        ? safe(sb.from('orders').select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(500), [])
+        ? safe(sb.from('orders').select('id,order_number,customer_name,phone,email,address_line,city,state,pincode,subtotal,delivery_charge,discount,total,status,payment_status,payment_method,payment_plan,advance_amount,notes,internal_notes,created_at,order_items(product_name,quantity,unit_price,line_total,selected_size)').order('created_at', { ascending: false }).limit(500), [])
         : Promise.resolve([]),
       user.canViewAnalytics
         ? safe(sb.from('customer_payment_submissions').select('id,order_id,amount,mode,status,transaction_reference,submitted_at,verified_at').neq('status', 'rejected').order('submitted_at', { ascending: true }).limit(1000), [])
@@ -309,6 +310,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       user.canViewAnalytics
         ? safe(sb.from('bill_requests').select('order_id,invoice_number,request_status,approved_at').eq('request_status', 'approved').order('approved_at', { ascending: false }).limit(500), [])
         : Promise.resolve([]),
+      safe(sb.from('custom_inquiries').select('id,name,phone,furniture_type,dimensions,material,budget,requirements,status,created_at').order('created_at', { ascending: false }).limit(80), []),
     ]);
 
     const mirror = sbStoreSetting?.value && typeof sbStoreSetting.value === 'object' ? sbStoreSetting.value : {};
@@ -371,6 +373,8 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         mode: cleanMode(p.mode),
         status: cleanStr(p.status, 24),
         ref: cleanStr(p.transaction_reference, 60),
+        submitted_at: p.submitted_at || '',
+        verified_at: p.verified_at || '',
         date: p.verified_at || p.submitted_at || '',
       });
       if (p.status === 'verified') {
@@ -406,6 +410,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
 
     if (sbOrders.length > 0 || openDuesRows.some((d) => d.kind === 'they_owe')) {
       for (const o of sbOrders) {
+        if (String(o.status || '').toLowerCase() === 'cancelled') continue;
         const paid = paidByOrder.get(o.id) || 0;
         const due = Math.max(0, Math.round((num(o.total) - paid) * 100) / 100);
         upsertCust(o.customer_name, o.phone, due, {
@@ -497,8 +502,13 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         email: cleanStr(ord.email || prev.email, 120),
         address_line: cleanStr(ord.address_line || prev.address_line, 240),
         city: cleanStr(ord.city || prev.city, 80),
+        state: cleanStr(ord.state || prev.state, 80),
+        pincode: cleanStr(ord.pincode || prev.pincode, 20),
         status: cleanStr(ord.status || prev.status || 'received', 40),
         payment_status: cleanStr(ord.payment_status || prev.payment_status, 40),
+        payment_method: cleanStr(ord.payment_method || prev.payment_method, 40),
+        payment_plan: cleanStr(ord.payment_plan || prev.payment_plan, 40),
+        advance_amount: ord.advance_amount != null ? num(ord.advance_amount) : num(prev.advance_amount),
         subtotal: ord.subtotal != null ? num(ord.subtotal) : num(prev.subtotal || total),
         delivery_charge: ord.delivery_charge != null ? num(ord.delivery_charge) : num(prev.delivery_charge),
         discount: ord.discount != null ? num(ord.discount) : num(prev.discount),
@@ -506,7 +516,8 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         paid,
         due,
         invoice_number: cleanStr(ord.invoice_number || prev.invoice_number, 60),
-        notes: cleanStr(ord.notes || prev.notes, 300),
+        notes: cleanStr(ord.notes || prev.notes, 600),
+        internal_notes: cleanStr(ord.internal_notes || prev.internal_notes, 1000),
         items,
         payments,
         created_at: ord.created_at || prev.created_at || '',
@@ -538,8 +549,13 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         email: o.email,
         address_line: o.address_line,
         city: o.city,
+        state: o.state,
+        pincode: o.pincode,
         status: o.status,
         payment_status: o.payment_status,
+        payment_method: o.payment_method,
+        payment_plan: o.payment_plan,
+        advance_amount: o.advance_amount,
         subtotal: o.subtotal != null ? num(o.subtotal) : total,
         delivery_charge: num(o.delivery_charge),
         discount: num(o.discount),
@@ -548,6 +564,7 @@ export async function directSupabaseApi(sb, url, opts = {}) {
         due,
         invoice_number: invoiceByOrder.get(o.id) || '',
         notes: o.notes,
+        internal_notes: o.internal_notes,
         items,
         payments: paymentsByOrder.get(o.id) || [],
         created_at: o.created_at,
@@ -696,6 +713,18 @@ export async function directSupabaseApi(sb, url, opts = {}) {
       projects: [...projMap.values()],
       products,
       orders,
+      enquiries: (Array.isArray(sbEnquiries) ? sbEnquiries : []).map((e) => ({
+        id: e.id,
+        name: cleanStr(e.name, 120),
+        phone: cleanPhone(e.phone),
+        furniture_type: cleanStr(e.furniture_type, 120),
+        dimensions: cleanStr(e.dimensions, 120),
+        material: cleanStr(e.material, 120),
+        budget: cleanStr(e.budget, 80),
+        requirements: cleanStr(e.requirements, 600),
+        status: cleanStr(e.status || 'new', 30),
+        created_at: e.created_at || '',
+      })),
       submissions: allSubs,
       attendance_taken: [],
       notifications: [],

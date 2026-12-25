@@ -2,8 +2,20 @@
 // Clean Hindi-first mobile daily app: Home (Plan, Notes & Work Done), Money In, Money Out, History (Day & Month)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
-import { directSupabaseApi } from './sb-adapter.js?v=17';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=2';
+import { directSupabaseApi } from './sb-adapter.js?v=19';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=3';
+import {
+  createSessionKeeper,
+  recordLoginAt,
+  ensureLoginAt,
+  getLoginAt,
+  saveCachedUser,
+  getCachedUser,
+  clearSessionMeta,
+  refreshSessionSafely,
+  formatForceLogoutMessage,
+} from '../shared/session-guard.js?v=1';
+import { createScreenLock, clearScreenLockForUser } from '../shared/screen-lock.js?v=1';
 import { openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 import {
   assignOrderSerials,
@@ -15,7 +27,7 @@ import {
   bindProfitLossView,
   renderMarketingView,
   bindMarketingView,
-} from './orders-analytics.js?v=4';
+} from './orders-analytics.js?v=5';
 import { renderMgmtAnalyticsView, bindMgmtAnalyticsView, ensureMgmtAnalyticsData } from './mgmt-analytics.js?v=3';
 
 const SB_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
@@ -41,6 +53,8 @@ function makeKey(prefix) {
 }
 
 let rwLiveChannel = null;
+let rwSessionKeeper = null;
+let rwScreenLock = null;
 let lastTypingBroadcast = 0;
 let liveRefreshTimer = null;
 let liveRefreshInFlight = false;
@@ -48,6 +62,84 @@ let pendingRenderAfterEdit = false;
 let livePollTimer = null;
 const autoTimers = new Map();
 const autoInFlight = new Map();
+
+async function worksManualLogoutNow() {
+  const oldUid = state.user?.id || '';
+  try { rwScreenLock?.unlockAndClear?.(oldUid); } catch { /* ignore */ }
+  if (oldUid) clearScreenLockForUser('works', oldUid);
+  try { rwSessionKeeper?.destroy?.(); } catch { /* ignore */ }
+  rwSessionKeeper = null;
+  rwLiveChannel?.destroy?.();
+  rwLiveChannel = null;
+  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+  try { localStorage.removeItem(RW_AUTH_KEY); } catch { /* ignore */ }
+  clearSessionMeta('works');
+  state.session = null;
+  state.token = null;
+  state.user = null;
+  state.wrongAppUrl = '';
+  state.wrongAppLabel = '';
+  state.loginError = '';
+  state._initDone = false;
+  render();
+}
+
+function ensureWorksScreenLock() {
+  if (rwScreenLock) return rwScreenLock;
+  rwScreenLock = createScreenLock({
+    appKey: 'works',
+    appTitle: 'RUDRA WORKS',
+    iconUrl: 'icon-192.png?v=3',
+    getUser: () => state.user,
+    onForgotLogout: worksManualLogoutNow,
+    onChange: () => {
+      const btn = document.getElementById('rw-lock-btn');
+      if (btn) btn.classList.toggle('is-lock-on', Boolean(rwScreenLock?.isEnabled?.()));
+    },
+    toast,
+  });
+  return rwScreenLock;
+}
+
+async function performWorksForceLogout(res) {
+  const oldUid = state.user?.id || '';
+  try { rwScreenLock?.unlockAndClear?.(oldUid); } catch { /* ignore */ }
+  if (oldUid) clearScreenLockForUser('works', oldUid);
+  try { rwSessionKeeper?.destroy?.(); } catch { /* ignore */ }
+  rwSessionKeeper = null;
+  try { rwLiveChannel?.destroy?.(); } catch { /* ignore */ }
+  rwLiveChannel = null;
+  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+  try { localStorage.removeItem(RW_AUTH_KEY); } catch { /* ignore */ }
+  clearSessionMeta('works');
+  state.session = null;
+  state.token = null;
+  state.user = null;
+  state.wrongAppUrl = '';
+  state.wrongAppLabel = '';
+  state.loginError = formatForceLogoutMessage(res);
+  state._initDone = false;
+  toast(state.loginError);
+  render();
+}
+
+function ensureWorksSessionKeeper() {
+  if (rwSessionKeeper) return;
+  rwSessionKeeper = createSessionKeeper(sb, {
+    appKey: 'works',
+    getContext: () => ({
+      userId: state.user?.id || state.session?.user?.id || '',
+      email: state.user?.email || state.session?.user?.email || '',
+      role: state.user?.role || '',
+      loginAt: getLoginAt('works'),
+    }),
+    onTokenRefreshed: (session) => {
+      state.session = session;
+      state.token = session.access_token;
+    },
+    onForceLogout: (res) => performWorksForceLogout(res),
+  });
+}
 
 function isUserBusyEditing() {
   const ae = document.activeElement;
@@ -444,6 +536,15 @@ async function api(url, opts = {}) {
       useDirectSb = true;
       return directSupabaseApi(sb, url, opts);
     }
+    // On a stale JWT 401 (not an explicit Admin force-logout), refresh token and retry once.
+    if (r.status === 401 && data.code !== 'FORCE_LOGOUT' && !opts._retriedAuth) {
+      const fresh = await refreshSessionSafely(sb, { force: true });
+      if (fresh?.access_token && fresh.access_token !== state.token) {
+        state.session = fresh;
+        state.token = fresh.access_token;
+        return api(url, { ...opts, _retriedAuth: true });
+      }
+    }
     return { ...data, _status: r.status };
   } catch {
     return directSupabaseApi(sb, url, opts);
@@ -531,6 +632,10 @@ function ensureLiveChannel() {
         scheduleLiveSync(250, { refreshAnalytics: true });
         return;
       }
+      if (tEv === 'rw:force_logout' || tEv === 'db_force_logout') {
+        rwSessionKeeper?.verifyNow?.();
+        return;
+      }
       if (
         tEv === 'rw:data' ||
         tEv === 'rw:submission' ||
@@ -566,24 +671,59 @@ function ensureLiveChannel() {
 async function bootstrap({ skipRender = false } = {}) {
   const res = await api('/api/rw/bootstrap');
   if (!res.ok) {
-    if (res._status === 401 || res._status === 403) {
+    if (res.code === 'FORCE_LOGOUT') {
+      await performWorksForceLogout(res);
+      return false;
+    }
+    if (res._status === 403 && res.wrong_app) {
+      try { rwSessionKeeper?.destroy?.(); } catch { /* ignore */ }
+      rwSessionKeeper = null;
       try { await sb.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
       try { localStorage.removeItem(RW_AUTH_KEY); } catch { /* ignore */ }
+      clearSessionMeta('works');
       state.session = null;
       state.token = null;
       state.user = null;
+      state.wrongAppUrl = res.wrong_app === 'management' ? '/app/' : '';
+      state.wrongAppLabel = res.wrong_app === 'management' ? '👔 Rudra Management ऐप खोलें (/app/)' : '';
+      state.loginError = res.error || 'RUDRA WORKS लोड नहीं हुआ';
+      toast(state.loginError);
+      render();
+      return false;
     }
-    state.wrongAppUrl = res.wrong_app === 'management' ? '/app/' : '';
-    state.wrongAppLabel = res.wrong_app === 'management' ? '👔 Rudra Management ऐप खोलें (/app/)' : '';
-    state.loginError = res.error || 'RUDRA WORKS लोड नहीं हुआ';
-    toast(state.loginError);
-    render();
+    // Never auto-logout on transient 401/network/timeout errors — stay signed in until explicit logout or Admin force-logout!
+    if (state.user) {
+      if (!skipRender) toast(navigator.onLine ? 'नेटवर्क धीमा है — फिर कोशिश हो रही है' : '📵 ऑफ़लाइन मोड — लॉग इन चालू है');
+      return false;
+    }
+    const cached = getCachedUser('works');
+    if (cached && state.session) {
+      state.user = cached;
+      ensureLoginAt('works');
+      ensureWorksSessionKeeper();
+      ensureWorksScreenLock().checkOnBoot();
+      ensureLiveChannel();
+      toast('📵 डेटा सिंक नहीं हुआ — ऑफ़लाइन मोड चालू है');
+      if (!skipRender) render();
+      return true;
+    }
+    if (res._status === 403) {
+      state.loginError = res.error || 'इस खाते को अनुमति नहीं है';
+    } else {
+      state.loginError = res.error || 'डेटा लोड नहीं हुआ — इंटरनेट जाँचें';
+    }
+    if (!skipRender) render();
     return false;
   }
   state.loginError = '';
   state.wrongAppUrl = '';
   state.wrongAppLabel = '';
   state.user = res.user;
+  ensureLoginAt('works');
+  saveCachedUser('works', res.user);
+  ensureWorksSessionKeeper();
+  ensureWorksScreenLock().checkOnBoot();
+  rwSessionKeeper?.verifyNow?.();
   const newToday = res.today || state.today;
   if (!state._initDone) {
     state.today = newToday;
@@ -609,6 +749,7 @@ async function bootstrap({ skipRender = false } = {}) {
   state.projects = res.projects || [];
   state.products = res.products || [];
   state.orders = res.orders || [];
+  state.enquiries = res.enquiries || [];
   assignOrderSerials(state.orders);
   state.submissions = res.submissions || [];
   state.attendance_taken = res.attendance_taken || [];
@@ -1400,12 +1541,14 @@ function renderTopbar() {
     </div>
     <div class="rw-top-actions">
       ${loggedIn ? `<button type="button" class="rw-top-btn qr" id="rw-quick-qr-top" title="तुरंत पेमेंट QR">📱 QR</button>` : ''}
+      ${loggedIn ? `<button type="button" class="rw-top-btn rw-lock-btn${rwScreenLock?.isEnabled?.() ? ' is-lock-on' : ''}" id="rw-lock-btn" title="स्क्रीन पासवर्ड / Screen Lock" aria-label="Screen password settings">🔒</button>` : ''}
       <button type="button" class="rw-top-btn" id="rw-lang-btn">${getLang() === 'hi' ? 'EN' : 'हिंदी'}</button>
       ${loggedIn ? `<button type="button" class="rw-top-btn" id="rw-logout-btn" title="बाहर निकलें">🚪</button>` : ''}
     </div>
   `;
 
   bar.querySelector('#rw-quick-qr-top')?.addEventListener('click', () => openQuickQrModal());
+  bar.querySelector('#rw-lock-btn')?.addEventListener('click', () => ensureWorksScreenLock().openSettings());
   bar.querySelector('#rw-lang-btn')?.addEventListener('click', () => {
     setLang(getLang() === 'hi' ? 'en' : 'hi');
     render();
@@ -1416,20 +1559,7 @@ function renderTopbar() {
     state.view = 'home';
     render();
   });
-  bar.querySelector('#rw-logout-btn')?.addEventListener('click', async () => {
-    rwLiveChannel?.destroy?.();
-    rwLiveChannel = null;
-    try { await sb.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
-    try { localStorage.removeItem(RW_AUTH_KEY); } catch { /* ignore */ }
-    state.session = null;
-    state.token = null;
-    state.user = null;
-    state.wrongAppUrl = '';
-    state.wrongAppLabel = '';
-    state.loginError = '';
-    state._initDone = false;
-    render();
-  });
+  bar.querySelector('#rw-logout-btn')?.addEventListener('click', worksManualLogoutNow);
 }
 
 function renderBottomNav() {
@@ -1521,6 +1651,7 @@ function renderLogin(root) {
     }
     state.session = data.session;
     state.token = data.session.access_token;
+    recordLoginAt('works');
     await bootstrap();
   });
 }
@@ -3433,6 +3564,8 @@ async function init() {
     if (session) {
       state.session = session;
       state.token = session.access_token;
+      ensureLoginAt('works');
+      ensureWorksSessionKeeper();
       const loaded = await Promise.race([
         bootstrap(),
         new Promise((_, reject) => setTimeout(() => reject(new Error('BOOTSTRAP_TIMEOUT')), 15000)),
@@ -3440,9 +3573,19 @@ async function init() {
       if (!loaded) render();
     }
   } catch (error) {
-    console.warn('RUDRA WORKS startup recovered to login screen:', error);
-    state.loginError = 'डेटा लोड नहीं हो पाया। इंटरनेट जाँचें और दोबारा कोशिश करें।';
-    render();
+    console.warn('RUDRA WORKS startup kept session:', error);
+    const cached = getCachedUser('works');
+    if (cached && state.session) {
+      state.user = cached;
+      ensureWorksSessionKeeper();
+      ensureWorksScreenLock().checkOnBoot();
+      ensureLiveChannel();
+      toast('📵 नेटवर्क धीमा है — लॉग इन सुरक्षित है');
+      render();
+    } else {
+      state.loginError = 'डेटा लोड नहीं हो पाया। इंटरनेट जाँचें और दोबारा कोशिश करें।';
+      render();
+    }
   }
 }
 

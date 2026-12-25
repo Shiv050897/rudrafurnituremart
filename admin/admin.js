@@ -1,5 +1,15 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=2';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=3';
+import {
+ createSessionKeeper,
+ recordLoginAt,
+ ensureLoginAt,
+ getLoginAt,
+ saveCachedUser,
+ getCachedUser,
+ clearSessionMeta,
+ formatForceLogoutMessage,
+} from '../shared/session-guard.js?v=1';
 
 const SUPABASE_URL = 'https://txueuktoagvcidwdxjxe.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -8,6 +18,12 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
  auth: { persistSession: true, autoRefreshToken: true, storageKey: ADMIN_AUTH_KEY }
 });
 const $ = (selector) => document.querySelector(selector);
+let adminSessionKeeper = null;
+let adminManualLogout = false;
+let adminUserId = '', adminUserEmail = '';
+window.__adminBroadcastForceLogout = (payload) => {
+ try { adminLiveChannel?.broadcast?.({ type: 'rw:force_logout', source: 'admin', ...payload }); } catch {}
+};
 let adminLiveChannel = null;
 let adminLiveTimer = null;
 let adminLiveBusy = false;
@@ -59,6 +75,10 @@ function startAdminLiveSync() {
    onStatus: (_s, isSub) => { if (isSub) scheduleAdminLiveRefresh({ type: 'refresh' }); },
    onEvent: (ev) => {
     if (ev?.type === 'rw:typing') return;
+    if (ev?.type === 'rw:force_logout' || ev?.type === 'db_force_logout') {
+     adminSessionKeeper?.verifyNow?.();
+     return;
+    }
     scheduleAdminLiveRefresh(ev);
    },
   });
@@ -100,16 +120,58 @@ const message = (selector, text, good=false) => { const node=$(selector); node.t
 const slugify = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const money = (value,type) => value==null||type==='quote'?'Quote on request':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value);
 
+function ensureAdminSessionKeeper(){
+ if(adminSessionKeeper)return;
+ adminSessionKeeper=createSessionKeeper(supabase,{
+  appKey:'admin',
+  getContext:()=>({userId:adminUserId,email:adminUserEmail,role:'admin',loginAt:getLoginAt('admin')}),
+  onForceLogout:async(res)=>{
+   adminManualLogout=true;
+   stopAdminLiveSync();
+   try{adminSessionKeeper?.destroy?.();}catch{}
+   adminSessionKeeper=null;
+   try{await supabase.auth.signOut({scope:'local'});}catch{}
+   try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch{}
+   clearSessionMeta('admin');
+   showLogin();
+   message('#login-message',formatForceLogoutMessage(res));
+   adminManualLogout=false;
+  },
+ });
+}
 async function checkAdmin(){
  const {data:{session}} = await supabase.auth.getSession();
  if(!session){showLogin();return;}
- const {data:userData,error:userError}=await supabase.auth.getUser();
- if(userError||!userData.user){showLogin();return;}
- const {data:role,error}=await supabase.from('admin_users').select('role').eq('user_id',userData.user.id).maybeSingle();
- if(!error&&role&&role.role==='staff'){await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();message('#login-message','यह पोर्टल सिर्फ़ एडमिन के लिए है। MD अपने Rudra Management ऐप से लॉग इन करें: rudrafurnituremart.com/app / This portal is only for Admin. MD should use Rudra Management: rudrafurnituremart.com/app');return;}
- if(!error&&role&&role.role==='senior_carpenter'){await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();message('#login-message','यह पोर्टल सिर्फ़ एडमिन के लिए है। Rudra Chief अपने RUDRA WORKS ऐप से लॉग इन करें: rudrafurnituremart.com/works / This portal is only for Admin. Rudra Chief should use RUDRA WORKS: rudrafurnituremart.com/works');return;}
-  if(error||!role||role.role!=='admin'){await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();message('#login-message','इस खाते को एडमिन पोर्टल की अनुमति नहीं है। / This account does not have access to the admin portal.');return;}
- $('#login-panel').hidden=true;$('#dashboard').hidden=false;$('#signed-in-as').textContent=userData.user.email;
+ let user=session.user||null, userError=null;
+ try{
+  const ur=await supabase.auth.getUser();
+  if(ur.data?.user)user=ur.data.user;
+  userError=ur.error||null;
+ }catch(e){userError=e;}
+ if(!user){showLogin();return;}
+ let role=null, error=null;
+ try{
+  const rr=await supabase.from('admin_users').select('role').eq('user_id',user.id).maybeSingle();
+  role=rr.data||null; error=rr.error||null;
+ }catch(e){error=e;}
+ // Never auto-logout admin on transient network/offline glitch; trust last verified cached admin session.
+ if(error||userError){
+  const cached=getCachedUser('admin');
+  if(cached&&cached.id===user.id&&cached.role==='admin'){role={role:'admin'};error=null;}
+  else if(navigator.onLine===false){return;}
+ }
+ if(!error&&role&&role.role==='staff'){adminManualLogout=true;await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}clearSessionMeta('admin');showLogin();message('#login-message','यह पोर्टल सिर्फ़ एडमिन के लिए है। MD अपने Rudra Management ऐप से लॉग इन करें: rudrafurnituremart.com/app / This portal is only for Admin. MD should use Rudra Management: rudrafurnituremart.com/app');adminManualLogout=false;return;}
+ if(!error&&role&&role.role==='senior_carpenter'){adminManualLogout=true;await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}clearSessionMeta('admin');showLogin();message('#login-message','यह पोर्टल सिर्फ़ एडमिन के लिए है। Rudra Chief अपने RUDRA WORKS ऐप से लॉग इन करें: rudrafurnituremart.com/works / This portal is only for Admin. Rudra Chief should use RUDRA WORKS: rudrafurnituremart.com/works');adminManualLogout=false;return;}
+ if(!role||role.role!=='admin'){
+  if(!error){adminManualLogout=true;await supabase.auth.signOut({scope:'local'});try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}clearSessionMeta('admin');showLogin();message('#login-message','इस खाते को एडमिन पोर्टल की अनुमति नहीं है। / This account does not have access to the admin portal.');adminManualLogout=false;}
+  return;
+ }
+ adminUserId=user.id; adminUserEmail=user.email||'';
+ ensureLoginAt('admin');
+ saveCachedUser('admin',{id:adminUserId,email:adminUserEmail,role:'admin',isManager:true,isAdmin:true});
+ ensureAdminSessionKeeper();
+ adminSessionKeeper?.verifyNow?.();
+ $('#login-panel').hidden=true;$('#dashboard').hidden=false;$('#signed-in-as').textContent=adminUserEmail;
  await loadDashboard();
  startAdminLiveSync();
 }
@@ -139,7 +201,7 @@ $('#login-form').addEventListener('submit',async event=>{
  const form=new FormData(event.currentTarget);
  const {error}=await supabase.auth.signInWithPassword({email:form.get('email').trim(),password:form.get('password')});
  button.disabled=false;button.textContent='Sign in to dashboard';
- if(error){message('#login-message',error.message);return;}await checkAdmin();
+ if(error){message('#login-message',error.message);return;}recordLoginAt('admin');await checkAdmin();
 });
 $('#forgot-password').addEventListener('click',async()=>{
  const email=$('#login-form [name="email"]').value.trim();
@@ -147,7 +209,7 @@ $('#forgot-password').addEventListener('click',async()=>{
  const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/admin/'});
  message('#login-message',error?error.message:'If this email is registered, a password reset link has been sent.',!error);
 });
-$('#logout').addEventListener('click',async()=>{stopAdminLiveSync();try{await supabase.auth.signOut({scope:'local'});}catch(e){}try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}showLogin();location.replace(location.pathname);});
+$('#logout').addEventListener('click',async()=>{adminManualLogout=true;stopAdminLiveSync();try{adminSessionKeeper?.destroy?.();}catch{}adminSessionKeeper=null;try{await supabase.auth.signOut({scope:'local'});}catch(e){}try{localStorage.removeItem(ADMIN_AUTH_KEY);}catch(e){}clearSessionMeta('admin');showLogin();location.replace(location.pathname);});
 $('#refresh').addEventListener('click',loadDashboard);
 $('#filter-products').addEventListener('input',renderProducts);
 $('#reset-form').addEventListener('click',resetForm);
@@ -1612,7 +1674,7 @@ async function deleteProduct(p){
  if($('#product-form [name="id"]').value===p.id)resetForm();
  await loadDashboard();
 }
-supabase.auth.onAuthStateChange((_event,session)=>{if(!session)showLogin();});
+supabase.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'&&adminManualLogout)showLogin();});
 checkAdmin();
 
 

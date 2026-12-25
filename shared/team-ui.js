@@ -1,6 +1,9 @@
 // Team logins screen (owner only), used by the admin panel and the Rudra Management app.
 // mountTeam(element, supabaseClient, { myEmail }) — add / remove logins, set passwords, change roles.
 // Everything goes through the "team-admin" function, which checks the caller is the owner.
+import { issueForceLogout, fetchForceLogoutPolicy } from './session-guard.js?v=1';
+import { broadcastRwCrossTab } from './rw-live.js?v=3';
+
 const FN = 'https://txueuktoagvcidwdxjxe.supabase.co/functions/v1/team-admin';
 const PROD_PROXY_FN = 'https://rudrafurnituremart.com/api/team-admin';
 const SB_KEY = 'sb_publishable_cgK84vg1sY7R1TOxGfsYjw_02uy6ulI';
@@ -35,6 +38,7 @@ async function fallbackTeamListFromDb(supabase) {
         const em = String(p.email || '').trim().toLowerCase();
         if (!em) continue;
         byEmail.set(em, {
+          id: p.id || p.user_id || '',
           email: em,
           role: p.role || 'staff',
           status: 'active',
@@ -139,6 +143,17 @@ export function mountTeam(el, supabase, opts = {}) {
   let role = 'staff';
   el.classList.add('rt-team');
   el.innerHTML = `
+    <div class="box" style="margin:0 0 14px;border:1.5px solid #F4A79D;background:#FFF7F6">
+      <h3 style="margin:0 0 4px">🚪 मोबाइल ऐप लॉग आउट नियंत्रण <small>Force Logout Mobile Apps (users stay logged in unless forced here or they log out)</small></h3>
+      <label style="margin:8px 0 4px">कारण (वैकल्पिक) <small>Optional reason shown on user phone</small><input data-fl-reason maxlength="120" placeholder="जैसे: पासवर्ड बदलें / Please re-login"></label>
+      <div class="acts" style="margin-top:8px">
+        <button type="button" class="danger" data-fl-role="senior_carpenter">🔨 सभी Rudra Chief<small>Force Logout /works/</small></button>
+        <button type="button" class="danger" data-fl-role="staff">👔 सभी MD<small>Force Logout /app/</small></button>
+        <button type="button" class="danger" data-fl-all>🚪 सभी मोबाइल ऐप<small>Force Logout All Apps</small></button>
+      </div>
+      <p class="msg" data-fl-msg role="status"></p>
+      <div data-fl-history style="margin-top:8px"></div>
+    </div>
     <h3>➕ नया खाता बनाएँ <small>Create a login</small></h3>
     <form data-f="new" novalidate>
       <label>📧 ईमेल <small>Email</small><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="e.g. rfmart.work@gmail.com / जैसे: rfmart.work@gmail.com"></label>
@@ -153,18 +168,92 @@ export function mountTeam(el, supabase, opts = {}) {
     <h3>👥 टीम <small>Team</small></h3>
     <div data-list><p class="hint">लोड हो रहा है… Loading…</p></div>`;
   const f = el.querySelector('[data-f=new]'), list = el.querySelector('[data-list]');
-  const say = (node, t, ok) => { node.textContent = t; node.className = 'msg ' + (ok ? 'ok' : 'bad'); };
+  const flMsg = el.querySelector('[data-fl-msg]'), flHist = el.querySelector('[data-fl-history]'), flReasonInp = el.querySelector('[data-fl-reason]');
+  const say = (node, t, ok) => { if (!node) return; node.textContent = t; node.className = 'msg ' + (ok ? 'ok' : 'bad'); };
+
+  const notifyForceLogoutLive = (payload) => {
+    try {
+      if (typeof window.__adminBroadcastForceLogout === 'function') {
+        window.__adminBroadcastForceLogout(payload);
+      } else {
+        broadcastRwCrossTab({ type: 'rw:force_logout', source: 'admin', ...payload });
+      }
+    } catch { /* non-blocking */ }
+  };
+
+  async function loadForceHistory() {
+    if (!flHist) return;
+    const pol = await fetchForceLogoutPolicy(supabase);
+    const items = Array.isArray(pol?.history) ? pol.history.slice(0, 6) : [];
+    if (!items.length) {
+      flHist.innerHTML = '<p class="hint" style="margin:4px 0">अभी कोई फ़ोर्स लॉगआउट नहीं किया गया · No force logouts yet</p>';
+      return;
+    }
+    flHist.innerHTML = `<div class="sub" style="font-weight:700;margin-bottom:4px">हाल के फ़ोर्स लॉगआउट / Recent force logouts:</div>` +
+      items.map((h) => `<div class="sub">🚪 <b>${esc(h.target || '')}</b> · ${esc(when(h.at))}${h.reason ? ` · ${esc(h.reason)}` : ''}${h.by ? ` · by ${esc(h.by)}` : ''}</div>`).join('');
+  }
+
+  let armedBtn = null;
+  let armedTimer = null;
+  const resetArmed = () => {
+    if (armedTimer) { clearTimeout(armedTimer); armedTimer = null; }
+    if (armedBtn) {
+      if (armedBtn.dataset.origHtml) armedBtn.innerHTML = armedBtn.dataset.origHtml;
+      delete armedBtn.dataset.flArmed;
+      delete armedBtn.dataset.origHtml;
+      armedBtn.style.background = '';
+      armedBtn.style.color = '';
+      armedBtn = null;
+    }
+  };
+
+  async function triggerForceLogout(spec, confirmText, btn) {
+    if (btn && !btn.dataset.flArmed) {
+      resetArmed();
+      btn.dataset.flArmed = '1';
+      btn.dataset.origHtml = btn.innerHTML;
+      btn.style.background = '#B42318';
+      btn.style.color = '#fff';
+      btn.innerHTML = '⚠️ पक्का लॉग आउट?<small>Tap again to confirm</small>';
+      say(flMsg, `${confirmText.split('\n')[0]} — दोबारा बटन दबाएँ`, false);
+      armedBtn = btn;
+      armedTimer = setTimeout(resetArmed, 6000);
+      return;
+    }
+    resetArmed();
+    if (btn) btn.disabled = true;
+    const reason = flReasonInp?.value?.trim() || '';
+    const r = await issueForceLogout(supabase, { ...spec, reason, byEmail: me });
+    if (btn) btn.disabled = false;
+    if (!r.ok) {
+      say(flMsg, r.message || 'फ़ोर्स लॉगआउट सेव नहीं हो पाया · Could not force logout', false);
+      return;
+    }
+    notifyForceLogoutLive({
+      targetType: spec.targetType,
+      user_id: spec.userId || '',
+      email: spec.email || '',
+      role: spec.role || '',
+      app: spec.appKey || '',
+      ms: r.entry.ms,
+      reason,
+    });
+    if (flReasonInp) flReasonInp.value = '';
+    say(flMsg, `✅ लॉग आउट आदेश भेजा गया · Forced logout sent to ${r.label}`, true);
+    loadForceHistory();
+  }
 
   const call = (body) => callTeamAdmin(supabase, body);
 
   function draw(team) {
     list.innerHTML = (team || []).map((m) => {
       const r = ROLE[m.role] || ['', m.role, m.role]; const mine = m.email === me;
-      return `<div class="member" data-email="${esc(m.email)}">
+      return `<div class="member" data-email="${esc(m.email)}" data-uid="${esc(m.id || '')}" data-urole="${esc(m.role || '')}">
         <b>${esc(m.email)}</b>
         <div><span class="pill">${r[0]} ${r[1]} · ${r[2]}</span>${m.status === 'active' ? `✅ चालू${m.last_sign_in_at ? ' · आख़िरी लॉग इन ' + when(m.last_sign_in_at) : ' · अभी लॉग इन नहीं किया'}` : '⏳ खाता अभी नहीं बना · No login yet'}${mine ? ' · <b>आप / You</b>' : ''}</div>
         <div class="acts">
           ${m.status !== 'active' ? `<button type="button" data-make>🔑 खाता बनाएँ<small>Create login</small></button>` : `<button type="button" data-pwopen>🔑 पासवर्ड बदलें<small>Change password</small></button>`}
+          ${!mine && m.status === 'active' ? `<button type="button" class="danger" data-fl-user>🚪 लॉग आउट करें<small>Force logout</small></button>` : ''}
           ${!mine && m.status === 'active' ? `<button type="button" data-roleopen>🔄 पद बदलें<small>Change role</small></button>` : ''}
           ${!mine ? `<button type="button" class="danger" data-rm>🚫 हटाएँ<small>Remove</small></button>` : ''}
         </div>
@@ -184,7 +273,33 @@ export function mountTeam(el, supabase, opts = {}) {
   el.addEventListener('click', async (e) => {
     const t = e.target.closest('button'); if (!t || !el.contains(t)) return;
     if (t.hasAttribute('data-retry')) { load(); return; }
+    if (t.hasAttribute('data-fl-all')) {
+      await triggerForceLogout(
+        { targetType: 'all' },
+        'सभी मोबाइल ऐप (RUDRA WORKS और Rudra Management) से सभी को तुरंत लॉग आउट करें?\nForce logout everyone from all mobile apps?',
+        t
+      );
+      return;
+    }
+    if (t.dataset.flRole) {
+      const rKey = t.dataset.flRole;
+      const rName = rKey === 'senior_carpenter' ? 'Rudra Chief (/works/)' : 'MD (/app/)';
+      await triggerForceLogout(
+        { targetType: 'role', role: rKey },
+        `सभी ${rName} खातों को तुरंत लॉग आउट करें?\nForce logout all ${rName} devices?`,
+        t
+      );
+      return;
+    }
     const card = t.closest('.member'); const email = card?.dataset.email;
+    if (t.hasAttribute('data-fl-user') && email) {
+      await triggerForceLogout(
+        { targetType: 'user', userId: card.dataset.uid || '', email, role: card.dataset.urole || '' },
+        `${email} को सभी मोबाइल ऐप से तुरंत लॉग आउट करें?\nForce logout ${email} from all mobile apps?`,
+        t
+      );
+      return;
+    }
     if (t.hasAttribute('data-eye')) { const i = t.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; return; }
     if (t.dataset.role) { role = t.dataset.role; f.querySelectorAll('[data-role]').forEach((b) => b.classList.toggle('on', b === t)); return; }
     if (t.hasAttribute('data-make')) { f.email.value = email; f.password.focus(); f.scrollIntoView({ behavior: 'smooth' }); return; }
@@ -218,7 +333,8 @@ export function mountTeam(el, supabase, opts = {}) {
     if (r.ok) { f.reset(); draw(r.team); }
   });
   load();
-  return { reload: load };
+  loadForceHistory();
+  return { reload: () => { load(); loadForceHistory(); } };
 }
 
 // Every account on the website (customers and team): search, edit name/mobile, set password,

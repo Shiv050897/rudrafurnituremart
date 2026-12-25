@@ -10,8 +10,19 @@ import { createInventoryPlus } from './inventory-plus.js?v=1';
 import { createAnalyticsModule } from './analytics.js?v=1';
 import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
-import { createRwApprovalsModule } from './rw-approvals.js?v=2';
-import { isTaggedRwPlan } from '../shared/rw-live.js?v=2';
+import { createRwApprovalsModule } from './rw-approvals.js?v=3';
+import { isTaggedRwPlan } from '../shared/rw-live.js?v=3';
+import {
+  createSessionKeeper,
+  recordLoginAt,
+  ensureLoginAt,
+  getLoginAt,
+  saveCachedUser,
+  getCachedUser,
+  clearSessionMeta,
+  formatForceLogoutMessage,
+} from '../shared/session-guard.js?v=1';
+import { createScreenLock, clearScreenLockForUser } from '../shared/screen-lock.js?v=1';
 import { getQuickPayUrl, openWhatsAppPayShare, copyQuickPayLink, shareQuickPayNative } from '../shared/pay-share.js?v=2';
 
 const MGMT_AUTH_KEY = 'rfm-auth-management';
@@ -72,24 +83,142 @@ function friendly(error) {
 
 // ---------- login ----------
 let started = false;
-let myRole = 'staff', myEmail = '';
+let myRole = 'staff', myEmail = '', myUserId = '';
+let mgmtSessionKeeper = null;
+let mgmtScreenLock = null;
+let mgmtManualLogout = false;
 const ROLE_NAME = { admin: '👑 एडमिन / Admin', staff: '👔 MD', senior_carpenter: '🔨 Rudra Chief' };
 const isOwner = () => myRole === 'admin';
+
+function updateMgmtScreenLockUi(enabled) {
+  const st = $('#sl-status');
+  const openBtn = $('#sl-open-btn');
+  const nowBtn = $('#sl-lock-now-btn');
+  if (st) {
+    st.textContent = enabled ? '✅ स्क्रीन पासवर्ड चालू · ON' : '⚪ अभी बंद है · OFF';
+    st.style.color = enabled ? '#166534' : '#6B7280';
+  }
+  if (openBtn) {
+    openBtn.textContent = enabled ? '⚙️ पासवर्ड बदलें / बंद करें · Settings' : '🔒 स्क्रीन पासवर्ड लगाएँ · Set Password';
+  }
+  if (nowBtn) nowBtn.hidden = !enabled;
+}
+
+async function mgmtForceSignOutNoConfirm() {
+  const oldUid = myUserId || '';
+  mgmtManualLogout = true;
+  try { mgmtScreenLock?.unlockAndClear?.(oldUid); } catch { /* ignore */ }
+  if (oldUid) clearScreenLockForUser('app', oldUid);
+  try { if (remTimer) clearInterval(remTimer); } catch { /* ignore */ }
+  try { mgmtSessionKeeper?.destroy?.(); } catch { /* ignore */ }
+  mgmtSessionKeeper = null;
+  try { _rwApprovalsMod?.stopLive?.(); } catch { /* ignore */ }
+  try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+  try { localStorage.removeItem(MGMT_AUTH_KEY); sessionStorage.clear(); } catch { /* ignore */ }
+  clearSessionMeta('app');
+  myUserId = '';
+  location.replace(location.pathname);
+}
+
+function ensureMgmtScreenLock() {
+  if (mgmtScreenLock) return mgmtScreenLock;
+  mgmtScreenLock = createScreenLock({
+    appKey: 'app',
+    appTitle: 'Rudra Management',
+    iconUrl: 'icon-192.png?v=3',
+    getUser: () => (myUserId ? { id: myUserId, email: myEmail, name: myEmail } : null),
+    onForgotLogout: mgmtForceSignOutNoConfirm,
+    onChange: updateMgmtScreenLockUi,
+    toast,
+  });
+  return mgmtScreenLock;
+}
+
+async function performMgmtForceLogout(res) {
+  const oldUid = myUserId || '';
+  mgmtManualLogout = true;
+  try { mgmtScreenLock?.unlockAndClear?.(oldUid); } catch { /* ignore */ }
+  if (oldUid) clearScreenLockForUser('app', oldUid);
+  try { if (remTimer) clearInterval(remTimer); } catch { /* ignore */ }
+  try { mgmtSessionKeeper?.destroy?.(); } catch { /* ignore */ }
+  mgmtSessionKeeper = null;
+  try { _rwApprovalsMod?.stopLive?.(); } catch { /* ignore */ }
+  try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+  try { localStorage.removeItem(MGMT_AUTH_KEY); } catch { /* ignore */ }
+  clearSessionMeta('app');
+  myUserId = '';
+  const msgText = formatForceLogoutMessage(res);
+  toast(msgText);
+  lock(msgText);
+  mgmtManualLogout = false;
+}
+
+function ensureMgmtSessionKeeper() {
+  if (mgmtSessionKeeper) return;
+  mgmtSessionKeeper = createSessionKeeper(supabase, {
+    appKey: 'app',
+    getContext: () => ({
+      userId: myUserId,
+      email: myEmail,
+      role: myRole,
+      loginAt: getLoginAt('app'),
+    }),
+    onForceLogout: (res) => performMgmtForceLogout(res),
+  });
+}
+
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
-  const { data: role } = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
-  if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) { await supabase.auth.signOut({ scope: 'local' }); try { localStorage.removeItem(MGMT_AUTH_KEY); } catch { /* ignore */ } return lock('इस खाते को अनुमति नहीं है। एडमिन से बात करें। / This account is not allowed.'); }
-  if (role.role === 'senior_carpenter') {
+  if (!session) {
+    // Only show login screen if there truly is no persisted session.
+    return lock('दुकान का ऐप खोलने के लिए लॉग इन करें। / Log in to open the shop app.');
+  }
+  let role = null;
+  let roleErr = null;
+  try {
+    const r = await supabase.from('admin_users').select('role').eq('user_id', session.user.id).maybeSingle();
+    role = r.data || null;
+    roleErr = r.error || null;
+  } catch (e) {
+    roleErr = e;
+  }
+  // Never auto-logout on transient network/offline error — fall back to last verified cached role!
+  if (roleErr || (!role && navigator.onLine === false)) {
+    const cached = getCachedUser('app');
+    if (cached && cached.id === session.user.id && ['admin', 'staff'].includes(cached.role)) {
+      role = { role: cached.role };
+    } else if (roleErr) {
+      toast('📵 नेटवर्क धीमा है — फिर कोशिश हो रही है');
+      return;
+    }
+  }
+  if (!role || !['admin', 'staff', 'senior_carpenter'].includes(role.role)) {
+    mgmtManualLogout = true;
     try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
     try { localStorage.removeItem(MGMT_AUTH_KEY); } catch { /* ignore */ }
+    clearSessionMeta('app');
+    mgmtManualLogout = false;
+    return lock('इस खाते को अनुमति नहीं है। एडमिन से बात करें। / This account is not allowed.');
+  }
+  if (role.role === 'senior_carpenter') {
+    mgmtManualLogout = true;
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
+    try { localStorage.removeItem(MGMT_AUTH_KEY); } catch { /* ignore */ }
+    clearSessionMeta('app');
+    mgmtManualLogout = false;
     return lock(
       'यह केवल MD और एडमिन का Rudra Management ऐप है। Rudra Chief अपने अलग RUDRA WORKS ऐप से लॉग इन करें। / This app is only for MD & Admin. Rudra Chief must use the separate RUDRA WORKS app.',
       { wrongAppUrl: '/works/', wrongAppLabel: '🛠️ RUDRA WORKS ऐप खोलें (/works/)' }
     );
   }
   $('#locked').hidden = true; $('#app').hidden = false; document.body.classList.add('signed-in');
-  myRole = role.role; myEmail = session.user.email;
+  myRole = role.role; myEmail = session.user.email; myUserId = session.user.id;
+  ensureLoginAt('app');
+  saveCachedUser('app', { id: myUserId, email: myEmail, role: myRole, isManager: true, isAdmin: myRole === 'admin' });
+  ensureMgmtSessionKeeper();
+  ensureMgmtScreenLock().checkOnBoot();
+  updateMgmtScreenLockUi(Boolean(mgmtScreenLock?.isEnabled?.()));
+  mgmtSessionKeeper?.verifyNow?.();
   document.body.classList.toggle('role-owner', myRole === 'admin');
   document.body.classList.toggle('role-carp', false);
   $('#who').textContent = '👤 ' + session.user.email + ' · ' + ROLE_NAME[myRole];
@@ -129,12 +258,19 @@ $('#login-form').addEventListener('submit', async (e) => {
   btn.disabled = false; f.password.value = '';
   if (error) { msg('#login-msg', /invalid/i.test(error.message) ? 'ईमेल या पासवर्ड ग़लत है। / Wrong email or password.' : 'लॉग इन नहीं हुआ, इंटरनेट देखें। / Could not log in.'); return; }
   msg('#login-msg', '');
+  recordLoginAt('app');
   start();
 });
 // Log out: works even without internet. Stops this phone's notifications for this person, clears the saved login, reloads.
 async function logOut() {
   if (!confirm('बाहर निकलें? / Log out?')) return;
+  const oldUid = myUserId || '';
+  mgmtManualLogout = true;
+  try { mgmtScreenLock?.unlockAndClear?.(oldUid); } catch { /* ignore */ }
+  if (oldUid) clearScreenLockForUser('app', oldUid);
   try { if (remTimer) clearInterval(remTimer); } catch { /* ignore */ }
+  try { mgmtSessionKeeper?.destroy?.(); } catch { /* ignore */ }
+  mgmtSessionKeeper = null;
   try { _rwApprovalsMod?.stopLive?.(); } catch { /* ignore */ }
   try {
     const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription();
@@ -142,10 +278,24 @@ async function logOut() {
   } catch { /* ignore */ }
   try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* ignore */ }
   try { localStorage.removeItem(MGMT_AUTH_KEY); sessionStorage.clear(); } catch { /* ignore */ }
+  clearSessionMeta('app');
   location.replace(location.pathname);
 }
 document.querySelectorAll('#logout, [data-logout]').forEach((b) => b.addEventListener('click', logOut));
-supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') lock('दोबारा लॉग इन करें। / Please log in again.'); });
+document.querySelectorAll('[data-screen-lock], #sl-open-btn').forEach((b) => b.addEventListener('click', () => {
+  closeMenu();
+  ensureMgmtScreenLock().openSettings();
+}));
+$('#sl-lock-now-btn')?.addEventListener('click', () => {
+  closeMenu();
+  ensureMgmtScreenLock().lock();
+});
+// Do NOT auto-lock on background refresh glitches; only lock on explicit logout or Admin force-logout!
+supabase.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT' && mgmtManualLogout) {
+    lock('दोबारा लॉग इन करें। / Please log in again.');
+  }
+});
 
 // ---------- side menu (all functions) ----------
 function openMenu() { pushBackStep('menu'); $('#side').classList.add('open'); $('#side-scrim').hidden = false; $('#menu-open').setAttribute('aria-expanded', 'true'); }
@@ -242,6 +392,10 @@ function isMgmtBusyEditing() {
 function scheduleMgmtLiveRefresh(ev) {
   if (!started || $('#app')?.hidden) return;
   const tEv = ev?.type || '';
+  if (tEv === 'rw:force_logout' || tEv === 'db_force_logout') {
+    mgmtSessionKeeper?.verifyNow?.();
+    return;
+  }
   const ent = ev?.entity || '';
   const isPoll = Boolean(ev?.poll);
   const allMatch = tEv === 'refresh' || ent === 'all';
@@ -1488,7 +1642,7 @@ let teamUi = null;
 async function loadTeam() {
   if (myRole !== 'admin') return;
   if (teamUi) { teamUi.reload(); return; }
-  const { mountTeam } = await import('../shared/team-ui.js?v=6');
+  const { mountTeam } = await import('../shared/team-ui.js?v=7');
   teamUi = mountTeam($('#team-ui'), supabase, { myEmail });
 }
 
@@ -1496,7 +1650,7 @@ let accountsUi = null;
 async function loadAccounts() {
   if (myRole !== 'admin') return;
   if (accountsUi) { accountsUi.reload(); return; }
-  const { mountAccounts } = await import('../shared/team-ui.js?v=6');
+  const { mountAccounts } = await import('../shared/team-ui.js?v=7');
   accountsUi = mountAccounts($('#accounts-ui'), supabase, { myEmail });
 }
 

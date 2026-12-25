@@ -171,6 +171,7 @@ html, body {
 .rw-top-btn.gold { background: var(--gold); color: var(--walnut-deep); border-color: var(--gold); }
 .rw-top-btn.qr { background: #16A34A; color: #FFFFFF; border-color: #22C55E; font-weight: 800; }
 .rw-top-btn.qr:hover { background: #15803D; }
+.rw-top-btn.is-lock-on { background: rgba(34, 197, 94, 0.25); border-color: #4ADE80; }
 
 @media (max-width: 440px) {
   .rw-topbar { padding: 6px 8px; gap: 6px; }
@@ -2495,3 +2496,94 @@ html, body {
 .rw-ma-kpigrid div { background: #F5FAF7; border: 1px solid var(--line); border-radius: 9px; padding: 6px; text-align: center; }
 .rw-ma-kpigrid small { display: block; font-size: 10.5px; color: var(--ink-soft); }
 .rw-ma-kpigrid b { font-size: 13.5px; color: var(--walnut-deep); }
+
+/* Management-parity Order List in RUDRA WORKS */
+.rw-ord-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.rw-ord-seg button {
+  min-height: 44px; padding: 6px 8px; border-radius: 12px; border: 1.5px solid var(--line-strong);
+  background: #FFFDF9; color: var(--ink); font: 800 13.5px inherit; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+}
+.rw-ord-seg button.active { background: var(--walnut-deep); color: #FFF7EB; border-color: var(--walnut-deep); }
+.rw-ord-seg-b {
+  display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 800; background: #DCFCE7; color: #166534;
+}
+.rw-ord-seg-b.warn { background: #FEF3C7; color: #92400E; }
+.rw-ord-seg button.active .rw-ord-seg-b { background: #F59E0B; color: #1F140C; }
+
+.rw-ord-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.rw-ord-chip {
+  min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1.5px solid var(--line-strong);
+  background: #FFFDF9; color: var(--ink); font: 700 12.5px inherit; cursor: pointer;
+}
+.rw-ord-chip.active { background: var(--walnut-deep); color: #FFF7EB; border-color: var(--walnut-deep); }
+.rw-ord-chip.out.active { background: #B42318; border-color: #B42318; color: #fff; }
+.rw-ord-chip.in.active { background: #0D5E3D; border-color: #0D5E3D; color: #fff; }
+
+.rw-ord-card.is-dim { opacity: 0.72; }
+.rw-ord-card.is-overdue { border-color: #F4A79D; }
+.rw-ord-mgmt-head { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+.rw-ord-top-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; }
+.rw-ord-tot-wrap { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.rw-ord-chev { font-size: 14px; color: var(--ink-soft); }
+.rw-ord-prod-line { text-align: left; }
+.rw-ord-ledger {
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px;
+  background: #F5FAF7; border: 1px solid var(--line); width: 100%; box-sizing: border-box;
+}
+.rw-ord-ldg-item { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.rw-ord-ldg-item em { font-style: normal; font-size: 11px; color: var(--ink-soft); font-weight: 700; }
+.rw-ord-ldg-item b { font-size: 13.5px; font-weight: 800; color: var(--ink); }
+.rw-ord-ldg-item.is-paid b { color: var(--in-dark); }
+.rw-ord-ldg-item.is-due b { color: var(--out-dark); }
+.rw-ord-ldg-item.is-clear b { color: var(--in-dark); }
+.rw-ord-ldg-sep { width: 1px; height: 26px; background: var(--line-strong); flex: 0 0 1px; }
+
+.rw-ord-badges-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.rw-ord-uid, .rw-ord-cid, .rw-ord-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px;
+  font-size: 11.5px; font-weight: 700; background: #F3EFE8; color: var(--walnut-deep); border: 1px solid var(--line);
+}
+.rw-ord-cid { background: #EEF2FF; color: #3730A3; border-color: #C7D2FE; }
+.rw-ord-pill.is-stage { background: #FFF7ED; color: #9A3412; border-color: #FED7AA; }
+.rw-ord-pill.is-ok { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
+.rw-ord-pill.is-warn { background: #FEF3C7; color: #92400E; border-color: #FCD34D; }
+.rw-ord-pill.is-prj { background: #EFF6FF; color: #1E40AF; border-color: #BFDBFE; }
+
+.rw-ord-progress { width: 100%; height: 6px; border-radius: 999px; background: #E5E7EB; overflow: hidden; margin-top: 8px; }
+.rw-ord-progress i { display: block; height: 100%; background: linear-gradient(90deg, #0D5E3D, #16A34A); border-radius: 999px; }
+
+.rw-ord-dl-line {
+  margin-top: 8px; padding: 6px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 800;
+  background: #F3F4F6; color: #4B5563; border: 1px solid #E5E7EB;
+}
+.rw-ord-dl-line.is-overdue { background: #FEF2F2; color: #B42318; border-color: #FCA5A5; }
+.rw-ord-dl-line.is-soon { background: #FFFBEB; color: #92400E; border-color: #FCD34D; }
+.rw-ord-dl-line.is-ok { background: #ECFDF3; color: #166534; border-color: #A7DFBE; }
+
+.rw-ord-bill-break {
+  margin-top: 8px; padding: 9px 11px; border-radius: 10px; background: var(--surface-warm);
+  border: 1px solid var(--line); display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 12px; font-size: 12.5px;
+}
+.rw-ord-bill-break div { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.rw-ord-bill-break span { color: var(--ink-soft); }
+.rw-ord-note.is-internal { background: #FEF3C7; color: #78350F; border-color: #FDE68A; }
+
+.rw-ord-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 6px; margin-top: 10px; }
+.rw-ord-tool {
+  min-height: 52px; padding: 6px 4px; border-radius: 11px; border: 1.5px solid var(--line-strong);
+  background: #FFFDF9; color: var(--ink); text-decoration: none; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11.5px;
+}
+.rw-ord-tool span { font-size: 16px; line-height: 1; }
+.rw-ord-tool b { font-weight: 800; }
+.rw-ord-tool.is-bill { background: #FFF7ED; border-color: #FDBA74; color: #9A3412; }
+.rw-ord-tool.is-call { background: #EFF6FF; border-color: #93C5FD; color: #1E40AF; }
+.rw-ord-tool.is-wa, .rw-ord-tool.is-due { background: #ECFDF3; border-color: #86EFAC; color: #166534; }
+
+.rw-ord-sum-modal { display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.rw-ord-sum-sec { padding: 10px; border-radius: 10px; background: var(--surface-warm); border: 1px solid var(--line); }
+.rw-ord-sum-sec > b { display: block; margin-bottom: 5px; font-size: 13px; color: var(--walnut-deep); }
+.rw-ord-tel-inline { color: #0F4C81; font-weight: 800; text-decoration: none; }
+

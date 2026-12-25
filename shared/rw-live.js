@@ -527,6 +527,8 @@ export function createRwLiveChannel(sb, { onEvent, onStatus, source = '' } = {})
       const key = payload?.new?.key || payload?.old?.key;
       if (key === RW_APPROVALS_KEY || key === 'rudra_works_store_v1') {
         emit({ type: 'db_approvals', key });
+      } else if (key === 'rfm_force_logout_v1') {
+        emit({ type: 'db_force_logout', key });
       } else if (key && /^website_product_/i.test(key)) {
         emit({ type: 'db_products', key });
       }

@@ -2,6 +2,7 @@
 // Parent Brand: Rudra Furniture Mart
 
 import { buildReceipt } from '../app/receipt.js';
+import { extractCustomerId, stripCustomerIdTag } from '../app/khata.js?v=2';
 import { RAZORPAY_QUICK_PAY_URL as PAY_LINK_URL, openWhatsAppPayShare } from '../shared/pay-share.js?v=2';
 
 const SHOP_INFO = {
@@ -136,6 +137,8 @@ export function matchesOrderQuery(order, query, allOrders = null) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
   const { tag, serial, orderNumber, cleanNum, firstName, prodLabel } = formatOrderTag(order, allOrders);
+  const cid = extractCustomerId(order);
+  const dl = extractOrderDeadline(order);
   const itemsText = (Array.isArray(order?.items) ? order.items : [])
     .map((it) => String(it?.name || it?.product_name || ''))
     .join(' ');
@@ -144,11 +147,16 @@ export function matchesOrderQuery(order, query, allOrders = null) {
     `r${serial}`,
     orderNumber,
     cleanNum,
+    cid,
+    dl,
     order?.order_number,
     order?.customer_name,
     firstName,
     order?.phone,
     order?.city,
+    order?.state,
+    order?.pincode,
+    order?.invoice_number,
     prodLabel,
     itemsText,
     String(Math.round(num(order?.total))),
@@ -182,6 +190,8 @@ function cleanOrderStateDefaults(state) {
   if (!state.orderPayDrafts) state.orderPayDrafts = {};
   if (state.orderSearch == null) state.orderSearch = '';
   if (!state.orderFilter) state.orderFilter = 'all';
+  if (!state.orderSeg) state.orderSeg = 'ord';
+  if (!state.orderPaySub) state.orderPaySub = 'pending';
   if (!state.analyticsMonth) state.analyticsMonth = state.historyMonth || state.today.slice(0, 7);
   if (!state.mktFocusTab) state.mktFocusTab = 'customers';
   if (!state.mktCustSeg) state.mktCustSeg = 'due';
@@ -220,15 +230,174 @@ function payModeText(m) {
   return 'Cash';
 }
 
+const ACTIVE_ORDER_STATUSES = [
+  'received',
+  'confirmed',
+  'design_approved',
+  'manufacturing',
+  'finishing',
+  'ready_for_delivery',
+  'out_for_delivery',
+];
+
+const ORDER_STEPS = [
+  ['received', '📥', 'ऑर्डर हुआ', 'Ordered'],
+  ['confirmed', '🤝', 'पक्का हुआ', 'Confirmed'],
+  ['design_approved', '📐', 'डिज़ाइन तय', 'Design OK'],
+  ['manufacturing', '🔨', 'बन रहा है', 'Making'],
+  ['finishing', '🎨', 'पॉलिश / फ़िनिशिंग', 'Finishing'],
+  ['ready_for_delivery', '📦', 'डिलीवरी को तैयार', 'Ready'],
+  ['out_for_delivery', '🚚', 'रास्ते में', 'On the way'],
+  ['delivered', '🏠', 'पहुँच गया', 'Delivered'],
+  ['cancelled', '❌', 'रद्द', 'Cancelled'],
+];
+const STEP_MAP = Object.fromEntries(ORDER_STEPS.map((s) => [s[0], s]));
+const PAYST_LABELS = {
+  pending: '⏳ पैसे बाक़ी',
+  paid: '✅ पैसे मिले',
+  partial: '🌗 आधे पैसे',
+  refunded: '↩️ लौटाए',
+};
+const ENQ_LABELS = {
+  new: ['🆕', 'नई', 'New'],
+  contacted: ['📞', 'बात हुई', 'Called'],
+  quoted: ['💬', 'दाम बताया', 'Price told'],
+  in_progress: ['🔨', 'काम चल रहा', 'In progress'],
+  completed: ['✅', 'पूरा', 'Done'],
+  closed: ['🔒', 'बंद', 'Closed'],
+};
+
+const DEADLINE_RE = /\[DEADLINE:(\d{4}-\d{2}-\d{2})\]/;
+function extractOrderDeadline(o) {
+  if (!o) return '';
+  if (o.deadline_date && /^\d{4}-\d{2}-\d{2}$/.test(String(o.deadline_date))) return String(o.deadline_date);
+  const src = String(o.internal_notes || o.notes || '');
+  const m = src.match(DEADLINE_RE);
+  return m ? m[1] : '';
+}
+function cleanInternalNotes(text) {
+  return stripCustomerIdTag(
+    String(text || '').replace(/\s*\[DEADLINE:\d{4}-\d{2}-\d{2}\]\s*/g, ' ')
+  ).replace(/\s{2,}/g, ' ').trim();
+}
+function deadlineMeta(dl, status, todayStr, fmtDate) {
+  if (!dl) return { cls: 'is-empty', label: '📅 डेडलाइन नहीं है · No deadline' };
+  const dtStr = fmtDate ? fmtDate(dl) : dl;
+  if (status === 'delivered' || status === 'completed' || status === 'cancelled') {
+    return { cls: 'is-done', label: `📅 डेडलाइन: ${dtStr}` };
+  }
+  const baseToday = todayStr || new Date().toISOString().slice(0, 10);
+  const diff = Math.round((new Date(dl + 'T00:00') - new Date(baseToday + 'T00:00')) / 86400000);
+  if (diff < 0) return { cls: 'is-overdue', label: `🚨 ${Math.abs(diff)} दिन लेट · ${dtStr}` };
+  if (diff === 0) return { cls: 'is-soon', label: `⏰ आज डेडलाइन · ${dtStr}` };
+  if (diff <= 3) return { cls: 'is-soon', label: `⏰ ${diff} दिन बाक़ी · ${dtStr}` };
+  return { cls: 'is-ok', label: `📅 डेडलाइन: ${dtStr} (${diff} दिन बाक़ी)` };
+}
+function validPhone10(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return /^[6-9][0-9]{9}$/.test(d) ? d : '';
+}
+function normalizeOrderStatus(st) {
+  const s = String(st || 'received').toLowerCase();
+  if (s === 'completed') return 'delivered';
+  if (s === 'ready') return 'ready_for_delivery';
+  if (s === 'in_progress') return 'manufacturing';
+  return STEP_MAP[s] ? s : 'received';
+}
 function ordStatusLabel(st) {
-  const s = String(st || '').toLowerCase();
-  if (s === 'delivered' || s === 'completed') return '🏁 पूरा';
-  if (s === 'out_for_delivery') return '🚚 डिलीवरी';
-  if (s === 'ready_for_delivery' || s === 'ready') return '✅ तैयार';
-  if (s === 'finishing') return '✨ पॉलिश';
-  if (s === 'manufacturing' || s === 'in_progress') return '🔨 बन रहा';
-  if (s === 'design_approved' || s === 'confirmed') return '👍 पक्का';
-  return '🆕 नया';
+  const norm = normalizeOrderStatus(st);
+  const row = STEP_MAP[norm] || STEP_MAP.received;
+  return `${row[1]} ${row[2]}`;
+}
+function openOrderSummaryModal(order, ctx, linkedPrj) {
+  const { esc, money, fmtDate, openModal, state } = ctx;
+  const { tag, orderNumber } = formatOrderTag(order, state.orders);
+  const normSt = normalizeOrderStatus(order.status);
+  const st = STEP_MAP[normSt] || STEP_MAP.received;
+  const total = num(order.total);
+  const paid = num(order.paid);
+  const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+  const subtotal = num(order.subtotal) || total;
+  const delivery = num(order.delivery_charge);
+  const discount = num(order.discount);
+  const cid = extractCustomerId(order);
+  const dlVal = extractOrderDeadline(order);
+  const dlInfo = deadlineMeta(dlVal, normSt, state.today, fmtDate);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const payments = Array.isArray(order.payments) ? order.payments : [];
+  const dateStr = String(order.order_date || order.created_at || '').slice(0, 10);
+  const addrFull = [order.address_line, order.city, order.state, order.pincode].filter(Boolean).join(', ');
+  const cleanNote = cleanInternalNotes(order.internal_notes);
+  const dPhone = validPhone10(order.phone);
+
+  openModal({
+    title: `📋 पूरा ऑर्डर सारांश · ${tag}`,
+    html: `
+      <div class="rw-ord-sum-modal">
+        <div class="rw-ord-badges-row" style="margin-bottom:10px">
+          <span class="rw-ord-uid">🆔 #${esc(orderNumber)}</span>
+          ${cid ? `<span class="rw-ord-cid">👤 ${esc(cid)}</span>` : ''}
+          ${dateStr ? `<span class="rw-ord-pill">📅 ${fmtDate(dateStr)}</span>` : ''}
+          <span class="rw-ord-pill">${st[1]} ${st[2]}</span>
+          ${linkedPrj ? `<span class="rw-ord-pill is-prj">🏗️ ${esc(linkedPrj.project_code)}</span>` : ''}
+        </div>
+
+        <div class="rw-ord-dl-line ${dlInfo.cls}" style="margin-bottom:10px">${esc(dlInfo.label)}</div>
+
+        <div class="rw-ord-sum-sec">
+          <b>👤 ग्राहक विवरण · Customer</b>
+          <div>${esc(order.customer_name || 'ग्राहक')}</div>
+          ${dPhone ? `<div>📞 <a href="tel:${dPhone}" class="rw-ord-tel-inline">${dPhone}</a></div>` : ''}
+          ${order.email ? `<div>📧 ${esc(order.email)}</div>` : ''}
+          ${addrFull ? `<div>🏠 ${esc(addrFull)}</div>` : ''}
+        </div>
+
+        <div class="rw-ord-sum-sec">
+          <b>🛋️ सामान विवरण · Items (${items.length})</b>
+          ${items.length ? items.map((it, i) => `
+            <div class="rw-ord-item-row" style="margin-top:4px">
+              <div>
+                ${i + 1}. <b>${esc(it.name || 'फ़र्नीचर')}</b> × ${esc(it.qty || 1)}
+                ${it.size ? `<br><span>${esc(it.size)}</span>` : ''}
+                ${it.rate ? `<br><span>दर: ${money(it.rate)} / पीस</span>` : ''}
+              </div>
+              <strong class="num">${it.amount ? money(it.amount) : (it.rate ? money(num(it.rate) * Math.max(1, Number(it.qty) || 1)) : '—')}</strong>
+            </div>
+          `).join('') : '<div class="rw-hint">सामान विवरण उपलब्ध नहीं</div>'}
+        </div>
+
+        <div class="rw-ord-sum-sec">
+          <b>💰 बिल हिसाब · Bill Summary</b>
+          <div class="rw-bill-row"><span>उप-कुल (Subtotal)</span><strong class="num">${money(subtotal)}</strong></div>
+          ${delivery > 0 ? `<div class="rw-bill-row"><span>🚚 डिलीवरी</span><strong class="num">+${money(delivery)}</strong></div>` : ''}
+          ${discount > 0 ? `<div class="rw-bill-row"><span>🎟️ छूट (Discount)</span><strong class="num" style="color:var(--in-dark)">-${money(discount)}</strong></div>` : ''}
+          <div class="rw-bill-row" style="border-top:1px solid var(--line);padding-top:6px;margin-top:4px"><span>कुल ऑर्डर</span><strong class="num">${money(total)}</strong></div>
+          <div class="rw-bill-row"><span>कुल जमा (Paid)</span><strong class="num" style="color:var(--in-dark)">${money(paid)}</strong></div>
+          <div class="rw-bill-row"><span>बाक़ी (Balance)</span><strong class="num" style="color:${due > 0.01 ? 'var(--out-dark)' : 'var(--in-dark)'}">${due > 0.01 ? money(due) : '₹0 (पूरा जमा)'}</strong></div>
+          ${order.invoice_number ? `<div class="rw-bill-row"><span>🧾 बिल नं.</span><strong>${esc(order.invoice_number)}</strong></div>` : ''}
+          ${order.payment_method ? `<div class="rw-bill-row"><span>भुगतान माध्यम</span><strong>${esc(String(order.payment_method).toUpperCase())}</strong></div>` : ''}
+          ${order.payment_plan === 'advance' && num(order.advance_amount) > 0 ? `<div class="rw-bill-row"><span>तय एडवांस</span><strong>${money(order.advance_amount)}</strong></div>` : ''}
+        </div>
+
+        ${order.notes ? `<div class="rw-ord-sum-sec"><b>📝 ऑर्डर नोट</b><div>${esc(order.notes)}</div></div>` : ''}
+        ${cleanNote ? `<div class="rw-ord-sum-sec"><b>🔒 अंदरूनी / वर्कशॉप नोट</b><div>${esc(cleanNote)}</div></div>` : ''}
+
+        ${payments.length ? `
+          <div class="rw-ord-sum-sec">
+            <b>💳 किस्त इतिहास (${payments.length})</b>
+            ${payments.map((p, k) => `
+              <div class="rw-inst-row">
+                <span>#${k + 1} · ${p.date ? fmtDate(String(p.date).slice(0, 10)) : '—'} · ${payModeText(p.mode)}${p.ref ? ` · ${esc(p.ref)}` : ''}${p.status === 'pending' ? ' ⏳' : ' ✅'}</span>
+                <strong class="num" style="color:var(--in-dark)">+${money(p.amount)}</strong>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `,
+  });
 }
 
 // ---------- PDF Bill & Installment Receipt Generator ----------
@@ -455,29 +624,95 @@ export function renderOrdersView(ctx) {
   const calc = calcNewOrderTotals(nf);
   const catalogProducts = Array.isArray(state.products) ? state.products : [];
 
-  const allOrders = [...(state.orders || [])].sort((a, b) =>
-    String(b.created_at || b.order_date || '').localeCompare(String(a.created_at || a.order_date || ''))
-  );
-  const dueCount = allOrders.filter((o) => num(o.due) > 0.01).length;
-  const paidCount = allOrders.filter((o) => num(o.due) <= 0.01 && num(o.total) > 0).length;
-  const activeCount = allOrders.filter((o) => !['delivered', 'completed', 'cancelled'].includes(String(o.status || '').toLowerCase())).length;
+  const allOrders = [...(state.orders || [])].sort((a, b) => {
+    const aAct = ACTIVE_ORDER_STATUSES.includes(normalizeOrderStatus(a.status)) ? 1 : 0;
+    const bAct = ACTIVE_ORDER_STATUSES.includes(normalizeOrderStatus(b.status)) ? 1 : 0;
+    if (aAct !== bAct) return bAct - aAct;
+    return String(b.created_at || b.order_date || '').localeCompare(String(a.created_at || a.order_date || ''));
+  });
+  assignOrderSerials(state.orders);
+
+  const nonCancelled = allOrders.filter((o) => normalizeOrderStatus(o.status) !== 'cancelled');
+  const activeCount = nonCancelled.filter((o) => ACTIVE_ORDER_STATUSES.includes(normalizeOrderStatus(o.status))).length;
+  const dueCount = nonCancelled.filter((o) => num(o.due) > 0.01).length;
+  const paidCount = nonCancelled.filter((o) => num(o.due) <= 0.01 && num(o.total) > 0).length;
+  const doneCount = nonCancelled.filter((o) => normalizeOrderStatus(o.status) === 'delivered').length;
+  const cancelCount = allOrders.length - nonCancelled.length;
+
+  const enquiries = Array.isArray(state.enquiries) ? state.enquiries : [];
+  const newEnqCount = enquiries.filter((e) => e.status === 'new').length;
+
+  // Flatten payment submissions across all orders (matching Management Payments segment)
+  const flatPayments = [];
+  for (const o of allOrders) {
+    const pays = Array.isArray(o.payments) ? o.payments : [];
+    for (const p of pays) {
+      flatPayments.push({
+        ...p,
+        order_id: o.id,
+        order_number: o.order_number,
+        customer_name: o.customer_name,
+        phone: o.phone,
+        total: num(o.total),
+        paid: num(o.paid),
+        due: num(o.due),
+        invoice_number: o.invoice_number || '',
+      });
+    }
+  }
+  const pendingPays = flatPayments.filter((p) => p.status === 'pending').sort((a, b) => String(b.submitted_at || b.date || '').localeCompare(String(a.submitted_at || a.date || '')));
+  const verifiedPaysAll = flatPayments.filter((p) => p.status === 'verified').sort((a, b) => String(b.verified_at || b.date || '').localeCompare(String(a.verified_at || a.date || '')));
 
   const filteredOrders = allOrders.filter((o) => {
-    if (state.orderFilter === 'due' && !(num(o.due) > 0.01)) return false;
-    if (state.orderFilter === 'paid' && !(num(o.due) <= 0.01 && num(o.total) > 0)) return false;
-    if (state.orderFilter === 'active' && ['delivered', 'completed', 'cancelled'].includes(String(o.status || '').toLowerCase())) return false;
+    const stNorm = normalizeOrderStatus(o.status);
+    if (state.orderFilter === 'active' && !ACTIVE_ORDER_STATUSES.includes(stNorm)) return false;
+    if (state.orderFilter === 'due' && (stNorm === 'cancelled' || !(num(o.due) > 0.01))) return false;
+    if (state.orderFilter === 'paid' && (stNorm === 'cancelled' || !(num(o.due) <= 0.01 && num(o.total) > 0))) return false;
+    if (state.orderFilter === 'done' && stNorm !== 'delivered') return false;
+    if (state.orderFilter === 'cancelled' && stNorm !== 'cancelled') return false;
     return matchesOrderQuery(o, state.orderSearch);
   });
 
-  const sumTotal = filteredOrders.reduce((s, o) => s + num(o.total), 0);
-  const sumPaid = filteredOrders.reduce((s, o) => s + num(o.paid), 0);
-  const sumDue = filteredOrders.reduce((s, o) => s + num(o.due), 0);
+  const sumEligible = filteredOrders.filter((o) => normalizeOrderStatus(o.status) !== 'cancelled');
+  const sumTotal = sumEligible.reduce((s, o) => s + num(o.total), 0);
+  const sumPaid = sumEligible.reduce((s, o) => s + num(o.paid), 0);
+  const sumDue = sumEligible.reduce((s, o) => s + num(o.due), 0);
+
+  const projectByOrder = new Map();
+  for (const pr of Array.isArray(state.projects) ? state.projects : []) {
+    if (pr?.order_id) projectByOrder.set(String(pr.order_id), pr);
+    if (pr?.order_number) projectByOrder.set(`no:${String(pr.order_number)}`, pr);
+  }
+
+  const seg = state.orderSeg || 'ord';
+  const paySub = state.orderPaySub || 'pending';
+  const qLower = String(state.orderSearch || '').trim().toLowerCase();
+  const shownPays = (paySub === 'pending' ? pendingPays : verifiedPaysAll).filter((p) => {
+    if (!qLower) return true;
+    return [p.order_number, p.customer_name, p.phone, p.ref, p.invoice_number].some((v) => String(v || '').toLowerCase().includes(qLower));
+  });
+  const shownEnqs = enquiries.filter((e) => {
+    if (!qLower) return true;
+    return [e.name, e.phone, e.furniture_type, e.material, e.requirements].some((v) => String(v || '').toLowerCase().includes(qLower));
+  });
 
   return `
     <div class="rw-view-head">
-      <h1 class="rw-view-title">📦 ऑर्डर व किस्त</h1>
+      <h1 class="rw-view-title">🛒 ऑर्डर और ग्राहक</h1>
       <button type="button" class="rw-btn ${nf.open ? 'soft' : 'primary'} sm" id="ord-toggle-new">
         ${nf.open ? '✖ बंद करें' : '+ नया ऑर्डर'}
+      </button>
+    </div>
+
+    <div class="rw-ord-seg" role="group" aria-label="ऑर्डर सूची">
+      <button type="button" class="${seg === 'ord' ? 'active' : ''}" data-ord-seg="ord">
+        🛒 ऑर्डर ${activeCount ? `<b class="rw-ord-seg-b">${activeCount}</b>` : ''}
+      </button>
+      <button type="button" class="${seg === 'pay' ? 'active' : ''}" data-ord-seg="pay">
+        💳 भुगतान ${pendingPays.length ? `<b class="rw-ord-seg-b warn">${pendingPays.length}</b>` : ''}
+      </button>
+      <button type="button" class="${seg === 'enq' ? 'active' : ''}" data-ord-seg="enq">
+        📝 पूछताछ ${newEnqCount ? `<b class="rw-ord-seg-b warn">${newEnqCount}</b>` : ''}
       </button>
     </div>
 
@@ -485,7 +720,7 @@ export function renderOrdersView(ctx) {
       ${catalogProducts.map((p) => `<option value="${esc(p.name)}">${p.category ? esc(p.category) : ''}</option>`).join('')}
     </datalist>
 
-    ${nf.open ? `
+    ${nf.open && seg === 'ord' ? `
       <section class="rw-card rw-new-order-card">
         <div class="rw-card-head" style="margin-bottom:10px">
           <h2>🆕 नया ऑर्डर बनाएँ</h2>
@@ -612,153 +847,269 @@ export function renderOrdersView(ctx) {
       </section>
     ` : ''}
 
-    <!-- Search & Filter Bar -->
+    <!-- Search Bar -->
     <div class="rw-card" style="padding:12px">
       <div class="rw-search-wrap">
         <span class="ico">🔍</span>
-        <input type="search" id="ord-search" value="${esc(state.orderSearch)}" placeholder="खोजें: RF नंबर, नाम, सामान या रक़म...">
+        <input type="search" id="ord-search" value="${esc(state.orderSearch)}" placeholder="${seg === 'ord' ? 'खोजें: R1, RFM-..., Customer ID, नाम, मोबाइल या सामान...' : seg === 'pay' ? 'खोजें: ऑर्डर नं., नाम, मोबाइल या UTR...' : 'खोजें: नाम, मोबाइल, फ़र्नीचर या विवरण...'}">
         ${state.orderSearch ? `<button type="button" class="rw-search-clr" id="ord-search-clr" aria-label="साफ़ करें">✖</button>` : ''}
       </div>
-      <div class="rw-mode-row" style="margin-top:8px">
-        <button type="button" class="rw-choice-btn in ${state.orderFilter === 'all' ? 'active' : ''}" data-ord-flt="all">सभी (${allOrders.length})</button>
-        <button type="button" class="rw-choice-btn out ${state.orderFilter === 'due' ? 'active' : ''}" data-ord-flt="due">बाक़ी (${dueCount})</button>
-        <button type="button" class="rw-choice-btn in ${state.orderFilter === 'paid' ? 'active' : ''}" data-ord-flt="paid">पूरा जमा (${paidCount})</button>
-        <button type="button" class="rw-choice-btn in ${state.orderFilter === 'active' ? 'active' : ''}" data-ord-flt="active">चालू (${activeCount})</button>
-      </div>
+      ${seg === 'ord' ? `
+        <div class="rw-ord-chips">
+          <button type="button" class="rw-ord-chip ${state.orderFilter === 'all' ? 'active' : ''}" data-ord-flt="all">सभी (${allOrders.length})</button>
+          <button type="button" class="rw-ord-chip ${state.orderFilter === 'active' ? 'active' : ''}" data-ord-flt="active">चालू (${activeCount})</button>
+          <button type="button" class="rw-ord-chip out ${state.orderFilter === 'due' ? 'active' : ''}" data-ord-flt="due">बाक़ी (${dueCount})</button>
+          <button type="button" class="rw-ord-chip in ${state.orderFilter === 'paid' ? 'active' : ''}" data-ord-flt="paid">पूरा जमा (${paidCount})</button>
+          <button type="button" class="rw-ord-chip ${state.orderFilter === 'done' ? 'active' : ''}" data-ord-flt="done">पहुँच गया (${doneCount})</button>
+          ${cancelCount ? `<button type="button" class="rw-ord-chip ${state.orderFilter === 'cancelled' ? 'active' : ''}" data-ord-flt="cancelled">रद्द (${cancelCount})</button>` : ''}
+        </div>
+      ` : seg === 'pay' ? `
+        <div class="rw-mode-row" style="margin-top:8px">
+          <button type="button" class="rw-choice-btn in ${paySub === 'pending' ? 'active' : ''}" data-ord-psub="pending">⏳ लंबित (${pendingPays.length})</button>
+          <button type="button" class="rw-choice-btn in ${paySub === 'verified' ? 'active' : ''}" data-ord-psub="verified">✅ पक्के (${verifiedPaysAll.length})</button>
+        </div>
+      ` : ''}
     </div>
 
-    <div class="rw-today-strip" style="cursor:default;margin-bottom:12px">
-      <div class="rw-today-pill">
-        <small>कुल ऑर्डर (${filteredOrders.length})</small>
-        <strong class="num">${money(sumTotal)}</strong>
-      </div>
-      <div class="rw-today-pill in">
-        <small>जमा मिला</small>
-        <strong class="num">${money(sumPaid)}</strong>
-      </div>
-      <div class="rw-today-pill out">
-        <small>बाक़ी लेना</small>
-        <strong class="num">${money(sumDue)}</strong>
-      </div>
-    </div>
-
-    ${filteredOrders.length ? filteredOrders.map((o) => {
-      const idStr = String(o.id);
-      const isOpen = state.openOrderId === idStr;
-      const total = num(o.total);
-      const paid = num(o.paid);
-      const due = Math.max(0, Math.round((total - paid) * 100) / 100);
-      const hasDue = due > 0.01;
-      const { tag, orderNumber } = formatOrderTag(o, state.orders);
-      const draft = getOrderPayDraft(state, idStr);
-      const items = Array.isArray(o.items) ? o.items : [];
-      const payments = Array.isArray(o.payments) ? o.payments : [];
-      const dateStr = String(o.order_date || o.created_at || '').slice(0, 10);
-
-      return `
-        <article class="rw-ord-card rw-ord-pro ${isOpen ? 'open' : ''}">
-          <button type="button" class="rw-ord-head" data-ord-item-toggle="${esc(idStr)}" aria-expanded="${isOpen ? 'true' : 'false'}">
-            <div class="rw-ord-left">
-              <div class="rw-ord-rf-title">${esc(tag)}</div>
-              <div class="rw-ord-sub">
-                ${orderNumber ? `<span>#${esc(orderNumber)}</span> · ` : ''}
-                <span>${ordStatusLabel(o.status)}</span>
-                ${dateStr ? ` · ${fmtDate(dateStr)}` : ''}
-                ${o.phone ? ` · 📞 ${esc(o.phone)}` : ''}
+    ${seg === 'pay' ? `
+      ${shownPays.length ? shownPays.map((p, idx) => {
+        const dPhone = validPhone10(p.phone);
+        const dtStr = String(paySub === 'pending' ? (p.submitted_at || p.date) : (p.verified_at || p.date)).slice(0, 10);
+        return `
+          <article class="rw-ord-card" style="padding:12px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+              <div>
+                <div class="rw-ord-rf-title">${idx + 1}. ${esc(p.customer_name || 'ग्राहक')}</div>
+                <div class="rw-ord-sub">🛒 #${esc(p.order_number || '')}${dtStr ? ` · ${fmtDate(dtStr)}` : ''}</div>
               </div>
+              <strong class="num" style="font-size:16px;color:var(--in-dark)">${money(p.amount)}</strong>
             </div>
-            <div class="rw-ord-right">
-              <span class="rw-ord-fullamt num">कुल ${money(total)}</span>
-              ${hasDue
-                ? `<span class="rw-ord-due num">बाक़ी ${money(due)}</span>`
-                : `<span class="rw-ord-paid num">✅ पूरा जमा</span>`}
+            <div class="rw-ord-sub" style="margin-top:4px">
+              ${payModeText(p.mode)}${p.ref ? ` · 🔢 <b>${esc(p.ref)}</b>` : ''}
+              ${p.invoice_number ? ` · 🧾 ${esc(p.invoice_number)}` : ''}
             </div>
-          </button>
-
-          ${isOpen ? `
-            <div class="rw-ord-body">
-              <div class="rw-summary-3" style="margin-bottom:10px">
-                <div class="rw-summary-cell"><small>कुल ऑर्डर</small><strong class="num">${money(total)}</strong></div>
-                <div class="rw-summary-cell"><small>जमा हुआ</small><strong class="num" style="color:var(--in-dark)">${money(paid)}</strong></div>
-                <div class="rw-summary-cell"><small>बाक़ी रक़म</small><strong class="num" style="color:${hasDue ? 'var(--out-dark)' : 'var(--in-dark)'}">${money(due)}</strong></div>
+            <div class="rw-ord-sub" style="margin-top:2px">
+              कुल ${money(p.total)} · मिला ${money(p.paid)} · बाक़ी <b>${money(p.due)}</b>
+            </div>
+            ${dPhone ? `
+              <div class="rw-btn-row" style="margin-top:8px">
+                <a class="rw-btn soft sm" href="tel:${dPhone}">📞 कॉल करें</a>
+                <a class="rw-btn soft sm" href="https://wa.me/91${dPhone}?text=${encodeURIComponent(`नमस्ते ${p.customer_name || 'जी'}, रुद्र फ़र्नीचर मार्ट से आपके ऑर्डर #${p.order_number || ''} के भुगतान (${money(p.amount)}) के बारे में।`)}" target="_blank" rel="noopener">💬 WhatsApp</a>
               </div>
-
-              ${items.length ? `
-                <div class="rw-ord-items">
-                  ${items.map((it) => `
-                    <div class="rw-ord-item-row">
-                      <div>🛋️ <b>${esc(it.name || 'फ़र्नीचर')}</b>${it.qty > 1 ? ` × ${esc(it.qty)}` : ''}${it.size ? ` · <span>${esc(it.size)}</span>` : ''}</div>
-                      <div class="num" style="font-weight:700">${it.amount ? money(it.amount) : (it.rate ? money(num(it.rate) * Math.max(1, Number(it.qty) || 1)) : '')}</div>
-                    </div>
-                  `).join('')}
-                </div>
-              ` : ''}
-
-              <div class="rw-ord-meta">
-                ${o.phone ? `<a class="rw-ord-tel" href="tel:${esc(o.phone)}">📞 ${esc(o.phone)}</a>` : ''}
-                ${o.city ? `<span>📍 ${esc(o.city)}</span>` : ''}
-                ${o.invoice_number ? `<span>🧾 बिल: ${esc(o.invoice_number)}</span>` : ''}
+            ` : ''}
+          </article>
+        `;
+      }).join('') : `<div class="rw-card"><div class="rw-empty">${paySub === 'pending' ? '✅ कोई भुगतान जाँचना बाक़ी नहीं।' : 'अभी कोई पक्का भुगतान नहीं मिला।'}</div></div>`}
+    ` : seg === 'enq' ? `
+      ${shownEnqs.length ? shownEnqs.map((e, idx) => {
+        const st = ENQ_LABELS[e.status] || ENQ_LABELS.new;
+        const dPhone = validPhone10(e.phone);
+        const dtStr = String(e.created_at || '').slice(0, 10);
+        const done = ['completed', 'closed'].includes(e.status);
+        return `
+          <article class="rw-ord-card ${done ? 'is-dim' : ''}" style="padding:12px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+              <div>
+                <div class="rw-ord-rf-title">${idx + 1}. ${esc(e.name || 'ग्राहक')}</div>
+                <div class="rw-ord-sub">🛋️ ${esc(e.furniture_type || 'कस्टम फ़र्नीचर')}${dtStr ? ` · ${fmtDate(dtStr)}` : ''}</div>
               </div>
-              ${o.address_line ? `<div class="rw-ord-note">🏠 ${esc(o.address_line)}</div>` : ''}
-              ${o.notes ? `<div class="rw-ord-note">📝 ${esc(o.notes)}</div>` : ''}
+              <span class="rw-ord-pill ${e.status === 'new' ? 'is-warn' : ''}">${st[0]} ${st[1]}</span>
+            </div>
+            <div class="rw-ord-badges-row" style="margin-top:6px">
+              ${e.dimensions ? `<span class="rw-ord-pill">📐 ${esc(e.dimensions)}</span>` : ''}
+              ${e.material ? `<span class="rw-ord-pill">🪵 ${esc(e.material)}</span>` : ''}
+              ${e.budget ? `<span class="rw-ord-pill">💰 ${esc(e.budget)}</span>` : ''}
+            </div>
+            ${e.requirements ? `<div class="rw-ord-note" style="margin-top:6px">${esc(e.requirements)}</div>` : ''}
+            ${dPhone ? `
+              <div class="rw-btn-row" style="margin-top:8px">
+                <a class="rw-btn soft sm" href="tel:${dPhone}">📞 कॉल करें</a>
+                <a class="rw-btn soft sm" href="https://wa.me/91${dPhone}?text=${encodeURIComponent(`नमस्ते ${e.name || 'जी'}, रुद्र फ़र्नीचर मार्ट से। आपने ${e.furniture_type || 'फ़र्नीचर'} के बारे में पूछा था।`)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('') : `<div class="rw-card"><div class="rw-empty">अभी कोई पूछताछ नहीं।</div></div>`}
+    ` : `
+      <div class="rw-today-strip" style="cursor:default;margin-bottom:12px">
+        <div class="rw-today-pill">
+          <small>कुल ऑर्डर (${sumEligible.length})</small>
+          <strong class="num">${money(sumTotal)}</strong>
+        </div>
+        <div class="rw-today-pill in">
+          <small>जमा मिला</small>
+          <strong class="num">${money(sumPaid)}</strong>
+        </div>
+        <div class="rw-today-pill out">
+          <small>बाक़ी लेना</small>
+          <strong class="num">${money(sumDue)}</strong>
+        </div>
+      </div>
 
-              ${hasDue ? `
-                <div class="rw-inst-box">
-                  <div class="rw-inst-title">💵 किस्त / बकाया जमा करें</div>
-                  <div class="rw-grid-2">
-                    <div class="rw-field">
-                      <label>मिली रक़म (₹) * (अधिकतम ${money(due)})</label>
-                      <input type="number" inputmode="decimal" class="big-amt" data-opay-amt="${esc(idStr)}" value="${esc(draft.amount)}" placeholder="₹ लिखें">
-                    </div>
-                    <div class="rw-field">
-                      <label>तारीख़</label>
-                      <input type="date" data-opay-date="${esc(idStr)}" value="${esc(draft.entry_date)}">
-                    </div>
-                  </div>
-                  <div class="rw-mode-row" style="margin-bottom:8px">
-                    <button type="button" class="rw-choice-btn in ${draft.mode === 'cash' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:cash">💵 नक़द</button>
-                    <button type="button" class="rw-choice-btn in ${draft.mode === 'upi' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:upi">📲 UPI</button>
-                    <button type="button" class="rw-choice-btn in ${draft.mode === 'bank' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:bank">🏦 बैंक</button>
-                  </div>
-                  ${draft.mode !== 'cash' ? `
-                    <div class="rw-field" style="margin-bottom:8px">
-                      <input type="text" data-opay-ref="${esc(idStr)}" value="${esc(draft.ref)}" placeholder="UTR / रेफ़रेंस नं. (वैकल्पिक)">
-                    </div>
-                  ` : ''}
-                  <button type="button" class="rw-btn in full" data-opay-submit="${esc(idStr)}" ${draft.saving ? 'disabled' : ''}>
-                    ${draft.saving ? '⏳ जमा हो रहा है…' : '✅ किस्त जमा करें व रसीद पाएँ'}
-                  </button>
+      ${filteredOrders.length ? filteredOrders.map((o) => {
+        const idStr = String(o.id);
+        const isOpen = state.openOrderId === idStr;
+        const normSt = normalizeOrderStatus(o.status);
+        const st = STEP_MAP[normSt] || STEP_MAP.received;
+        const activeIdx = ACTIVE_ORDER_STATUSES.indexOf(normSt);
+        const isCancelled = normSt === 'cancelled';
+        const total = num(o.total);
+        const paid = num(o.paid);
+        const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+        const hasDue = !isCancelled && due > 0.01;
+        const subtotal = num(o.subtotal) || total;
+        const delivery = num(o.delivery_charge);
+        const discount = num(o.discount);
+        const { tag, orderNumber } = formatOrderTag(o, state.orders);
+        const cid = extractCustomerId(o);
+        const dlVal = extractOrderDeadline(o);
+        const dlInfo = deadlineMeta(dlVal, normSt, state.today, fmtDate);
+        const draft = getOrderPayDraft(state, idStr);
+        const items = Array.isArray(o.items) ? o.items : [];
+        const itemsShort = items.map((it) => `${esc(it.name || 'फ़र्नीचर')} × ${esc(it.qty || 1)}`).join(', ');
+        const payments = Array.isArray(o.payments) ? o.payments : [];
+        const dateStr = String(o.order_date || o.created_at || '').slice(0, 10);
+        const dPhone = validPhone10(o.phone);
+        const addrFull = [o.address_line, o.city, o.state, o.pincode].filter(Boolean).join(', ');
+        const cleanInternal = cleanInternalNotes(o.internal_notes);
+        const linkedPrj = projectByOrder.get(idStr) || (orderNumber ? projectByOrder.get(`no:${orderNumber}`) : null);
+        const waStatusMsg = `नमस्ते ${o.customer_name || 'जी'}, रुद्र फ़र्नीचर मार्ट से। आपका ऑर्डर #${orderNumber}: ${st[2]}`;
+        const payStatusKey = o.payment_status || (due <= 0.01 && total > 0 ? 'paid' : (paid > 0.01 ? 'partial' : 'pending'));
+        const payStatusLabel = PAYST_LABELS[payStatusKey] || PAYST_LABELS.pending;
+        const progressPct = normSt === 'delivered' ? 100 : (activeIdx >= 0 ? Math.round(((activeIdx + 1) / 8) * 100) : 0);
+
+        return `
+          <article class="rw-ord-card rw-ord-pro ${isOpen ? 'open' : ''} ${isCancelled ? 'is-dim' : ''} ${dlInfo.cls === 'is-overdue' ? 'is-overdue' : ''}">
+            <button type="button" class="rw-ord-head rw-ord-mgmt-head" data-ord-item-toggle="${esc(idStr)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+              <div class="rw-ord-top-row">
+                <span class="rw-ord-rf-title">${esc(tag)}</span>
+                <span class="rw-ord-tot-wrap">
+                  <strong class="rw-ord-fullamt num">${money(total)}</strong>
+                  <span class="rw-ord-chev" aria-hidden="true">${isOpen ? '▴' : '▾'}</span>
+                </span>
+              </div>
+              <div class="rw-ord-sub rw-ord-prod-line">
+                ${orderNumber ? `#${esc(orderNumber)} · ` : ''}${itemsShort ? `🛋️ ${itemsShort}` : '🛋️ ऑर्डर आइटम'}
+              </div>
+              <div class="rw-ord-ledger">
+                <span class="rw-ord-ldg-item is-paid"><em>मिला · Paid</em><b class="num">${money(paid)}</b></span>
+                <span class="rw-ord-ldg-sep" aria-hidden="true"></span>
+                <span class="rw-ord-ldg-item ${hasDue ? 'is-due' : 'is-clear'}">
+                  <em>${isCancelled ? 'स्थिति' : (hasDue ? 'बाक़ी · Due' : 'भुगतान · Paid')}</em>
+                  <b class="num">${isCancelled ? '❌ रद्द' : (hasDue ? money(due) : '✅ पूरा मिला')}</b>
+                </span>
+              </div>
+            </button>
+
+            ${isOpen ? `
+              <div class="rw-ord-body">
+                <div class="rw-ord-badges-row">
+                  <span class="rw-ord-uid">🆔 #${esc(orderNumber)}</span>
+                  ${cid ? `<span class="rw-ord-cid">👤 ${esc(cid)}</span>` : ''}
+                  ${dateStr ? `<span class="rw-ord-pill">📅 ${fmtDate(dateStr)}</span>` : ''}
+                  ${o.city ? `<span class="rw-ord-pill">📍 ${esc(o.city)}</span>` : ''}
                 </div>
-              ` : ''}
 
-              <div class="rw-btn-row" style="margin-top:10px">
-                <button type="button" class="rw-btn primary sm" data-ord-bill="${esc(idStr)}:auto">
-                  🧾 ${hasDue ? (paid > 0 ? 'बिल / किस्त रसीद (PDF)' : 'ऑर्डर बिल (PDF)') : 'फाइनल बिल (PDF)'}
-                </button>
+                <div class="rw-ord-badges-row" style="margin-top:6px">
+                  <span class="rw-ord-pill is-stage">${st[1]} ${st[2]} <small>${st[3]}</small></span>
+                  <span class="rw-ord-pill ${payStatusKey === 'paid' ? 'is-ok' : 'is-warn'}">${payStatusLabel}</span>
+                  ${o.payment_method === 'cod' && payStatusKey !== 'paid' ? `<span class="rw-ord-pill is-warn">💵 कैश ऑन डिलीवरी · COD</span>` : ''}
+                  ${o.payment_plan === 'advance' && num(o.advance_amount) > 0 && paid < 0.01 ? `<span class="rw-ord-pill is-warn">📱 ${money(o.advance_amount)} एडवांस आना है</span>` : ''}
+                  ${linkedPrj ? `<span class="rw-ord-pill is-prj">🏗️ ${esc(linkedPrj.project_code)}${linkedPrj.status ? ` · ${esc(linkedPrj.status)}` : ''}</span>` : ''}
+                </div>
+
+                ${progressPct > 0 ? `<div class="rw-ord-progress"><i style="width:${progressPct}%"></i></div>` : ''}
+
+                <div class="rw-ord-dl-line ${dlInfo.cls}">${esc(dlInfo.label)}</div>
+
+                ${items.length ? `
+                  <div class="rw-ord-items" style="margin-top:8px">
+                    ${items.map((it) => `
+                      <div class="rw-ord-item-row">
+                        <div>
+                          🛋️ <b>${esc(it.name || 'फ़र्नीचर')}</b> × ${esc(it.qty || 1)}
+                          ${it.size ? ` · <span>${esc(it.size)}</span>` : ''}
+                          ${it.rate ? `<div><span>दर: ${money(it.rate)}</span></div>` : ''}
+                        </div>
+                        <div class="num" style="font-weight:800">${it.amount ? money(it.amount) : (it.rate ? money(num(it.rate) * Math.max(1, Number(it.qty) || 1)) : '')}</div>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+
+                <div class="rw-ord-bill-break">
+                  <div><span>उप-कुल</span><b class="num">${money(subtotal)}</b></div>
+                  ${delivery > 0 ? `<div><span>डिलीवरी</span><b class="num">+${money(delivery)}</b></div>` : ''}
+                  ${discount > 0 ? `<div><span>छूट</span><b class="num" style="color:var(--in-dark)">-${money(discount)}</b></div>` : ''}
+                  <div><span>कुल बिल</span><b class="num">${money(total)}</b></div>
+                  <div><span>जमा हुआ</span><b class="num" style="color:var(--in-dark)">${money(paid)}</b></div>
+                  <div><span>बाक़ी रक़म</span><b class="num" style="color:${hasDue ? 'var(--out-dark)' : 'var(--in-dark)'}">${hasDue ? money(due) : '₹0'}</b></div>
+                </div>
+
+                <div class="rw-ord-meta">
+                  ${dPhone ? `<a class="rw-ord-tel" href="tel:${dPhone}">📞 ${dPhone}</a>` : ''}
+                  ${o.email ? `<span>📧 ${esc(o.email)}</span>` : ''}
+                  ${o.invoice_number ? `<span>🧾 बिल: ${esc(o.invoice_number)}</span>` : ''}
+                </div>
+                ${addrFull ? `<div class="rw-ord-note">🏠 ${esc(addrFull)}</div>` : ''}
+                ${o.notes ? `<div class="rw-ord-note">📝 ${esc(o.notes)}</div>` : ''}
+                ${cleanInternal ? `<div class="rw-ord-note is-internal">🔒 अंदरूनी नोट: ${esc(cleanInternal)}</div>` : ''}
+
+                <div class="rw-ord-tools">
+                  <button type="button" class="rw-ord-tool is-bill" data-ord-bill="${esc(idStr)}:auto"><span>🧾</span><b>PDF बिल</b></button>
+                  ${dPhone ? `<a class="rw-ord-tool is-call" href="tel:${dPhone}"><span>📞</span><b>कॉल करें</b></a>` : ''}
+                  ${dPhone ? `<a class="rw-ord-tool is-wa" href="https://wa.me/91${dPhone}?text=${encodeURIComponent(waStatusMsg)}" target="_blank" rel="noopener"><span>💬</span><b>WhatsApp</b></a>` : ''}
+                  <button type="button" class="rw-ord-tool" data-ord-summary="${esc(idStr)}"><span>📋</span><b>पूरा सारांश</b></button>
+                  ${hasDue ? `<button type="button" class="rw-ord-tool is-due" data-ord-wa-pay="${esc(idStr)}"><span>🔔</span><b>याद दिलाएँ</b></button>` : ''}
+                </div>
+
                 ${hasDue ? `
-                  <button type="button" class="rw-btn soft sm" data-ord-wa-pay="${esc(idStr)}" style="background:#ECFDF3;border-color:#A7DFBE;color:#14532D">
-                    💬 पेमेंट लिंक भेजें
-                  </button>
+                  <div class="rw-inst-box">
+                    <div class="rw-inst-title">💵 किस्त / बकाया जमा करें</div>
+                    <div class="rw-grid-2">
+                      <div class="rw-field">
+                        <label>मिली रक़म (₹) * (अधिकतम ${money(due)})</label>
+                        <input type="number" inputmode="decimal" class="big-amt" data-opay-amt="${esc(idStr)}" value="${esc(draft.amount)}" placeholder="₹ लिखें">
+                      </div>
+                      <div class="rw-field">
+                        <label>तारीख़</label>
+                        <input type="date" data-opay-date="${esc(idStr)}" value="${esc(draft.entry_date)}">
+                      </div>
+                    </div>
+                    <div class="rw-mode-row" style="margin-bottom:8px">
+                      <button type="button" class="rw-choice-btn in ${draft.mode === 'cash' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:cash">💵 नक़द</button>
+                      <button type="button" class="rw-choice-btn in ${draft.mode === 'upi' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:upi">📲 UPI</button>
+                      <button type="button" class="rw-choice-btn in ${draft.mode === 'bank' ? 'active' : ''}" data-opay-mode="${esc(idStr)}:bank">🏦 बैंक</button>
+                    </div>
+                    ${draft.mode !== 'cash' ? `
+                      <div class="rw-field" style="margin-bottom:8px">
+                        <input type="text" data-opay-ref="${esc(idStr)}" value="${esc(draft.ref)}" placeholder="UTR / रेफ़रेंस नं. (वैकल्पिक)">
+                      </div>
+                    ` : ''}
+                    <button type="button" class="rw-btn in full" data-opay-submit="${esc(idStr)}" ${draft.saving ? 'disabled' : ''}>
+                      ${draft.saving ? '⏳ जमा हो रहा है…' : '✅ किस्त जमा करें व रसीद पाएँ'}
+                    </button>
+                  </div>
+                ` : ''}
+
+                ${payments.length ? `
+                  <div class="rw-inst-history">
+                    <div class="rw-inst-hist-hd">💳 किस्तें / भुगतान इतिहास (${payments.length} · ${money(paid)})</div>
+                    ${payments.map((p, pidx) => `
+                      <div class="rw-inst-row">
+                        <span>#${pidx + 1} · ${p.date ? fmtDate(String(p.date).slice(0, 10)) : '—'} · ${payModeText(p.mode)}${p.ref ? ` · ${esc(p.ref)}` : ''}${p.status === 'pending' ? ' (मंज़ूरी बाकी)' : ''}</span>
+                        <strong class="num" style="color:var(--in-dark)">+${money(p.amount)}</strong>
+                      </div>
+                    `).join('')}
+                  </div>
                 ` : ''}
               </div>
-
-              ${payments.length ? `
-                <div class="rw-inst-history">
-                  <div class="rw-inst-hist-hd">पिछला भुगतान विवरण (${payments.length})</div>
-                  ${payments.map((p, pidx) => `
-                    <div class="rw-inst-row">
-                      <span>#${pidx + 1} · ${p.date ? fmtDate(String(p.date).slice(0, 10)) : '—'} · ${payModeText(p.mode)}${p.status === 'pending' ? ' (मंज़ूरी बाकी)' : ''}</span>
-                      <strong class="num" style="color:var(--in-dark)">+${money(p.amount)}</strong>
-                    </div>
-                  `).join('')}
-                </div>
-              ` : ''}
-            </div>
-          ` : ''}
-        </article>
-      `;
-    }).join('') : `
-      <div class="rw-card"><div class="rw-empty">कोई मिलता-जुलता ऑर्डर नहीं मिला। ऊपर से नया ऑर्डर बनाएँ या खोज साफ़ करें।</div></div>
+            ` : ''}
+          </article>
+        `;
+      }).join('') : `
+        <div class="rw-card"><div class="rw-empty">कोई मिलता-जुलता ऑर्डर नहीं मिला। ऊपर से नया ऑर्डर बनाएँ या खोज साफ़ करें।</div></div>
+      `}
     `}
   `;
 }
@@ -1016,6 +1367,30 @@ export function bindOrdersView(root, ctx) {
     });
   });
 
+  root.querySelectorAll('[data-ord-seg]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.orderSeg = b.dataset.ordSeg || 'ord';
+      render();
+    });
+  });
+  root.querySelectorAll('[data-ord-psub]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.orderPaySub = b.dataset.ordPsub || 'pending';
+      render();
+    });
+  });
+  root.querySelectorAll('[data-ord-summary]').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const oid = String(b.dataset.ordSummary || '');
+      const ord = (state.orders || []).find((x) => String(x.id) === oid);
+      if (!ord) return;
+      const prj = (state.projects || []).find(
+        (pr) => (pr.order_id && String(pr.order_id) === oid) || (pr.order_number && ord.order_number && String(pr.order_number) === String(ord.order_number))
+      ) || null;
+      openOrderSummaryModal(ord, ctx, prj);
+    });
+  });
   root.querySelectorAll('[data-ord-wa-pay]').forEach((b) => {
     b.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -1159,7 +1534,9 @@ export function renderProfitLossView(ctx) {
   const cur = summarizeMonthFinancials(state, ym);
   const prev = summarizeMonthFinancials(state, prevYm);
 
-  const totalReceivables = (state.orders || []).reduce((s, o) => s + Math.max(0, num(o.due)), 0);
+  const totalReceivables = (state.orders || [])
+    .filter((o) => String(o.status || '').toLowerCase() !== 'cancelled')
+    .reduce((s, o) => s + Math.max(0, num(o.due)), 0);
   const allPayables = (state.creditors || []).reduce((s, c) => s + Math.max(0, num(c.remaining_due)), 0);
 
   // Investment & Next-Month Recommendations derived from real data
