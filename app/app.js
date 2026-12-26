@@ -11,7 +11,7 @@ import { createAnalyticsModule } from './analytics.js?v=2';
 import { buildReceipt } from './receipt.js?v=1';
 import { createKhataModule, makeCustomerId, extractCustomerId, stripCustomerIdTag, upsertCustomerIdTag } from './khata.js?v=2';
 import { createRwApprovalsModule } from './rw-approvals.js?v=7';
-import { isTaggedRwPlan, publishOrdersMirror, broadcastRwCrossTab } from '../shared/rw-live.js?v=7';
+import { isTaggedRwPlan, publishOrdersMirror, broadcastRwCrossTab } from '../shared/rw-live.js?v=8';
 import {
   fetchCapital,
   normalizeCapital,
