@@ -3,7 +3,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { t, getLang, setLang, money, esc, fmtDate, fmtDateTime } from './i18n.js';
 import { directSupabaseApi } from './sb-adapter.js?v=23';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=8';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=9';
 import {
   createSessionKeeper,
   recordLoginAt,
