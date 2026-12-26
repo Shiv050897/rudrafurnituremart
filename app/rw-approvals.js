@@ -14,7 +14,7 @@ import {
   cleanNum,
   todayIST,
   daysAgoIST,
-} from '../shared/rw-live.js?v=7';
+} from '../shared/rw-live.js?v=8';
 
 const IS_STATIC_HOST = /(^|\.)rudrafurnituremart\.com$|\.pages\.dev$|\.github\.io$/i.test(window.location.hostname || '');
 
