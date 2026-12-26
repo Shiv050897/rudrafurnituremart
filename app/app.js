@@ -510,6 +510,37 @@ function scheduleMgmtLiveRefresh(ev) {
       } else if (currentTab === 'kpi' && !isPoll && match('db_attendance', 'db_work_log', 'db_workers', 'attendance', 'work_log', 'workers')) {
         await loadKpi();
       }
+
+      // Refresh the currently open operational module when another app changes it.
+      // The database remains the source of truth; these handlers only re-fetch rows.
+      if (match('db_projects') && currentTab === 'projects') {
+        await getProjectsMod().loadProjects();
+      }
+      if (match('db_inventory', 'db_suppliers') && currentTab === 'inv') {
+        await loadInv();
+      }
+      if (match('db_work_assignments') && ['tasks', 'mytasks'].includes(currentTab)) {
+        if (currentTab === 'tasks') await loadTasks();
+        else await loadMyTasks();
+      }
+      if (match('db_customers') && currentTab === 'custs') {
+        await loadCusts();
+      }
+      if (match('db_day_plans') && currentTab === 'plan') {
+        await loadPlan();
+      }
+      if (match('db_work_log') && currentTab === 'daywork') {
+        await loadDayWork();
+      }
+      if (match('db_reminders', 'db_alerts') && currentTab === 'remind') {
+        await loadRemind();
+      }
+      if (match('db_settings', 'db_content') && currentTab === 'sync') {
+        await loadSync();
+      }
+      if (match('db_accounting') && currentTab === 'accounts') {
+        await loadAccounts();
+      }
     } catch {
       // non-blocking background refresh
     } finally {
