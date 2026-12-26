@@ -65,6 +65,11 @@ function scheduleAdminLiveRefresh(ev) {
    if (match('db_reviews', 'reviews')) {
     if (typeof loadReviews === 'function') tasks.push(loadReviews());
    }
+   // Keep the public catalogue and admin dashboard current when changes arrive
+   // from the Manager or Chief applications.
+   if (match('db_products', 'db_content', 'db_settings', 'db_inventory', 'db_coupons')) {
+    if (typeof loadDashboard === 'function') tasks.push(loadDashboard());
+   }
    if (tasks.length) await Promise.allSettled(tasks);
   } finally { adminLiveBusy = false; }
  }, 550);
