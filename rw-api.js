@@ -594,7 +594,9 @@ export function mountRudraWorksApi(app, { SUPABASE_URL, SUPABASE_KEY, BASE_DIR }
           email: user.email || '',
           name: nameFromEmail,
           role, // 'admin' | 'staff' | 'senior_carpenter'
-          isManager: role === 'admin' || role === 'staff',
+          // Rudra Chief receives Manager-equivalent business access only inside RUDRA WORKS.
+          // Admin-only controls continue to use isAdmin and remain restricted to the owner.
+          isManager: role === 'admin' || role === 'staff' || (role === 'senior_carpenter' && appKey === 'works'),
           canViewAnalytics: role === 'admin' || role === 'staff' || role === 'senior_carpenter',
           isAdmin: role === 'admin',
           token,
