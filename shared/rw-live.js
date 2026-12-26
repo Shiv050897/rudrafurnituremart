@@ -583,10 +583,11 @@ const REALTIME_TABLES = [
   ['coupon_uses', 'db_coupons'],
   ['referrals', 'db_referrals'],
   ['referral_codes', 'db_referrals'],
-  ['referral_leads', 'db_referrals'],
   ['referral_rewards', 'db_referrals'],
   ['customer_reviews', 'db_reviews'],
   ['wishlists', 'db_customers'],
+  ['cart_items', 'db_customers'],
+  ['synced_contacts', 'db_customers'],
   // Catalogue and stock
   ['products', 'db_products'],
   ['product_images', 'db_products'],
