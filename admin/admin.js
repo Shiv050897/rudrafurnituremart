@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
-import { createRwLiveChannel } from '../shared/rw-live.js?v=8';
+import { createRwLiveChannel } from '../shared/rw-live.js?v=9';
 import { fetchGstStore, saveGstStore, suggestHsnForProduct, normalizeGstStore, HSN_RE, r2 as gstR2 } from '../shared/gst.js?v=1';
 import {
  createSessionKeeper,
